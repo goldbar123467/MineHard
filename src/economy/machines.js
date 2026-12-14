@@ -347,7 +347,9 @@ export function create(ctx) {
           // re-check per machine: an earlier machine may have broken the layer this very frame
           let dealt = 0;
           try {
-            if (ctx.combat.canDamage()) dealt = ctx.combat.machineHit(m, st.damage * hits, rec.target.clone(), rec.normal.clone()) || 0;
+            // a Miner assigned to this pad (Bunkhouse) adds their bonus
+            const crew = 1 + (ctx.actions.crewBonus?.('pad', m.pad) || 0);
+            if (ctx.combat.canDamage()) dealt = ctx.combat.machineHit(m, st.damage * hits * crew, rec.target.clone(), rec.normal.clone()) || 0;
           } catch (err) {
             if (!combatErrorLogged) { combatErrorLogged = true; console.error('[machines] combat.machineHit threw', err); }
           }

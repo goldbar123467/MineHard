@@ -46,7 +46,8 @@ export function create(ctx) {
   const lvl = ctx.quality?.level || 'medium';
   const tier = lvl === 'low' || lvl === 'safe' ? 'low' : lvl === 'medium' ? 'medium' : 'high';
   const maxAlive = ARENA.maxAlive[tier] ?? 8;
-  const MAX_HP = ARENA.playerHp;
+  let MAX_HP = ARENA.playerHp; // + a Guard's bonus (Bunkhouse), recomputed each run
+  let guardMult = 1;
 
   const models = createModels(ctx);
   const overlays = createOverlays(ctx, maxAlive * 2 + 4);
@@ -75,6 +76,8 @@ export function create(ctx) {
 
   function beginRun() {
     weapon = ctx.actions.equippedWeapon();
+    guardMult = 1 + (ctx.actions.crewBonus?.('deep', 0) || 0);
+    MAX_HP = Math.round(ARENA.playerHp * guardMult);
     holes = spawnHoles();
     mon.setStatics(ctx.colliders.filter((c) => c && c.zone === 'arena' && !c.monster));
     mon.warm({ crawler: maxAlive, brute: Math.ceil(maxAlive * 0.6), wraith: Math.ceil(maxAlive * 0.6) });
@@ -243,7 +246,7 @@ export function create(ctx) {
       let dx = m.x - eye.x, dz = m.z - eye.z;
       const d = Math.hypot(dx, dz) || 1;
       dx /= d; dz /= d;
-      const died = mon.damage(m, w.damage, dx, dz, w.knockback || 0);
+      const died = mon.damage(m, w.damage * guardMult, dx, dz, w.knockback || 0);
       const C = COLORS[m.type];
       tmp.set(m.x - dx * m.radius * 0.8, Math.min(1.4, m.height * 0.55) + (m.def.floats ? 0.2 : 0), m.z - dz * m.radius * 0.8);
       ctx.fx?.burst?.({ position: tmp, color: C.body, count: died ? 9 : 5, speed: 3.2, size: 0.07, life: 0.6 });
@@ -252,16 +255,16 @@ export function create(ctx) {
       if (died) {
         kills++;
         const r = addKillLoot(m);
-        hud.number(tmp, String(Math.round(w.damage)), { cls: 'kill', reward: r, life: 1.25, rise: 80, pop: 1.9 });
+        hud.number(tmp, String(Math.round(w.damage * guardMult)), { cls: 'kill', reward: r, life: 1.25, rise: 80, pop: 1.9 });
         if (r.gem) { tmp.y += 0.5; hud.number(tmp, `◆ ${GEMS[r.gem].name}`, { cls: 'gem', color: GEMS[r.gem].color, life: 1.7, rise: 55, pop: 1.4 }); }
       } else {
-        hud.number(tmp, String(Math.round(w.damage)), { life: 0.85, rise: 62, pop: 1.5 });
+        hud.number(tmp, String(Math.round(w.damage * guardMult)), { life: 0.85, rise: 62, pop: 1.5 });
       }
       ctx.audio?.play?.(died ? 'monsterDie' : 'monsterHit', { pos: m.root.position, big: m.type === 'brute' });
     }
     payLoot();
     events.emit('player:impact', { hit: true, crit: kills > 0 });
-    return { hit: true, kills, damage: w.damage, crit: kills > 0, kill: kills > 0 };
+    return { hit: true, kills, damage: w.damage * guardMult, crit: kills > 0, kill: kills > 0 };
   }
 
   // ---------------------------------------------------------------------------------------- frame

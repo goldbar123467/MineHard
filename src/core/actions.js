@@ -239,11 +239,16 @@ export function createActions(ctx) {
     sellGems(list, gold, npc) {
       const r = api.takeGems(list);
       if (!r.ok) return r;
-      state.gold += Math.round(gold);
+      // a Clerk at the Gem Market counter (Bunkhouse) adds their bonus on top of the posted price
+      const bonusMult = api.crewBonus('counter', 'market');
+      const bonus = Math.round(gold * bonusMult);
+      gold = Math.round(gold) + bonus;
+      state.gold += gold;
       events.emit('gold:changed', { gold: state.gold, delta: gold, source: 'gems' });
-      events.emit('gems:sold', { list, gold, npc });
+      events.emit('gems:sold', { list, gold, npc, bonus });
+      if (bonus > 0) setTimeout(() => ctx.ui?.toast?.(`+${bonus}g clerk bonus at the Gem Market`, 'gold', 2600), 400);
       save();
-      return { ok: true, gold: Math.round(gold) };
+      return { ok: true, gold, bonus };
     },
     // polishing bays
     startPolish(bay, gemId) {
@@ -266,7 +271,8 @@ export function createActions(ctx) {
     tickPolish(dt) {
       for (let i = 0; i < state.polish.bays.length; i++) {
         const b = state.polish.bays[i];
-        if (b && b.left > 0) { b.left = Math.max(0, b.left - dt); if (b.left === 0) { events.emit('polish:done', { bay: i, gem: b.gem }); save(); } }
+        // a Gem Cutter assigned to this bay polishes faster
+        if (b && b.left > 0) { b.left = Math.max(0, b.left - dt * (1 + api.crewBonus('bay', i))); if (b.left === 0) { events.emit('polish:done', { bay: i, gem: b.gem }); save(); } }
       }
     },
     collectPolish(bay) {
@@ -445,7 +451,7 @@ export function createActions(ctx) {
       if (!m) return { ok: false, reason: 'Crew member not found' };
       const role = CREW_ROLES[CREW[m.id].role];
       if (job) {
-        if (job.kind !== role.job) return { ok: false, reason: `${CREW[m.id].name} is a ${role.name} — they work at a ${role.jobName}` };
+        if (job.kind !== role.job) return { ok: false, reason: `${CREW[m.id].name} is a ${role.name} — their job: ${role.jobName}` };
         const other = state.crew.members.find((o) => o !== m && o.job && o.job.kind === job.kind && o.job.slot === job.slot);
         if (other) other.job = null;
         m.job = { kind: job.kind, slot: job.slot };
