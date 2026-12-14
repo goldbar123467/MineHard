@@ -440,6 +440,15 @@ def uv_cyl(bm, axis=1, tiles_u=1.0, scale_v=2.0, grain_along_axis=False, cap_sca
 
 
 # ----------------------------------------------------------------------------------------------- parts
+def auto_smooth(me, angle, smooth=True):
+    """Blender 4.0 auto smooth; 4.1+ (incl. the bpy module, 5.x) marks sharp edges by angle instead."""
+    if hasattr(me, 'use_auto_smooth'):
+        me.use_auto_smooth = True
+        me.auto_smooth_angle = angle
+    elif smooth and hasattr(me, 'set_sharp_from_angle'):
+        me.set_sharp_from_angle(angle=angle)
+
+
 def _mtx(at=(0, 0, 0), rot=(0, 0, 0)):
     return Matrix.LocRotScale(Vector(at), Euler([r * D2R for r in rot], 'XYZ'), None)
 
@@ -451,9 +460,8 @@ def make_part(bm, material, at=(0, 0, 0), rot=(0, 0, 0), bevel=0.0, segs=2, smoo
     me = bpy.data.meshes.new(name)
     bm.to_mesh(me)
     bm.free()
-    me.use_auto_smooth = True
-    me.auto_smooth_angle = angle * D2R
     me.polygons.foreach_set('use_smooth', [smooth] * len(me.polygons))
+    auto_smooth(me, angle * D2R, smooth)
     for m_ in (material if isinstance(material, (list, tuple)) else [material]):
         me.materials.append(mat(m_) if isinstance(m_, str) else m_)
     ob = bpy.data.objects.new(name, me)
@@ -780,8 +788,9 @@ def finish(name):
             agg[key] = agg.get(key, 0) + sum(len(p.vertices) - 2 for p in ob.data.polygons)
         print('BVPARTS', name, sorted(agg.items(), key=lambda kv: -kv[1])[:14])
     me = bpy.data.meshes.new(name)
-    me.use_auto_smooth = True
-    me.auto_smooth_angle = 40 * D2R
+    if hasattr(me, 'use_auto_smooth'):
+        me.use_auto_smooth = True
+        me.auto_smooth_angle = 40 * D2R
     target = bpy.data.objects.new(name, me)
     bpy.context.scene.collection.objects.link(target)
     for o in bpy.context.view_layer.objects:
@@ -817,10 +826,15 @@ def stats(ob):
 def export_glb(ob, path):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     _activate(ob)
-    bpy.ops.export_scene.gltf(
+    kw = dict(
         filepath=path, export_format='GLB', use_selection=True, export_apply=True, export_yup=True,
         export_image_format='JPEG', export_jpeg_quality=80, export_image_quality=80,
         export_texcoords=True, export_normals=True, export_tangents=False, export_colors=False,
         export_materials='EXPORT', export_cameras=False, export_lights=False, export_animations=False,
         export_extras=False, export_skins=False, export_morph=False)
+    # drop options this Blender's exporter doesn't know (4.0 → 5.x renamed/removed a few)
+    props = bpy.ops.export_scene.gltf.get_rna_type().properties.keys()
+    if 'export_vertex_color' in props and 'export_colors' not in props:
+        kw['export_vertex_color'] = 'NONE'
+    bpy.ops.export_scene.gltf(**{k: v for k, v in kw.items() if k in props})
     return os.path.getsize(path)

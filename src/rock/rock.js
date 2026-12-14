@@ -21,11 +21,13 @@
 
 import * as THREE from 'three';
 import { layerDef, depthOf, VEINS_PER_LAYER, LAYOUT, LAYERS } from '../core/data.js';
-import { generateRockJob, splitGeometry, crystalGeometry, refreshNormals, STYLE_INDEX, ROCK_DETAIL } from './rockShape.js';
+import { generateRockJob, splitGeometry, refreshNormals, STYLE_INDEX, ROCK_DETAIL } from './rockShape.js';
 import { createRockMaterial, createCrystalMaterial, MAX_HITS, MAX_SEEDS, MAX_WEAK, ROCK_SHADER } from './rockMaterial.js';
 import { triGridJob } from './rockGrid.js';
 import { createParticles, createDebris } from './rockFx.js';
 import { createWeakSpots } from './weakSpots.js';
+import { createOreModels } from './oreModels.js';
+import { showFor, slowScale, createCrackRays } from './rarityShow.js';
 
 const SPLIT_DUR = 1.5;
 const SINK_DUR = 1.05;
@@ -49,10 +51,38 @@ export function create(ctx) {
   scene.add(root);
   const collider = ctx.addCollider({ x: 0, z: 0, r: 5 });
   const dust = createParticles(ctx, { max: 900 });
-  const motes = createParticles(ctx, { max: 500, additive: true });
-  const debris = createDebris(ctx);
+  const PQ = ctx.quality?.tier?.particles ?? 1; // particle budget of the graphics tier (0.25 safe … 1.3 ultra)
+  const motes = createParticles(ctx, { max: Math.round(700 + 500 * Math.min(1, PQ)), additive: true });
+  // ore: Blender crystal / ore chunk / crystal cluster geometry (procedural until the GLBs land, see oreModels.js)
+  const ore = createOreModels(ctx);
+  const sparkleTmp = new THREE.Color();
+  const debris = createDebris(ctx, {
+    ore,
+    // flying ore pieces leave a trail of glints in their mineral colour (with a white-hot one now and then)
+    sparkle: (p, color, k) => {
+      sparkleTmp.copy(color);
+      if (Math.random() < 0.3) sparkleTmp.lerp(WHITE, 0.7);
+      motes.emit({ position: p, velocity: UP_SLOW, spread: 0.35, color: sparkleTmp, size: 0.075 * k + Math.random() * 0.04, sizeEnd: 0.01, alpha: 1, life: 0.5, gravity: -0.3, drag: 2.2, jitter: 0.04, fade: 0.05 });
+    },
+    // a sparkling piece hitting the floor: a little splash of glints + dust
+    land: (it) => {
+      const big = it.kind === 'cluster';
+      fxBurst({ position: it.p.clone(), normal: UP, color: `#${it.c2.getHexString()}`, count: Math.max(2, Math.round((big ? 12 : 4) * PQ)), speed: big ? 3.2 : 2.2, size: big ? 0.09 : 0.06, gravity: 5, life: 0.7, kind: 'glint' });
+      for (let k = 0; k < (big ? 6 : 2); k++) dust.emit({ position: it.p, velocity: new THREE.Vector3(0, 0.4, 0), spread: 0.9, color: it.c, size: 0.2, sizeEnd: 0.8, alpha: 0.35, life: 1.1, drag: 2.4 });
+      if (big) shake(0.02, 0.15);
+    },
+  });
   const weak = createWeakSpots(ctx);
-  const crystalGeo = crystalGeometry(6, 0.42);
+  let crystalGeo = ore.crystal;
+  const rays = createCrackRays(ctx);
+  // the Blender crystal arrives a moment after start: move every live vein / spike over to it
+  ore.onChange((o) => {
+    crystalGeo = o.crystal;
+    for (const lay of [cur, ...dying]) {
+      if (!lay) continue;
+      for (const im of [...lay.veinMeshes, ...lay.spikeMeshes]) { im.geometry = crystalGeo; im.computeBoundingSphere(); }
+    }
+  });
   // permanent lights (intensity 0 when idle — never add/remove lights at runtime, that recompiles every shader)
   // Lower graphics tiers don't own these lights: their intensity is routed through fx's shared light pool
   // (ctx.fx.requestLight), so the scene keeps a small fixed light count.
@@ -133,7 +163,8 @@ export function create(ctx) {
     shake.add(mesh);
 
     // vein crystals
-    const crystal = createCrystalMaterial(new THREE.Color(L.colors.vein).lerp(new THREE.Color('#ffffff'), 0.25), L.colors.glow, { strength: L.isCore ? 1.2 : 0.85 });
+    const show = showFor(L);
+    const crystal = createCrystalMaterial(new THREE.Color(L.colors.vein).lerp(new THREE.Color('#ffffff'), 0.25), L.colors.glow, { strength: L.isCore ? 1.2 : 0.85, sparkle: show.sparkle });
     const dummy = new THREE.Object3D();
     const up = new THREE.Vector3(0, 1, 0);
     const veinMeshes = shape.veins.map((v) => {
@@ -156,7 +187,7 @@ export function create(ctx) {
     let spikeMat = null;
     const spikeMeshes = [];
     if (shape.spikes.length) {
-      spikeMat = createCrystalMaterial(new THREE.Color(L.colors.rock).lerp(new THREE.Color(L.colors.vein), 0.45), new THREE.Color(L.colors.vein).lerp(new THREE.Color(L.colors.glow), 0.4), { strength: 0.9 });
+      spikeMat = createCrystalMaterial(new THREE.Color(L.colors.rock).lerp(new THREE.Color(L.colors.vein), 0.45), new THREE.Color(L.colors.vein).lerp(new THREE.Color(L.colors.glow), 0.4), { strength: 0.9, sparkle: show.sparkle * 0.6 });
       for (const side of [-1, 1]) {
         const list = shape.spikes.filter((s) => Math.sign(s.position.x || 1) === side);
         const im = new THREE.InstancedMesh(crystalGeo, spikeMat.material, Math.max(1, list.length));
@@ -182,7 +213,8 @@ export function create(ctx) {
     for (let i = 0; i < P.length / 3; i += 7) if (P[i * 3 + 1] > 1.4) dustVerts.push(i);
 
     return {
-      L, tier, layerIndex, seed, shape, mesh, material, uniforms, grid, group, shake, veinMeshes, crystal, spikeMeshes, spikeMat, preHalves,
+      L, show, tier, layerIndex, seed, shape, mesh, material, uniforms, grid, group, shake, veinMeshes, crystal, spikeMeshes, spikeMat, preHalves,
+      charge: 0, leakAcc: 0, fx: null,
       dustVerts, state: 'ready', readyAt: time, t: 0, damage: 0, kick: new THREE.Vector3(), kickV: new THREE.Vector3(),
       veinAlive: [1, 1, 1, 1], veinFlash: [0, 0, 0, 0], hitSlot: 0, seeds: [], dentDirty: false,
       halves: null, halfColliders: [], shudderT: 2, dustAcc: 0, splitAt: -1,
@@ -440,6 +472,9 @@ export function create(ctx) {
     if (src) {
       const w = src.position.clone().add(off);
       debris.spawn({ kind: 'rock', position: w, velocity: src.dir.clone().multiplyScalar(3), spread: 3, up: 3, color: L.colors.rock, size: 0.22, count: 7, life: 4 });
+      // lumps of the ore itself break off the seam (Blender ore_chunk: rock + a crust of crystals)
+      const S = lay.show;
+      debris.spawn({ kind: 'ore', position: w.clone().addScaledVector(src.dir, 0.15), velocity: src.dir.clone().multiplyScalar(3.2).add(new THREE.Vector3(0, 1.5, 0)), spread: 2.6, up: 2.5, color: L.colors.rock, glow: L.colors.glow, size: 0.3 + 0.04 * S.tier, count: Math.max(1, Math.round(S.veinOre * Math.min(1, 0.4 + PQ * 0.6))), life: 4.5, sparkle: S.sparkle * 0.6 * PQ, spin: 9 });
       flashAt(L.colors.glow, 16, w.clone().addScaledVector(src.dir, 1));
     }
     lay.kickV.y -= 0.35;
@@ -515,6 +550,7 @@ export function create(ctx) {
       motes.emit({ position: new THREE.Vector3((Math.random() - 0.5) * 2, 0.5 + Math.random() * H * 0.7, R * 0.3 + Math.random() * R * 0.4), velocity: new THREE.Vector3((Math.random() - 0.5) * 3, 1 + Math.random() * 2, 1.5), spread: 1, color: L.colors.glow, size: 0.1, sizeEnd: 0.02, alpha: 1, life: 1.6, gravity: 0.4, drag: 1 });
     }
     fxBurst({ position: new THREE.Vector3(0, 1.8, R * 0.7), normal: new THREE.Vector3(0, 0.4, 1), color: L.colors.rock, count: 30, speed: 7, size: 0.14, gravity: 10, life: 1.4 });
+    startShow(lay);
     if (L.isCore) {
       lay.uniforms.uFlashAll.value = 1.2;
       flashAt('#ffffff', 90, new THREE.Vector3(0, 3, 2));
@@ -553,6 +589,132 @@ export function create(ctx) {
         dust.emit({ position: new THREE.Vector3(side * (sep + 0.2), 0.15, z), velocity: new THREE.Vector3(-side * 0.6, 0.4, 0.4), spread: 0.4, color: dc, size: 0.35, sizeEnd: 1.2, alpha: 0.35, life: 1.6, drag: 2 });
       }
     }
+  }
+
+  // ------------------------------------------------------------------ rarity show (cosmetic only, see rarityShow.js)
+  /** A point on the future / actual split line at height y, `front` × the radius toward the player's side (+z). */
+  function crackPoint(lay, y, front = 0.75) {
+    const z = lay.shape.radiusProfile(y) * front;
+    return new THREE.Vector3(lay.shape.cutX(y, z), y, z);
+  }
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const ring = (color, radius, dur) => { try { ctx.fx?.shockwave?.(new THREE.Vector3(0, 0, 0.6), color, radius, dur); } catch { /* optional */ } };
+
+  function startShow(lay) {
+    const S = lay.show, L = lay.L, H = lay.shape.height, R = lay.shape.radius;
+    const rc = L.rarityColor || L.colors.glow;
+    lay.fx = { t: 0, beat: 0, fountainAcc: 0, glow: 0, rc };
+    lay.charge = 0;
+    lay.crystal.uniforms.uCharge.value = 0;
+    if (lay.spikeMat) lay.spikeMat.uniforms.uCharge.value = 0;
+    // every rock: lumps of ore among the rubble (rarer rocks: more, bigger, sparkling)
+    const oreN = Math.round(S.ore * Math.min(1.2, 0.35 + 0.65 * PQ));
+    for (let k = 0; k < oreN; k++) {
+      const p = crackPoint(lay, rnd(0.6, 0.6 + H * 0.65), rnd(0.55, 0.9));
+      const side = Math.random() < 0.5 ? -1 : 1;
+      debris.spawn({ kind: 'ore', position: p, velocity: new THREE.Vector3(side * rnd(1, 3.4), rnd(2.5, 5), rnd(2, 4.2)), spread: 1.2, up: 1.5, color: L.colors.rock, glow: L.colors.glow, size: 0.32 + 0.05 * S.tier + Math.random() * 0.1, count: 1, life: 5 + S.tier, sparkle: S.sparkle * PQ, spin: 10 });
+    }
+    // jackpot: big crystal clusters tossed high out of the split, landing beside the chest
+    for (let k = 0; k < S.clusters; k++) {
+      const side = k % 2 ? 1 : -1;
+      debris.spawn({ kind: 'cluster', position: crackPoint(lay, H * rnd(0.45, 0.7), 0.5), velocity: new THREE.Vector3(side * rnd(1.3, 2.8), rnd(6.5, 9), rnd(1.6, 3.2)), spread: 0.5, up: 0.5, color: L.colors.rock, glow: L.colors.glow, size: 0.62 + 0.1 * S.tier, count: 1, life: 7 + S.tier, sparkle: Math.max(0.5, S.sparkle) * Math.max(0.5, PQ), spin: 5 });
+    }
+    if (S.tier === 0) return; // common: snappy — the rubble, the flash and the dust above are the whole show
+
+    try { ctx.audio?.play?.('rarityBreak', { rarity: L.rockRarity }); } catch { /* optional */ }
+    try { ctx.world?.flash?.(rc, 0.1 + 0.07 * S.tier); } catch { /* optional */ }
+    try { ctx.player?.punchFov?.(S.fov); } catch { /* optional */ }
+    shake(S.shake, 0.5 + 0.2 * S.tier);
+    ring(rc, R * 2.4, 0.9);
+    // shafts of light pouring out of the crack toward the player, plus a crown out of the top
+    const nr = Math.max(4, Math.round(S.rays * Math.min(1, 0.45 + 0.55 * PQ)));
+    const list = [];
+    for (let i = 0; i < nr; i++) {
+      const y = 0.4 + ((i + Math.random()) / nr) * H * 0.85;
+      const base = crackPoint(lay, y, rnd(0.82, 0.97));
+      base.z += 0.12;
+      list.push({ base, dir: new THREE.Vector3(rnd(-0.45, 0.45), rnd(0.15, 1.05) + (y / H) * 0.5, rnd(0.55, 1.25)).normalize(), len: rnd(0.55, 1.3) });
+    }
+    for (let i = 0; i < Math.round(nr * 0.35); i++) {
+      const base = crackPoint(lay, H * rnd(0.82, 0.95), rnd(-0.4, 0.9));
+      list.push({ base, dir: new THREE.Vector3(rnd(-0.3, 0.3), 1, rnd(-0.2, 0.4)).normalize(), len: rnd(0.8, 1.4) });
+    }
+    rays.fire(list, { color: rc, core: `#${new THREE.Color(L.colors.glow).lerp(WHITE, 0.6).getHexString()}`, length: 3 + S.tier * 1.2, width: 0.22 + S.tier * 0.07, duration: 1.4 + S.tier * 0.45 });
+    // a burst of glints in the rarity colour out of the crack
+    const nm = Math.round(60 * S.motes * PQ);
+    for (let k = 0; k < nm; k++) {
+      const side = Math.random() < 0.5 ? -1 : 1;
+      motes.emit({ position: crackPoint(lay, rnd(0.4, H * 0.85), 0.7), velocity: new THREE.Vector3(side * rnd(0.5, 3), rnd(2, 5), rnd(1.5, 3.5)), spread: 1.2, color: k % 3 ? rc : '#ffffff', size: rnd(0.09, 0.15), sizeEnd: 0.02, alpha: 1, life: 1.5, gravity: 0.9, drag: 1.1, jitter: 0.3 });
+    }
+  }
+
+  function updateShow(lay, dt) {
+    const f = lay.fx, S = lay.show, L = lay.L, H = lay.shape.height, R = lay.shape.radius;
+    f.t += dt;
+    const t = f.t;
+    // light from the gap: fast attack, slow decay (legendary holds a little longer)
+    const hold = 0.25 * S.tier;
+    f.glow = S.glow * Math.min(1, t / 0.06) * (t < hold ? 1 : Math.exp(-(t - hold) * 1.8));
+    if (S.tier >= 1 && f.beat === 0 && t > 0.14) {
+      f.beat = 1;
+      // a second wave of ore out of the upper crack
+      debris.spawn({ kind: 'ore', position: crackPoint(lay, H * 0.75, 0.4), velocity: new THREE.Vector3(0, 6, 2.2), spread: 4, up: 2, color: L.colors.rock, glow: L.colors.glow, size: 0.34, count: Math.round((2 + S.tier) * Math.max(0.5, PQ)), life: 5, sparkle: S.sparkle * PQ, spin: 12 });
+    }
+    if (S.tier >= 2 && f.beat === 1 && t > 0.3) {
+      f.beat = 2;
+      ring(f.rc, R * 3.2, 1.1);
+      flashAt(f.rc, 30, new THREE.Vector3(0, H * 0.5, R * 0.9));
+      const n = Math.round(50 * S.motes * PQ);
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * Math.PI * 2;
+        motes.emit({ position: new THREE.Vector3(Math.sin(a) * 0.6, H * 0.45, Math.cos(a) * 0.6 + R * 0.3), velocity: new THREE.Vector3(Math.sin(a) * 5, rnd(0.5, 2.5), Math.cos(a) * 5), spread: 0.6, color: k % 4 ? f.rc : '#ffffff', size: 0.11, sizeEnd: 0.02, alpha: 1, life: 1.3, gravity: 0.6, drag: 1.3 });
+      }
+    }
+    if (S.tier >= 3 && f.beat === 2 && t > 0.62) {
+      f.beat = 3;
+      ring(L.colors.glow, R * 4, 1.4);
+      try { ctx.world?.flash?.(f.rc, 0.22); } catch { /* optional */ }
+      try { ctx.player?.punchFov?.(-2); } catch { /* optional */ }
+      shake(0.08, 0.5);
+      // a slow shower of gold dust falling over the whole rock
+      const n = Math.round(140 * PQ);
+      for (let k = 0; k < n; k++) {
+        const a = Math.random() * Math.PI * 2, rr = Math.sqrt(Math.random()) * R * 1.5;
+        motes.emit({ position: new THREE.Vector3(Math.sin(a) * rr, H + rnd(0.5, 3), Math.cos(a) * rr + R * 0.3), velocity: new THREE.Vector3(0, rnd(-0.6, 0.3), 0), spread: 0.4, color: Math.random() < 0.35 ? '#ffffff' : f.rc, size: rnd(0.07, 0.13), sizeEnd: 0.03, alpha: 1, life: rnd(2, 3.2), gravity: 0.9, drag: 0.6, fade: 0.3 });
+      }
+    }
+    // fountain of glints rising out of the gap
+    if (S.fountain > 0 && t > 0.08 && t < 0.08 + S.fountain) {
+      const k = 1 - (t - 0.08) / S.fountain;
+      f.fountainAcc += dt * 85 * PQ * (0.35 + 0.65 * k);
+      while (f.fountainAcc > 1) {
+        f.fountainAcc -= 1;
+        const r = Math.random();
+        motes.emit({ position: crackPoint(lay, rnd(0.3, H * 0.6), rnd(0.1, 0.85)), velocity: new THREE.Vector3(rnd(-0.7, 0.7), rnd(3.5, 6.5), rnd(0.2, 1.6)), spread: 0.4, color: r < 0.45 ? f.rc : r < 0.75 ? L.colors.glow : '#ffffff', size: rnd(0.08, 0.14), sizeEnd: 0.02, alpha: 1, life: rnd(1.2, 1.8), gravity: 2.6, drag: 0.5, jitter: 0.15 });
+      }
+    }
+    if (t > 3.2 + S.fountain) lay.fx = null;
+  }
+
+  /** Last stretch of HP on a rare+ rock: the split line throbs with light, the crystals pulse and glints leak out. */
+  function updateCharge(lay, dt) {
+    const S = lay.show;
+    const target = S.charge > 0 && state.rock.phase === 'intact' ? clamp01((lay.damage - 0.72) / 0.265) * S.charge : 0;
+    lay.charge += (target - lay.charge) * Math.min(1, dt * 4);
+    const ch = lay.charge;
+    if (ch < 0.003) return 0;
+    const pulse = 0.5 + 0.5 * Math.sin(time * (5 + 6 * ch));
+    lay.uniforms.uSplitGlow.value = ch * (0.035 + 0.05 * pulse);
+    lay.crystal.uniforms.uCharge.value = ch * 1.2;
+    if (lay.spikeMat) lay.spikeMat.uniforms.uCharge.value = ch;
+    const rc = lay.L.rarityColor || lay.L.colors.glow;
+    lay.leakAcc += dt * 16 * ch * PQ * (0.5 + pulse);
+    while (lay.leakAcc > 1) {
+      lay.leakAcc -= 1;
+      const p = crackPoint(lay, rnd(0.4, lay.shape.height * 0.85), rnd(0.85, 1.0)).add(lay.shake.position);
+      motes.emit({ position: p, velocity: new THREE.Vector3(rnd(-0.3, 0.3), rnd(0.3, 0.9), 0.6), spread: 0.3, color: Math.random() < 0.3 ? '#ffffff' : rc, size: rnd(0.06, 0.1), sizeEnd: 0.01, alpha: 1, life: rnd(0.6, 1.1), gravity: -0.5, drag: 1.4, jitter: 0.05 });
+    }
+    return lay.show.glow * 0.3 * ch * (0.55 + 0.45 * pulse);
   }
 
   function startSink(lay) {
@@ -708,8 +870,13 @@ export function create(ctx) {
     lay.crystal.uniforms.uTime.value = time;
     if (lay.spikeMat) lay.spikeMat.uniforms.uTime.value = time;
 
+    // rarity show: a short slow-motion beat for the rock's own fx right after a rare+ rock breaks (cosmetic: the
+    // halves keep opening at ≥ splitMin speed so the chest still has room; game state never waits on it)
+    const fxScale = lay.fx ? slowScale(lay.show, lay.fx.t) : 1;
+    const fxDt = dt * fxScale;
     if (lay.state === 'rising') updateRise(lay, dt);
-    else if (lay.state === 'split') updateSplit(lay, dt);
+    else if (lay.state === 'split') updateSplit(lay, dt * Math.max(lay.show.splitMin, fxScale));
+    if (lay.fx) updateShow(lay, dt);
 
     // damage (smoothed so cracks visibly creep)
     const target = lay.halves ? 1 : clamp01(1 - rs.hp / Math.max(1, rs.maxHp));
@@ -798,10 +965,17 @@ export function create(ctx) {
       flashLight.intensity = flash.i;
       flash.i *= Math.exp(-dt * 7);
     } else flashLight.intensity = 0;
+    // rarer rocks: light from the throbbing split before the break and pouring out of the gap after it
+    const chargeGlow = lay.state === 'ready' ? updateCharge(lay, dt) : 0;
+    const showGlow = lay.fx ? lay.fx.glow : chargeGlow;
     if (lay.L.isCore && lay.state !== 'sinking') {
       const broken = lay.halves ? 1 : 0;
-      coreLight.intensity = (6 + 3 * Math.sin(time * 1.7) + 6 * dmg) * (lay.state === 'rising' ? clamp01(lay.t / RISE_DUR) : 1) * (broken ? 1.4 : 1);
+      coreLight.intensity = (6 + 3 * Math.sin(time * 1.7) + 6 * dmg) * (lay.state === 'rising' ? clamp01(lay.t / RISE_DUR) : 1) * (broken ? 1.4 : 1) + showGlow;
       coreLight.position.set(0, broken ? 1.6 : 3.2, broken ? 1.8 : 0);
+    } else if (showGlow > 0.05) {
+      coreLight.color.set(lay.fx?.rc || lay.L.rarityColor || lay.L.colors.glow);
+      coreLight.intensity = showGlow;
+      coreLight.position.set(0, lay.shape.height * 0.45, lay.shape.radius * 0.75 + (lay.halves ? 0.6 : 0.9));
     } else coreLight.intensity = Math.max(0, coreLight.intensity - dt * 10);
     if (!ownLights) {
       if (flashLight.intensity > 0.05) ctx.fx?.requestLight?.(root.localToWorld(lightTmp.copy(flashLight.position)).clone(), flashLight.color, flashLight.intensity);
@@ -810,10 +984,12 @@ export function create(ctx) {
 
     // crystals glow harder while the rock is close to breaking
     lay.crystal.uniforms.uGlowBoost.value = dmg * 0.8;
+    if (lay.spikeMat) lay.spikeMat.uniforms.uGlowBoost.value = dmg * 0.5;
 
-    dust.update(dt);
-    motes.update(dt);
-    debris.update(dt);
+    dust.update(fxDt);
+    motes.update(fxDt);
+    debris.update(fxDt);
+    rays.update(fxDt);
     pumpPrebuild();
   }
 
@@ -836,5 +1012,9 @@ export function create(ctx) {
     fx: { dust, motes, debris },
   };
 }
+
+const WHITE = new THREE.Color('#ffffff');
+const UP = new THREE.Vector3(0, 1, 0);
+const UP_SLOW = new THREE.Vector3(0, 0.35, 0);
 
 function hashI(i) { const s = Math.sin(i * 12.9898) * 43758.5453; return s - Math.floor(s); }

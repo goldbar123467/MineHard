@@ -1,7 +1,24 @@
-// BEDROCK VAULT — tutorial: an illustrated How-to-Play guide + one-time contextual tips. OWNER: lead.
+// BEDROCK VAULT — tutorial: Foreman Pip's guided tour + the illustrated How-to-Play guide + one-time tips. OWNER: tutorial agent.
 //
-//   ctx.tutorial.openGuide(chapter?)   the guide panel (H key, title screen, pause menu)
-//   ctx.tutorial.tip(id)               show a one-time tip (remembered in state.flags.tips)
+//   ctx.tutorial.openGuide(chapter?)   the guide panel 'guide' (H key, title screen, pause menu); chapter = key or index
+//   ctx.tutorial.openQuestLog(id?)     the quest log panel 'quests' (J key)
+//   ctx.tutorial.tip(id)               a one-time tip (remembered in state.flags.tips)
+//   ctx.tutorial.chapters              the guide's chapter keys
+//   ctx.tutorial.quests                the quest engine (src/tutorial/engine.js) — src/ui/objectives.js reads it
+//   ctx.tutorial.pip / .npc / .showMe() / .talk()
+//
+// The pieces (all in src/tutorial/): chain.js (the chapters + steps), engine.js (progress, rewards, quest:* events),
+// pip.js (Pip's speech box: barks + conversations), pipModel.js (Pip in the world, mine spawn + Undertown entrance),
+// waypoint.js (3D marker + edge arrow), spotlight.js (rings the button to press inside a panel), questlog.js (J),
+// art.js (Pip's portrait + chapter pictures, assets/tutorial/<id>.* and assets/portraits/pip.* when present).
+//
+// Who talks when:
+//   • The tour is on (not skipped, not finished): Pip speaks — chapter intros, each step's lines, praise when a step is
+//     done. One-time tips the tour already covers are not shown (Pip says it his way when the step comes up); other tips
+//     come from Pip too (a bark, or a one-line whisper beside an open panel). The tracker (#bv-objective, owned by
+//     objectives.js) shows the quest step, the waypoint points at it and the spotlight rings the button to press.
+//   • The tour is skipped or finished: the classic tip box (#bv-tip) shows the one-time tips, the tracker falls back to
+//     objectives.js's free-play objectives, no waypoint / spotlight. Pip still chats when you press E on him.
 // Every number in the guide is read from src/core/data.js, so the guide never goes out of date.
 
 import { el, injectStyle } from './dom.js';
@@ -9,9 +26,18 @@ import {
   PLAYER, LAYERS, CARDS, RARITIES, MACHINES, MACHINE_ORDER, ROCK_RARITY, EQUIP_SLOTS, MAX_CARD_LEVEL, VEINS_PER_LAYER,
   cardText, cardUpgradeCost, machineStats, machineUnlockText, LEVEL_VALUE_MULT, layerDef, FUSE_COUNT, FUSE_NEXT,
   PICKAXES, WEAPONS, GEMS, MONSTERS, ARENA, DEATH_PENALTY, POLISH, MARKET,
+  TOWN, ORES, ROCK_ORE, ROCK_TYPES, ORE_ECON, ORE_MARKET, RAILS, DAY, REPUTATION, CLIENTS, CONTRACTS, CREW_ROLES, CREW_RARITY,
+  CREW_MAX_STARS, GACHA, MENTOR,
 } from '../core/data.js';
 import { cardElement } from '../cards/cardArt.js';
 import { kbd } from './ui.js';
+import { createQuestEngine } from '../tutorial/engine.js';
+import { createPipDialogue } from '../tutorial/pip.js';
+import { createPipNpc } from '../tutorial/pipModel.js';
+import { createWaypoint } from '../tutorial/waypoint.js';
+import { createSpotlight } from '../tutorial/spotlight.js';
+import { openQuestLog as renderQuestLog } from '../tutorial/questlog.js';
+import { illustration } from '../tutorial/art.js';
 
 const CSS = `
 .bv-guide { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 18px; min-height: 430px; }
@@ -22,20 +48,25 @@ const CSS = `
 .bv-guide-nav button:hover { background: rgba(255,179,71,0.08); color: var(--bv-text); }
 .bv-guide-nav button.on { background: rgba(255,179,71,0.16); color: var(--bv-amber); }
 .bv-guide-nav button.on .n { background: var(--bv-amber); color: #1a1006; }
+.bv-guide-nav .sec { flex: none; padding: 9px 10px 3px; font-size: 10.5px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--bv-muted); opacity: 0.75; }
 .bv-guide-page { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .bv-guide-page h3 { margin: 0; font-size: 26px; color: var(--bv-text); letter-spacing: 0.02em; }
 .bv-guide-page .lead { margin: 0; color: #d8cdbd; font-size: 16px; line-height: 1.5; max-width: 62ch; }
 .bv-guide-page ul { margin: 0; padding-left: 20px; color: var(--bv-text); line-height: 1.55; font-size: 15px; }
 .bv-guide-page li b { color: var(--bv-amber); font-weight: 700; }
+.bv-guide-hero { position: relative; height: 118px; border-radius: 10px; overflow: hidden; border: 1px solid rgba(255,255,255,0.07); flex: none; }
+.bv-guide-hero .bv-illus { position: absolute; inset: 0; }
+.bv-guide-hero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(10,7,5,0.45), transparent 55%); pointer-events: none; }
 .bv-guide-fig { display: flex; gap: 12px; flex-wrap: wrap; align-items: stretch; padding: 14px; border-radius: 10px; background: rgba(0,0,0,0.28); border: 1px solid rgba(255,255,255,0.06); }
 .bv-guide-foot { display: flex; justify-content: space-between; align-items: center; margin-top: auto; padding-top: 8px; }
-.bv-guide-foot .dots { display: flex; gap: 6px; } .bv-guide-foot .dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,0.18); }
+.bv-guide-foot .dots { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; max-width: 60%; } .bv-guide-foot .dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,0.18); }
 .bv-guide-foot .dots i.on { background: var(--bv-amber); }
 .bv-gkeys { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; align-items: center; font-size: 15px; }
 .bv-gkeys .k { text-align: right; white-space: nowrap; }
 .bv-gstat { flex: 1 1 140px; min-width: 130px; padding: 10px 12px; border-radius: 8px; background: rgba(255,255,255,0.04); border-left: 3px solid var(--c, var(--bv-amber)); }
 .bv-gstat .t { font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--c, var(--bv-amber)); font-weight: 700; }
 .bv-gstat .v { font-size: 20px; font-weight: 800; margin-top: 2px; } .bv-gstat .s { font-size: 13px; color: var(--bv-muted); margin-top: 2px; line-height: 1.35; }
+.bv-gstat.sm { flex-basis: 120px; padding: 8px 10px; } .bv-gstat.sm .v { font-size: 17px; }
 .bv-ghp { flex: 1 1 100%; } .bv-ghp .bar { display: grid; grid-template-columns: repeat(${VEINS_PER_LAYER}, 1fr); gap: 3px; height: 14px; margin-top: 6px; }
 .bv-ghp .bar i { background: linear-gradient(90deg, #ff9a3c, #ffb347); border-radius: 2px; } .bv-ghp .bar i.gone { background: rgba(255,255,255,0.1); }
 .bv-gcards { display: flex; gap: 12px; flex-wrap: wrap; } .bv-gcards .bv-card { font-size: 9px; }
@@ -58,10 +89,27 @@ const CSS = `
 #bv-tip .tx { margin-top: 6px; font-size: 14.5px; line-height: 1.45; color: #e2d7c6; }
 #bv-tip .tf { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 12px; color: var(--bv-muted); }
 #bv-tip .tf button { all: unset; cursor: pointer; color: var(--bv-amber); font-weight: 700; padding: 2px 4px; pointer-events: auto; }
-@media (max-width: 760px) { .bv-guide { grid-template-columns: 1fr; } .bv-guide-nav { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--bv-line); padding: 0 0 8px; } .bv-guide-nav button .l { display: none; } }
+/* build mode and riding put their own HUD at the bottom centre: Pip's bark steps up above it */
+#bv-pip.raise { bottom: 124px !important; }
+@media (max-width: 760px) { .bv-guide { grid-template-columns: 1fr; } .bv-guide-nav { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--bv-line); padding: 0 0 8px; } .bv-guide-nav button .l, .bv-guide-nav .sec { display: none; } }
 `;
 
 const pct = (x) => `${Math.round(x * 100)}%`;
+const hourText = (h) => (h === 12 ? '12:00 PM' : h > 12 ? `${h - 12}:00 PM` : `${h}:00 AM`);
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+/** Quest chapter (chain.js) → the How-to-Play chapter that explains it (quest log → "How to Play"). */
+const QUEST_GUIDE = { mining: 'mine', deep: 'deep', gems: 'gems', undertown: 'undertown', business: 'contracts' };
+
+/** One-time tips the tour already teaches (tip id → the chain step that covers it). While the tour is on, these are not
+ *  shown: Pip says the same thing when that step comes up. They stay unseen, so they can still show after a skip. */
+const TOUR_COVERS = {
+  welcome: 'mine', chest: 'chest', cards: 'equip', forge: 'upgrade', shop: 'sell', machine: 'place',
+  tunnels: 'visit-deep-enter', gear: 'visit-deep-gear', arena: 'visit-deep-enter',
+  gems: 'visit-gems-works', factory: 'visit-gems-polish', market: 'visit-gems-sell',
+  undertown: 'visit-town-enter', build: 'visit-town-track', shed: 'visit-town-cart', depot: 'visit-town-sell',
+  office: 'visit-biz-contract', dayEnd: 'visit-biz-ledger', hall: 'visit-biz-pull', bunkhouse: 'visit-biz-assign',
+};
 
 export function createTutorial(ctx) {
   injectStyle('tutorial', CSS);
@@ -70,11 +118,13 @@ export function createTutorial(ctx) {
 
   // ------------------------------------------------------------------ guide chapters
   const stat = (t, v, s, c) => el('div.bv-gstat', { style: c ? { '--c': c } : {} }, el('div.t', t), el('div.v', v), s ? el('div.s', s) : null);
+  const tile = (t, s, c) => el('div.bv-gstat.sm', { style: c ? { '--c': c } : {} }, el('div.t', t), el('div.s', s));
   const card = (id, level = 1) => { try { return cardElement({ id, level }, { size: 'sm' }); } catch { return el('div', CARDS[id]?.name || id); } };
 
+  // `art` = the chapter picture (docs/IMAGEGEN.md, assets/tutorial/<art>.*) · `sec` starts a group in the side bar
   const CHAPTERS = [
     {
-      key: 'start', label: 'Welcome & controls',
+      key: 'start', label: 'Welcome & controls', art: 'welcome', sec: 'The mine',
       render: () => [
         el('h3', 'Welcome to the Bedrock Vault'),
         el('p.lead', 'You are underground with a pickaxe and a giant rock. Break it, loot the vault chest inside, and use what you find to dig faster — layer after layer, down to the Crystal Core.'),
@@ -82,25 +132,29 @@ export function createTutorial(ctx) {
           el('span.k', kbd('W'), kbd('A'), kbd('S'), kbd('D')), el('span', 'Walk · hold Shift to sprint · Space to hop'),
           el('span.k', 'Mouse'), el('span', 'Look around (click the game to capture the mouse)'),
           el('span.k', 'Click / hold'), el('span', 'Swing the pickaxe — hold to keep swinging'),
-          el('span.k', kbd('E')), el('span', 'Use things: the chest, the Forge, the Sell Counter, machine pads, tunnels'),
+          el('span.k', kbd('E')), el('span', 'Use things: the chest, the Forge, the Sell Counter, machine pads, tunnels, Foreman Pip'),
           el('span.k', kbd('Tab')), el('span', 'Your cards and the two equip slots'),
           el('span.k', kbd('G')), el('span', 'Your gear: pickaxes, weapons and gems'),
+          el('span.k', kbd('J')), el('span', 'Quest log: Foreman Pip\'s tour, step by step'),
+          el('span.k', kbd('B')), el('span', 'Lay minecart track (in Undertown)'),
           el('span.k', kbd('H')), el('span', 'This guide, any time'),
           el('span.k', kbd('Esc')), el('span', 'Back to mining · pause menu (volume, music, graphics)'),
         )),
-        el('ul', el('li', 'The ', el('b', 'Objective'), ' box (top right) always tells you the next step.'),
+        el('ul',
+          el('li', el('b', MENTOR.name), ' shows you around. He stands by the path from the spawn to the rock — walk up and press ', kbd('E'), ' to chat.'),
+          el('li', 'The ', el('b', 'quest box'), ' (top right) always tells you the next step, and a ', el('b', 'glowing marker'), ' shows where to go.'),
           el('li', 'Your progress ', el('b', 'saves automatically'), ' in this browser.')),
       ],
     },
     {
-      key: 'mine', label: 'Mining the rock',
+      key: 'mine', label: 'Mining the rock', art: 'mining',
       render: () => {
         const L1 = layerDef(1, 0);
         return [
           el('h3', 'Mining the rock'),
           el('p.lead', `Aim at the rock and swing. Your starting pickaxe deals ${PLAYER.baseDamage} damage per swing and always works — even with no cards at all.`),
           el('div.bv-guide-fig',
-            el('div.bv-gstat.bv-ghp', el('div.t', `Rock HP — ${VEINS_PER_LAYER} veins`), el('div.bar', ...Array.from({ length: VEINS_PER_LAYER }, (_, i) => el(`i${i < 1 ? '.gone' : ''}`))), el('div.s', 'The HP bar is split into veins. Each vein you break bursts off the rock.')),
+            el('div.bv-gstat.bv-ghp', el('div.t', `Rock HP — ${VEINS_PER_LAYER} veins`), el('div.bar', ...Array.from({ length: VEINS_PER_LAYER }, (_, i) => el(`i${i < 1 ? '.gone' : ''}`))), el('div.s', 'The HP bar is split into veins. Each vein you break bursts off the rock — and may drop a raw gem.')),
             stat('Ore shards', `+${L1.shardsPerHp.toFixed(1)} per damage`, 'Every point of damage mines shards. Spend them at the Forge.', 'var(--bv-shard)'),
             stat('Reach', `${PLAYER.reach} m`, 'Walk up close — the crosshair brightens when you are in reach.'),
           ),
@@ -122,12 +176,13 @@ export function createTutorial(ctx) {
           el('ul',
             el('li', 'Layers 1–3 are stone: Copper Shale, Cobalt Granite, Ruby Magmarock, Sungold Lode and more.'),
             el('li', `Layer ${LAYERS.length} is always a `, el('b', 'Crystal Core'), ' — Amethyst, Sapphire, Ruby or the legendary Sunstone Heart.'),
-            el('li', 'A banner announces each new rock; rare ones also glow in the HP bar.')),
+            el('li', 'A banner announces each new rock; rare ones also glow in the HP bar.'),
+            el('li', 'Each rock type also yields its own ', el('b', 'ore'), ' for the Ore Depot in Undertown.')),
         ];
       },
     },
     {
-      key: 'cards', label: 'Chests & cards',
+      key: 'cards', label: 'Chests & cards', art: 'cards',
       render: () => [
         el('h3', 'Vault chests & cards'),
         el('p.lead', 'Every chest holds gold and three cards. Cards change how you mine. Each card says exactly what it does.'),
@@ -156,7 +211,7 @@ export function createTutorial(ctx) {
       ],
     },
     {
-      key: 'forge', label: 'The Forge',
+      key: 'forge', label: 'The Forge', art: 'forge',
       render: () => {
         const c = { id: 'heavy_head', level: 1 };
         return [
@@ -199,7 +254,7 @@ export function createTutorial(ctx) {
       ],
     },
     {
-      key: 'machines', label: 'Auto-miners',
+      key: 'machines', label: 'Auto-miners', art: 'machines',
       render: () => [
         el('h3', 'Build machines that mine for you'),
         el('p.lead', 'Buy auto-miners at the Sell Counter, then walk to a glowing pad around the rock and press E to place one. They keep working while you mine — and while you shop.'),
@@ -207,18 +262,20 @@ export function createTutorial(ctx) {
         el('ul',
           el('li', 'Press ', kbd('E'), ' on a placed machine to ', el('b', 'upgrade'), ' it (3 levels; you see the numbers first).'),
           el('li', el('b', 'Overclock'), ' makes machines cycle faster, ', el('b', 'Foreman'), ' makes them hit harder.'),
+          el('li', 'Every hit also knocks loose ', el('b', 'ore'), ' — it rides up the Mine Lift to Undertown.'),
           el('li', 'When a machine breaks the rock, the chest waits for you.')),
       ],
     },
     {
-      key: 'rooms', label: 'Tunnels & rooms',
+      key: 'rooms', label: 'Tunnels & rooms', art: 'tunnels', sec: 'Beyond the mine',
       render: () => [
-        el('h3', 'Three tunnels lead out of the mine'),
+        el('h3', 'Four tunnels lead out of the mine'),
         el('p.lead', 'Look for the lantern-lit tunnel mouths in the cave wall. Walk up and press E to go through — and press E at the tunnel behind you to come back.'),
         el('div.bv-guide-fig',
           stat('The Deep', 'Behind the rock', 'Monster rounds. Earn gold, shards, gems and weapons.', '#ff6a3d'),
           stat('Polishing Works', 'Past the Forge', 'Polish raw gems into valuable cut gems.', '#ffb347'),
-          stat('Gem Market', 'Past the Sell Counter', 'Three traders buy your gems, each in their own way.', '#5ee0ff')),
+          stat('Gem Market', 'Past the Sell Counter', 'Three traders buy your gems, each in their own way.', '#5ee0ff'),
+          stat('Undertown', 'Behind the spawn', 'The company town: rails, ore, contracts and your crew.', '#ffd25e')),
         el('ul',
           el('li', 'Your ', el('b', 'machines keep mining'), ' and your gems keep polishing while you are away.'),
           el('li', 'A good loop: ', el('b', 'mine'), ' → ', el('b', 'polish the gems from your chests'), ' → ', el('b', 'sell them at the market'), ' → ', el('b', 'fight in The Deep'), ' for better gear.')),
@@ -242,7 +299,7 @@ export function createTutorial(ctx) {
       },
     },
     {
-      key: 'deep', label: 'The Deep',
+      key: 'deep', label: 'The Deep', art: 'deep',
       render: () => [
         el('h3', 'The Deep: survive the rounds'),
         el('p.lead', `Monsters crawl out of the burrows in waves. Every round has more of them. Clear a round for bonus gold, and every ${ARENA.weaponDropEvery} rounds you earn a new weapon.`),
@@ -256,20 +313,138 @@ export function createTutorial(ctx) {
       ],
     },
     {
-      key: 'gems', label: 'Gems: polish & sell',
+      key: 'gems', label: 'Gems: polish & sell', art: 'gems',
       render: () => [
         el('h3', 'Raw gems → polished gems → gold'),
-        el('p.lead', 'Chests and The Deep drop raw gems. Raw gems sell for a little. Polish them first and they are worth about 3–4 times as much.'),
-        el('div.bv-guide-fig', ...['quartz', 'amethyst', 'ruby', 'diamond'].map((id) => { const g = GEMS[id]; return stat(g.name, `${g.raw}g → ${g.polished}g`, `${RARITIES[g.rarity].name} · polish ${g.polishTime}s · ${g.polishCost} shards`, g.color); })),
+        el('p.lead', 'Cracked veins, chests and The Deep drop raw gems. Raw gems sell for a little. Polish them first and they are worth about 3–4 times as much.'),
+        el('div.bv-guide-fig', ...['quartz', 'amethyst', 'ruby', 'diamond'].filter((id) => GEMS[id]).map((id) => { const g = GEMS[id]; return stat(g.name, `${g.raw}g → ${g.polished}g`, `${RARITIES[g.rarity].name} · polish ${g.polishTime}s · ${g.polishCost} shards`, g.color); })),
         el('ul',
           el('li', el('b', 'Polishing Works'), `: put a raw gem in a polishing bay. ${POLISH.freeBays} bays are free, the ${POLISH.bays === 3 ? 'third' : 'last'} costs ${POLISH.bayCost}g. Gems keep polishing while you mine.`),
           el('li', el('b', MARKET.npcs.jeweler.name), ' — ', MARKET.npcs.jeweler.role),
           el('li', el('b', MARKET.npcs.collector.name), ' — ', MARKET.npcs.collector.role),
-          el('li', el('b', MARKET.npcs.trader.name), ' — ', MARKET.npcs.trader.role, ' ', MARKET.traderCombos.map((c) => `${c.name} ×${c.mult}`).join(' · '), '.')),
+          el('li', el('b', MARKET.npcs.trader.name), ' — ', MARKET.npcs.trader.role, ' ', MARKET.traderCombos.map((c) => `${c.name} ×${c.mult}`).join(' · '), '.'),
+          el('li', 'Every gem you own is on display in the ', el('b', 'Gem Vault'), ' in Undertown.')),
+      ],
+    },
+    // ------------------------------------------------------------------ Undertown (round 3)
+    {
+      key: 'undertown', label: 'Undertown', art: 'undertown', sec: 'Undertown',
+      render: () => [
+        el('h3', 'Undertown: the company town'),
+        el('p.lead', 'Turn around at the spawn: the tunnel right behind you leads to Undertown. The ore your machines knock loose comes up here — this is where the mine becomes a business.'),
+        el('div.bv-guide-fig', ...Object.values(TOWN.buildings).map((b) => tile(b.name, b.blurb))),
+        el('ul',
+          el('li', 'Walk up to a door and press ', kbd('E'), ' to go in. The tunnel behind the entrance takes you back to the mine.'),
+          el('li', `A day lasts ${Math.round(DAY.length / 60)} minutes of play (${hourText(DAY.startHour)} → ${hourText(DAY.endHour)}) — the clock is at the top left. Days pass in every room, not just in town.`),
+          el('li', 'When a day ends, crew ', el('b', 'wages'), ' and cart ', el('b', 'upkeep'), ' are paid, and you get ', el('b', plural(GACHA.freeTicketsPerDay, 'free Crew Ticket')), '.'),
+          el('li', el('b', MENTOR.name), ' waits by the entrance — press ', kbd('E'), ' to chat, or ', kbd('J'), ' for your quest log.')),
       ],
     },
     {
-      key: 'deeper', label: 'Digging deeper',
+      key: 'rails', label: 'Rails & haul carts', art: 'rails',
+      render: () => {
+        const up = RAILS.upgrades;
+        const top = (k) => up[k].mult[up[k].mult.length - 1];
+        return [
+          el('h3', 'Lay track, ride it, haul with it'),
+          el('p.lead', 'The yard between the buildings is a grid. Each building has a station platform in front of its door — lay minecart track between them, then ride the line or let haul carts do the work.'),
+          el('div.bv-guide-fig', el('div.bv-gkeys',
+            el('span.k', kbd('B')), el('span', 'Build mode on / off (only in Undertown)'),
+            el('span.k', 'Click'), el('span', `Lay one tile of track — ${RAILS.tileCost}g · hold and drag for a straight line`),
+            el('span.k', 'Right-click / ', kbd('Q')), el('span', 'Remove track — you get all the gold back'),
+            el('span.k', kbd('E')), el('span', `At a platform: ride to any stop your track connects (${RAILS.rideSpeed} m/s) · E or Esc hops off`),
+          )),
+          el('div.bv-guide-fig',
+            stat('Haul cart', `${RAILS.cartCost[0]}g`, `more carts: ${RAILS.cartCost.slice(1).map((c) => `${c}g`).join(' · ')}`),
+            stat('Each cart', `${RAILS.cart.capacity} ore`, `${RAILS.cart.speed} m/s · upgrades up to ×${top('speed')} speed and ×${top('capacity')} load`),
+            stat('Upkeep', `${RAILS.upkeep}g / day`, 'per cart, paid when the day ends'),
+            stat('Carts allowed', `${RAILS.maxCarts(1)} to ${RAILS.maxCarts(99)}`, 'one more every 2 reputation levels'),
+          ),
+          el('ul',
+            el('li', 'Track can’t go on buildings, the sides of platforms or decorations — the ghost tile turns ', el('b', 'red'), '.'),
+            el('li', 'Buy a cart at the ', el('b', 'Rail Shed'), ' and give it a route: ', el('b', 'Mine Lift → Ore Depot'), '. It loads at the Lift, rolls along your track and unloads into the Depot on its own.'),
+            el('li', 'A ', el('b', 'Hauler'), ' from your crew rides along: faster carts that carry more.')),
+        ];
+      },
+    },
+    {
+      key: 'ore_market', label: 'Ore & the Depot', art: 'ore_market',
+      render: () => {
+        const rocksFor = (ore) => Object.entries(ROCK_ORE).filter(([, o]) => o === ore).map(([r]) => ROCK_TYPES[r]?.name).filter(Boolean);
+        const S = ORE_ECON.storage;
+        return [
+          el('h3', 'Sell ore at the Ore Depot'),
+          el('p.lead', `Every hit on the rock knocks ore loose — ${ORE_ECON.perMachineDamage} ore per point of machine damage, a little from your own swings. Each rock type gives its own ore. It piles up at the Mine Lift; the Ore Depot sells it at today's price.`),
+          el('div.bv-guide-fig', el('div.bv-gflow',
+            el('span.box', 'Machines mine'), el('span.ar', '→'), el('span.box', 'Mine Lift'), el('span.ar', '→'), el('span.box', 'Haul cart on your track'),
+            el('span.ar', '→'), el('span.box', 'Depot warehouse'), el('span.ar', '→'), el('span.box', 'Sell'))),
+          el('div.bv-guide-fig', ...Object.entries(ORES).map(([id, o]) => { const r = rocksFor(id); return el('div.bv-gstat.sm', { style: { '--c': o.color } }, el('div.t', o.name), el('div.v', `${o.base}g`), el('div.s', r.length > 2 ? 'Crystal Cores' : r.join(' · ') || 'base price')); })),
+          el('ul',
+            el('li', `Prices drift every ${ORE_MARKET.tick} seconds — the chalkboard shows which way. Sell on the `, el('b', 'green arrows'), '.'),
+            el('li', `Selling a lot of one ore at once pushes its price down (${ORE_MARKET.demand} units halve it); it recovers over a few minutes.`),
+            el('li', 'Most days bring market news: ', ...ORE_MARKET.events.flatMap((e, i) => [i ? ' · ' : '', el('b', e.name), ` ×${e.mult}`]), '.'),
+            el('li', `No track yet? You can sell straight from the Mine Lift, but you only keep ${pct(ORE_ECON.handHaulKeep)}.`),
+            el('li', `The Lift holds ${S.lift.cap[0]} ore and the warehouse ${S.warehouse.cap[0]} — upgrade them for more room. Set `, el('b', 'auto-sell'), ' prices per ore, and a ', el('b', 'Clerk'), ' at the Depot counter gets better prices.')),
+        ];
+      },
+    },
+    {
+      key: 'contracts', label: 'Contracts & reputation', art: 'contracts',
+      render: () => {
+        const R = REPUTATION;
+        return [
+          el('h3', 'Contracts at the Company Office'),
+          el('p.lead', `The Office board always shows ${CONTRACTS.offers} contracts. Accept up to ${CONTRACTS.maxActive} at a time and finish each within ${CONTRACTS.deadlineDays[0]}–${CONTRACTS.deadlineDays[1]} days.`),
+          el('div.bv-guide-fig',
+            tile('Ore', 'Deliver ore from the Depot warehouse'),
+            tile('Gems', 'Hand over polished gems'),
+            tile('The Deep', 'Reach a round in The Deep'),
+            tile('Layers', 'Break rock layers'),
+            tile('Haul', 'Deliver ore by cart before the deadline')),
+          el('div.bv-guide-fig', ...['easy', 'normal', 'hard'].map((d, i) => stat(d[0].toUpperCase() + d.slice(1), `+${CONTRACTS.rep[d]} rep`,
+            CONTRACTS.tickets[d] ? `+ ${plural(CONTRACTS.tickets[d], 'Crew Ticket')} and gold` : 'and gold', ['#6ee39a', '#ffd25e', '#ff8a5a'][i]))),
+          el('ul',
+            el('li', `Contracts pay about ${CONTRACTS.rewardMult}× the market value of what they ask. Miss a deadline and you lose ${-CONTRACTS.failRep} reputation.`),
+            el('li', 'Reputation earns titles — ', el('b', R.titles.slice(1, 4).join(' → ')), ' → … ', `— and every new level gives ${R.ticketsPerLevel} Crew Tickets and room for more carts.`),
+            el('li', 'The ', el('b', 'Ledger'), ' tab shows each day’s income and costs: wages, cart upkeep, storage and track.'),
+            el('li', 'Clients: ', Object.values(CLIENTS).map((c) => c.name).join(', '), '.')),
+        ];
+      },
+    },
+    {
+      key: 'crew', label: 'Your crew', art: 'crew',
+      render: () => {
+        const rar = ['common', 'rare', 'epic', 'legendary'];
+        return [
+          el('h3', 'Give your crew jobs'),
+          el('p.lead', 'Crew members from the Hiring Hall work the jobs you give them in the Bunkhouse. Each one boosts a part of your business — and earns a wage every day they work.'),
+          el('div.bv-guide-fig', ...Object.values(CREW_ROLES).map((r) => tile(`${r.icon} ${r.name}`, `${r.jobName}: ${r.perk}`))),
+          el('div.bv-guide-fig', ...rar.map((k) => stat(RARITIES[k]?.name || k, `+${pct(CREW_RARITY[k].perk)}`, `wage ${CREW_RARITY[k].wage}g / day`, RARITIES[k]?.color))),
+          el('ul',
+            el('li', `A duplicate adds a star (up to ${CREW_MAX_STARS}); each star adds a fifth more to the bonus. At ${CREW_MAX_STARS} stars a duplicate pays gold instead (${CREW_RARITY.common.dupeGold}–${CREW_RARITY.legendary.dupeGold}g).`),
+            el('li', el('b', 'Benched'), ' crew cost nothing — only crew with a job draw a wage.'),
+            el('li', 'The Bunkhouse shows each job’s wage next to what it earns you.')),
+        ];
+      },
+    },
+    {
+      key: 'capsules', label: 'Crew Capsules', art: 'capsules',
+      render: () => {
+        const G = GACHA;
+        return [
+          el('h3', 'Hire crew with Crew Capsules'),
+          el('p.lead', `At the Hiring Hall, one Crew Ticket opens one capsule with one crew member inside. Tickets come from contracts, reputation levels and ${plural(G.freeTicketsPerDay, 'free ticket')} a day — or ${G.ticketGold}g each.`),
+          el('div.bv-guide-fig', ...Object.entries(G.odds).map(([k, p]) => stat(RARITIES[k]?.name || k, pct(p), 'chance per capsule', RARITIES[k]?.color))),
+          el('ul',
+            el('li', el('b', 'Pity'), `: at least an epic every ${G.pity.epicEvery} pulls, and a legendary is guaranteed by pull ${G.pity.legendaryAt} (from pull ${G.pity.softFrom} the chance climbs ${pct(G.pity.softStep)} each pull).`),
+            el('li', `Ten tickets at once cost ${Math.round(G.tenPullGoldDiscount * G.tenPullTickets)}× the price of one.`),
+            el('li', el('b', G.banners.featured.name), ` — ${G.banners.featured.blurb} When you roll epic or legendary there, it is a featured crew member ${pct(G.featuredShare)} of the time.`),
+            el('li', `${MENTOR.name} gives you ${G.startTickets} tickets on your first visit. Capsules only ever cost in-game tickets and gold.`)),
+        ];
+      },
+    },
+    {
+      key: 'deeper', label: 'Digging deeper', sec: 'The long run',
       render: () => [
         el('h3', 'Down to the Crystal Core'),
         el('p.lead', `Each tier has ${LAYERS.length} layers, each tougher than the last. Breach the Crystal Core to finish the tier — then the vault goes deeper with tougher, richer rocks.`),
@@ -285,16 +460,19 @@ export function createTutorial(ctx) {
   let page = 0;
   function openGuide(chapter) {
     if (typeof chapter === 'string') page = Math.max(0, CHAPTERS.findIndex((c) => c.key === chapter));
-    else if (typeof chapter === 'number') page = chapter;
+    else if (typeof chapter === 'number') page = Math.max(0, Math.min(CHAPTERS.length - 1, chapter));
     const fromTitle = !ctx.ui.isStarted();
     ctx.ui.openPanel({
-      id: 'guide', title: 'How to Play', subtitle: 'Everything about the vault in two minutes', wide: true, accent: '#ffb347',
-      footer: 'H opens this guide any time',
+      id: 'guide', title: 'How to Play', subtitle: 'Everything about the vault — and the town below it', wide: true, accent: '#ffb347',
+      footer: 'H opens this guide any time · J opens the quest log',
       onClose: () => { if (fromTitle && !ctx.ui.isStarted()) ctx.ui.showTitle(); },
       render(body, panel) {
         const ch = CHAPTERS[page];
-        const nav = el('div.bv-guide-nav', ...CHAPTERS.map((c, i) => el(`button${i === page ? '.on' : ''}`, { 'data-test': `guide-${c.key}`, onclick: () => { page = i; panel.rerender(); } },
-          el('span.n', String(i + 1)), el('span.l', c.label))));
+        const nav = el('div.bv-guide-nav', ...CHAPTERS.flatMap((c, i) => [
+          c.sec ? el('div.sec', c.sec) : null,
+          el(`button${i === page ? '.on' : ''}`, { 'data-test': `guide-${c.key}`, onclick: () => { page = i; panel.rerender(); } },
+            el('span.n', String(i + 1)), el('span.l', c.label)),
+        ]));
         const go = (d) => { page = Math.max(0, Math.min(CHAPTERS.length - 1, page + d)); panel.rerender(); };
         const foot = el('div.bv-guide-foot',
           el('button.bv-btn', { disabled: page === 0, onclick: () => go(-1) }, '← Back'),
@@ -304,9 +482,162 @@ export function createTutorial(ctx) {
             : el('button.bv-btn.good', { onclick: () => panel.close() }, fromTitle ? 'Got it' : 'Back to mining'));
         let content;
         try { content = ch.render(); } catch (err) { console.error('[tutorial]', err); content = [el('h3', ch.label)]; }
-        body.appendChild(el('div.bv-guide', nav, el('div.bv-guide-page', ...content, foot)));
+        let hero = null;
+        if (ch.art) { try { hero = el('div.bv-guide-hero', illustration(ctx, ch.art)); } catch { hero = null; } }
+        body.appendChild(el('div.bv-guide', nav, el('div.bv-guide-page', hero, ...content, foot)));
       },
     });
+  }
+
+  // ------------------------------------------------------------------ the tour: engine, Pip, waypoint, spotlight
+  // Each piece is optional: if one fails to build, the guide, the tips and the classic objectives still work.
+  let acc = 1;          // seconds since the last tour refresh (set to 1 to refresh on the next frame)
+  let lastStep = null;  // the step the waypoint / Pip last pointed at
+  let raised = false;   // Pip's bark lifted above the rails build / ride HUD
+  const safe = (label, fn) => { try { return fn(); } catch (err) { console.error(`[tutorial] ${label} failed`, err); return null; } };
+  const quests = safe('quest engine', () => createQuestEngine(ctx, { onAdvance, onSkip, onRestart }));
+  const pip = safe('Pip dialogue', () => createPipDialogue(ctx, { onShowMe: () => showMe(), onQuestLog: () => openQuestLog() }));
+  const npc = safe('Pip model', () => createPipNpc(ctx));
+  const wp = safe('waypoint', () => createWaypoint(ctx));
+  const spot = safe('spotlight', () => createSpotlight(ctx));
+  const tourOn = () => { try { return !!quests?.active(); } catch { return false; } };
+  const curStep = () => { try { return tourOn() ? quests.current() : null; } catch { return null; } };
+  const stillStep = (id) => () => curStep()?.s.id === id;
+
+  // Pip in the world: E to chat (mine, by the path from the spawn; Undertown, by the entrance). Small radius, low
+  // priority, so he never steals E from the chest, a pad or a station.
+  if (npc && ctx.interact?.register) {
+    for (const zone of ['mine', 'undertown']) {
+      const p = npc.position(zone);
+      if (!p) continue;
+      safe('Pip interactable', () => {
+        ctx.interact.register({
+          id: `pip-${zone}`, zone, position: new ctx.THREE.Vector3(p.x, 0.4, p.z), radius: 2.1, priority: -1,
+          prompt: () => `Talk to ${MENTOR.name}`, onInteract: () => talk(),
+        });
+        ctx.addCollider?.({ x: p.x, z: p.z, r: 0.42, zone });
+      });
+    }
+  }
+
+  /** The lines for a step that just came up (its `say`), the last one with "Show me" when there is something to show. */
+  function stepLines(s) {
+    const lines = (s.say && s.say.length ? s.say : [s.text]).map((t) => ({ text: t }));
+    const showable = !!(s.show || s.target);
+    if (showable) lines[lines.length - 1].showMe = true;
+    for (const l of lines) l.still = stillStep(s.id);
+    return lines;
+  }
+
+  function onAdvance({ finished, chapters, next, reason, cascade }) {
+    acc = 1;
+    if (!pip) return;
+    const quiet = reason === 'restart' || reason === 'resume';
+    const lines = [];
+    const done = finished.filter((f) => !f.skipped);
+    if (quiet) {
+      if (done.length) lines.push(`You've already done ${plural(done.length, 'step')} of this — I ticked ${done.length === 1 ? 'it' : 'them'} off.`);
+    } else if (done.length) {
+      const last = done[done.length - 1];
+      lines.push(cascade && done.length > 1 ? `${last.s.praise || 'Nicely done!'} (And ${done.length - 1} more already done!)` : (last.s.praise || 'Nicely done!'));
+    }
+    for (const c of chapters) {
+      if (c.ch.outro) lines.push(c.ch.outro);
+      const nextCh = quests.chapters[quests.chapters.indexOf(c.ch) + 1];
+      if (nextCh && next?.ch === nextCh) lines.push(...(nextCh.intro || []));
+    }
+    if (chapters.length) npc?.cheer();
+    if (!next && quests.state().complete) {
+      state.flags.tutorialDone = true;
+      lines.push('That\'s the whole tour. Press *J* any time to look back, or come and chat — I\'m always around.');
+    }
+    if (next) lines.push(...stepLines(next.s));
+    // restart / resume: Pip's own lines (onRestart / resumeTour) come first — queue after them, don't cut them off
+    if (lines.length) pip.say(lines, { interrupt: !quiet });
+  }
+  function onSkip() {
+    pip?.hide();
+    wp?.set(null);
+    spot?.set(null);
+    ctx.ui.toast?.('Tour skipped — press J any time to turn it back on', 'info', 3600);
+  }
+  function onRestart() {
+    const cur = quests.current();
+    if (cur && pip) pip.say([...(cur.ch.intro || []), ...stepLines(cur.s)], { interrupt: true });
+    npc?.wave();
+    acc = 1;
+  }
+
+  /** "Show me": the step's own demo (opens a panel) or a pulse on the waypoint, with Pip pointing at it. */
+  function showMe() {
+    const cur = quests?.current();
+    if (!cur) return;
+    if (ctx.ui.isPanelOpen('quests') || ctx.ui.isPanelOpen('pip')) ctx.ui.closePanel();
+    const s = cur.s;
+    if (s.show) { safe('show me', () => s.show(ctx)); return; }
+    const tg = quests.target();
+    if (tg && wp) {
+      wp.set(tg);
+      wp.pulse();
+      if ((ctx.zones?.current ?? 'mine') === tg.zone) npc?.point(tg.x, tg.z);
+      pip?.say({ text: tg.routeText || `Follow the marker: *${tg.label}*.`, still: stillStep(s.id) }, { key: 'showme', interrupt: true });
+      return;
+    }
+    pip?.say({ text: quests.hint(s), still: stillStep(s.id) }, { key: 'showme', interrupt: true });
+  }
+
+  /** E on Pip: a short conversation about where you are in the tour. */
+  function talk() {
+    if (!pip) return;
+    npc?.wave();
+    const t = quests?.state();
+    const guide = (label = 'How to Play') => ({ label, act: () => openGuide(guideKeyFor()), test: 'pip-guide' });
+    const log = { label: 'Quest log', act: () => openQuestLog(), test: 'pip-questlog' };
+    const bye = { label: 'Bye!', kind: 'primary', test: 'pip-bye' };
+    if (!quests || !t) { pip.talk({ lines: [`I'm ${MENTOR.name}. Press *H* for the full guide any time!`], choices: [guide(), bye] }); return; }
+    if (t.skipped) {
+      pip.talk({
+        lines: ['Doing it your own way, eh? Good on you.', 'If you want the tour back, just say the word — I\'ll pick up right where we left off.'],
+        choices: [{ label: 'Turn the tour back on', kind: 'good', test: 'pip-resume', act: () => resumeTour() }, guide(), bye],
+      });
+      return;
+    }
+    const cur = curStep();
+    if (!cur) {
+      const o = ctx.objectives?.current?.();
+      pip.talk({
+        lines: ['You\'ve done the whole tour — you\'re the Foreman now!', o?.t ? `If you're stuck for ideas: *${o.t}*. ${o.h || ''}`.trim() : 'Dig deeper, take contracts, hire a crew. The vault is yours.'],
+        choices: [log, guide(), bye],
+      });
+      return;
+    }
+    const p = quests.progress(cur.ch.id);
+    const tg = quests.target();
+    pip.talk({
+      lines: [`Chapter ${cur.ch.n}, *${cur.ch.title}* — ${p.done} of ${p.total} done.`, `Next up: *${cur.s.text}*. ${quests.hint(cur.s)}${tg?.routeText ? ` ${tg.routeText}` : ''}`],
+      choices: [{ label: 'Show me', kind: 'primary', test: 'pip-showme', act: () => showMe() }, log, guide(), { label: 'Bye!', test: 'pip-bye' }],
+    });
+  }
+
+  function resumeTour() {
+    if (!quests) return;
+    quests.resume();
+    const cur = curStep();
+    if (cur) pip?.say([{ text: 'Right then, where were we…' }, ...stepLines(cur.s)], { interrupt: true });
+    acc = 1;
+  }
+  function guideKeyFor() { const cur = quests?.current(); return (cur && QUEST_GUIDE[cur.ch.id]) || 'start'; }
+
+  function openQuestLog(chapterId) {
+    if (!quests) { openGuide(); return null; }
+    return renderQuestLog(ctx, quests, {
+      onShowMe: () => showMe(),
+      onSkipAll: () => quests.skipAll(),
+      onRestart: () => quests.restart(),
+      onResume: () => resumeTour(),
+      onTalk: () => talk(),
+      onGuide: () => openGuide(guideKeyFor()),
+    }, chapterId);
   }
 
   // ------------------------------------------------------------------ one-time tips
@@ -315,18 +646,27 @@ export function createTutorial(ctx) {
     chest: { icon: '◈', title: 'The rock split open!', text: 'Walk into the gap and press E on the vault chest to see your three cards.' },
     cards: { icon: '🂠', title: 'Cards change how you mine', text: 'New cards jump straight into empty slots. Press Tab any time to swap them — or hit ⚡ Equip best.' },
     forge: { icon: '⚒', title: 'The Forge', text: 'Spend ore shards to raise a card one level. The exact upgrade is shown before you pay.' },
-    fuser: { icon: '✦', title: 'The Card Fuser', text: 'Put in 3 cards of the same rarity and get 1 card of the next rarity. Auto-fill uses your spares first.' },
+    fuser: { icon: '✦', title: 'The Card Fuser', text: `Put in ${FUSE_COUNT} cards of the same rarity and get 1 card of the next rarity. Auto-fill uses your spares first.` },
     shop: { icon: '◎', title: 'The Sell Counter', text: 'See what each card is worth, sell spares and duplicates, and spend gold on auto-miners.' },
     machine: { icon: '⚙', title: 'Place your machine', text: 'Walk to a glowing pad around the rock and press E. It mines while you do — even while you shop.' },
     weak: { icon: '✦', title: 'Weak spots', text: 'Fault Finder shows glowing gold spots on the rock. Hit them for big bonus damage.' },
     rarity: { icon: '★', title: 'A rare rock!', text: 'Rarer rocks show up less often, and their chests hold more gold, more shards and better cards.' },
     core: { icon: '❖', title: 'The Crystal Core', text: 'The heart of this tier. Breach it for a big reward — then the vault goes deeper.' },
-    tunnels: { icon: '⛬', title: 'Tunnels in the cave wall', text: 'Three lantern-lit tunnels lead to The Deep, the Polishing Works and the Gem Market. Walk up and press E.' },
+    tunnels: { icon: '⛬', title: 'Tunnels in the cave wall', text: 'Lantern-lit tunnels lead to The Deep, the Polishing Works, the Gem Market and — right behind the spawn — Undertown. Walk up and press E.' },
     gear: { icon: '⚔', title: 'New gear!', text: 'Chests can drop pickaxes and weapons. Press G to see and equip your gear.' },
     gems: { icon: '◆', title: 'Raw gems', text: 'Polish raw gems at the Polishing Works, then sell them at the Gem Market for much more gold.' },
     arena: { icon: '☠', title: 'The Deep', text: 'Monsters come in rounds. Swing to fight, step back when they wind up. Leave any time through the tunnel behind you.' },
     factory: { icon: '⚙', title: 'Polishing Works', text: 'Press E on a polishing bay and pick a raw gem. It keeps polishing while you mine.' },
     market: { icon: '⚖', title: 'Gem Market', text: 'Mara buys anything, Brann pays big for gem sets, Quill pays extra for rarity combos.' },
+    // Undertown
+    undertown: { icon: '🏘', title: 'Undertown', text: 'The company town. Ore from your machines comes up the Mine Lift; press B to lay minecart track to the Ore Depot. E at a door goes in.' },
+    build: { icon: '▦', title: 'Track build mode', text: `Click to lay track (${RAILS.tileCost}g a tile), hold and drag for a line, right-click or Q to remove it (full refund). Connect the platforms in front of the buildings. B again to stop.` },
+    shed: { icon: '🛒', title: 'The Rail Shed', text: `Buy a haul cart (${RAILS.cartCost[0]}g) and route it Mine Lift → Ore Depot. It hauls ore on its own along your track.` },
+    depot: { icon: '⚖', title: 'The Ore Depot', text: 'Prices move all day — sell on the green arrows. Selling a lot of one ore at once pushes its price down for a while.' },
+    office: { icon: '📜', title: 'The Company Office', text: 'Accept contracts for gold, reputation and Crew Tickets. Finish them before the deadline!' },
+    hall: { icon: '🎟', title: 'The Hiring Hall', text: `One Crew Ticket opens one capsule. The odds and pity are shown here — a legendary is guaranteed by pull ${GACHA.pity.legendaryAt}.` },
+    bunkhouse: { icon: '🛏', title: 'The Bunkhouse', text: 'Give each crew member a job. Only crew with a job draw a wage.' },
+    dayEnd: { icon: '📒', title: 'A day is done', text: 'Wages and cart upkeep were paid. The Ledger at the Company Office shows the day’s income and costs.' },
   };
   const box = el('div', { id: 'bv-tip' });
   ctx.ui.layer('feedback', 30).appendChild(box);
@@ -356,6 +696,18 @@ export function createTutorial(ctx) {
   function tip(id) {
     if (!TIPS[id] || state.flags.tips[id]) return;
     if (STILL_TRUE[id] && !STILL_TRUE[id]()) return;
+    if (tourOn() && pip) {
+      // the tour is on: a covered tip waits (Pip teaches it with its step); any other tip comes from Pip himself
+      const covers = TOUR_COVERS[id];
+      if (covers && quests.stepStatus(covers) !== 'done' && quests.stepStatus(covers) !== 'skipped') return;
+      if (covers) { state.flags.tips[id] = true; ctx.save.save(); return; } // already learned on the tour
+      state.flags.tips[id] = true;
+      ctx.save.save();
+      const T = TIPS[id];
+      const text = `*${T.title}.* ${T.text}`;
+      if (!(ctx.ui.isPanelOpen() && pip.whisper(text))) pip.say({ text, still: STILL_TRUE[id] || null }, { key: `tip-${id}` });
+      return;
+    }
     state.flags.tips[id] = true;
     ctx.save.save();
     show(id);
@@ -363,21 +715,21 @@ export function createTutorial(ctx) {
 
   const ev = ctx.events;
   // a panel opened: keep only a tip about that panel (moved low); any other tip would just cover the panel
-  const TIP_PANEL = { cards: 'chest', gear: 'chest', gems: 'chest', forge: 'forge', shop: 'shop', fuser: 'fuser' };
+  const TIP_PANEL = { cards: 'chest', gear: 'chest', gems: 'chest', forge: 'forge', shop: 'shop', fuser: 'fuser', shed: 'shed', depot: 'depot', office: 'office', hall: 'hall', bunkhouse: 'bunkhouse' };
   ev.on('ui:panelOpen', ({ id }) => {
     box.classList.add('low'); box.classList.toggle('away', id === 'guide');
     if (showing && box.classList.contains('show') && TIP_PANEL[showing] !== id) setTimeout(() => { if (TIP_PANEL[showing] !== id) hide(); }, 0);
   });
   ev.on('ui:panelClose', () => box.classList.remove('low', 'away'));
-  ev.on('game:start', () => { if (state.stats.layersBroken === 0) setTimeout(() => tip('welcome'), 1200); });
   ev.on('rock:break', () => tip('chest'));
   ev.on('chest:open', ({ gear, gems }) => {
     if (state.stats.chestsOpened <= 1) { tip('cards'); return; }
     if (gear?.length) tip('gear'); else if (gems?.length && !state.flags.tips.gems) tip('gems');
   });
-  ev.on('ui:panelClose', ({ id }) => { if (id === 'chest' && state.stats.layersBroken >= 2 && ctx.zones?.current === 'mine') setTimeout(() => tip('tunnels'), 600); });
-  ev.on('zone:enter', ({ id }) => { if (id === 'arena' || id === 'factory' || id === 'market') setTimeout(() => tip(id), 900); });
-  ev.on('ui:panelOpen', ({ id }) => { if (id === 'forge') tip('forge'); if (id === 'shop') tip('shop'); if (id === 'fuser') tip('fuser'); });
+  ev.on('ui:panelClose', ({ id }) => { if (id === 'chest' && state.stats.layersBroken >= 2 && (ctx.zones?.current ?? 'mine') === 'mine') setTimeout(() => tip('tunnels'), 600); });
+  ev.on('zone:enter', ({ id }) => { if (id === 'arena' || id === 'factory' || id === 'market' || id === 'undertown') setTimeout(() => tip(id), 900); });
+  const PANEL_TIPS = { forge: 'forge', shop: 'shop', fuser: 'fuser', shed: 'shed', depot: 'depot', office: 'office', hall: 'hall', bunkhouse: 'bunkhouse' };
+  ev.on('ui:panelOpen', ({ id }) => { if (PANEL_TIPS[id]) tip(PANEL_TIPS[id]); });
   ev.on('machine:bought', () => tip('machine'));
   ev.on('card:equipped', ({ uid }) => { if (state.cards.find((c) => c.uid === uid)?.id === 'fault_finder') tip('weak'); });
   ev.on('rock:layerStart', ({ layerIndex, tier, fromLoad }) => {
@@ -385,6 +737,73 @@ export function createTutorial(ctx) {
     const L = layerDef(tier, layerIndex);
     if (L.isCore) tip('core'); else if (L.rockRarity !== 'common') tip('rarity');
   });
+  ev.on('rails:build', ({ on }) => { if (on) tip('build'); });
+  ev.on('day:end', () => setTimeout(() => tip('dayEnd'), 1500));
 
-  return { openGuide, tip, chapters: CHAPTERS.map((c) => c.key) };
+  // Crew Tickets for the first visit to the Hiring Hall (data.GACHA.startTickets — "given by the tutorial"): when the
+  // tour's capsule step comes up, or the Hall opens for the first time (a skipped tour gets them too). Paid once, ever.
+  function grantStartTickets() {
+    if (!quests || !(GACHA.startTickets > 0)) return;
+    const r = quests.grant({ tickets: GACHA.startTickets }, 'startTickets');
+    if (r) { ctx.save?.save?.(); ctx.ui.toast?.(`${MENTOR.name} gave you ${GACHA.startTickets} Crew Tickets!`, 'good', 3200); }
+  }
+  ev.on('ui:panelOpen', ({ id }) => { if (id === 'hall') grantStartTickets(); });
+
+  // ------------------------------------------------------------------ start / resume
+  ev.on('game:start', () => {
+    if (quests) safe('tour begin', () => quests.begin());
+    acc = 1;
+    setTimeout(() => {
+      const t = quests?.state();
+      const cur = curStep();
+      if (!cur || !pip) {
+        if (!t || t.skipped || t.complete) { if (state.stats.layersBroken === 0) tip('welcome'); }
+        return;
+      }
+      npc?.wave();
+      if (!t.seen.intro) {
+        t.seen.intro = 1;
+        ctx.save?.save?.();
+        pip.say([...(cur.ci === 0 && cur.si === 0 ? cur.ch.intro || [] : ['Back to work! Let\'s pick up the tour.']), ...stepLines(cur.s)]);
+      } else {
+        pip.say([{ text: `Welcome back! Chapter ${cur.ch.n}, *${cur.ch.title}*.` }, ...stepLines(cur.s)]);
+      }
+    }, 1200);
+  });
+
+  // ------------------------------------------------------------------ per frame
+  // Idle cost: Pip's box, the spotlight and the waypoint all return early when they have nothing to show; the tour
+  // state (waypoint target, spotlight spec, Pip's raise class) is refreshed 4×/s, with DOM writes only on change.
+  function refresh() {
+    const cur = curStep();
+    const id = cur ? cur.s.id : null;
+    if (id !== lastStep) {
+      lastStep = id;
+      if (id === 'visit-biz-pull') grantStartTickets();
+      if (cur && npc && ctx.ui.isStarted()) {
+        const tg = safe('target', () => quests.target());
+        if (tg && tg.zone === (ctx.zones?.current ?? 'mine')) npc.point(tg.x, tg.z);
+      }
+    }
+    if (wp) wp.set(cur ? safe('target', () => quests.target()) : null);
+    if (spot) spot.set(cur?.s.spot ? { key: cur.s.id, ...cur.s.spot } : null);
+    if (pip) {
+      const want = !!(ctx.rails?.building || ctx.rails?.riding);
+      if (want !== raised) { raised = want; pip.el.classList.toggle('raise', want); }
+    }
+  }
+  function update(dt, t) {
+    if (pip) { pip.update(dt); npc?.talking(pip.mode === 'talk'); }
+    npc?.update(dt, t);
+    acc += dt;
+    if (acc >= 0.25) { acc = 0; safe('refresh', refresh); }
+    spot?.update(dt);
+    wp?.update(dt, t);
+  }
+
+  return {
+    openGuide, openQuestLog, tip, update, showMe, talk,
+    chapters: CHAPTERS.map((c) => c.key),
+    quests, pip, npc, waypoint: wp, spotlight: spot,
+  };
 }

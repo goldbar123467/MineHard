@@ -172,6 +172,9 @@ export const CHAPTERS = [
         id: 'gem', text: 'Find a raw gem in a cracked vein', icon: '◆',
         hint: 'Every vein that cracks off the rock may drop a raw gem — yours or your machine\'s.',
         target: (ctx) => { const r = ctx.rock?.getRadius?.() ?? 5; return mine(0, Math.min(8.6, r * 1.35 + 1.2), 0, 'The rock'); },
+        // owning a gem counts too (the first chest holds two, and a save from before this step existed has them):
+        // without it a missed gem:found event kept the tracker on this step instead of 'layer2'
+        check: (ctx) => sum(ctx.state.gems?.raw) + sum(ctx.state.gems?.polished) > 0 || (ctx.state.polish?.bays || []).some((b) => b),
         on: { 'gem:found': true },
         reward: { shards: 15 },
         say: ['Keep an eye on the veins: when one cracks off, sometimes a raw gem pops out. Polish them later for big gold!'],
@@ -437,7 +440,7 @@ export const CHAPTERS = [
         reward: { gold: 20 },
         say: [`Time to hire a crew! Here — ${GACHA.startTickets} Crew Tickets, on the house. Spend them at the Hiring Hall.`],
         praise: 'Welcome aboard, new crew!',
-        spot: { panel: /hall|gacha|capsule/i, sel: () => ['[data-test="pull-1"]:not(:disabled)', '[data-test*="pull-1"]:not(:disabled)', '[data-test^="pull"]:not(:disabled)', '[data-test*="pull"]:not(:disabled)'], text: 'Pull a capsule!' },
+        spot: { panel: /hall|gacha|capsule/i, sel: () => ['[data-test="hall-pull-1"]:not(:disabled)', '[data-test^="hall-pull-"]:not(:disabled)'], text: 'Pull a capsule!' },
       },
       {
         id: 'visit-biz-assign', text: 'Give your crew a job in the Bunkhouse', icon: '🛏',
@@ -448,7 +451,7 @@ export const CHAPTERS = [
         reward: { gold: 25 },
         say: ['A crew member with nothing to do is just a very expensive guest. Give them a job in the Bunkhouse!'],
         praise: 'Look at them go! Wages are paid daily, mind.',
-        spot: { panel: /bunk|crew|roster/i, sel: () => ['[data-test^="assign"]:not(:disabled)', '[data-test*="assign"]:not(:disabled)'], text: 'Assign a job' },
+        spot: { panel: /bunk|crew|roster/i, sel: () => ['[data-test^="bunk-to-"]:not(:disabled)', '[data-test^="bunk-pick-"]:not([data-test="bunk-pick-close"]):not(:disabled)', '[data-test^="bunk-assign-"]:not(:disabled)'], text: 'Give them a job' },
       },
       {
         id: 'visit-biz-vault', text: 'See your gems in the Gem Vault', icon: '🏛',

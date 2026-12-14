@@ -419,25 +419,36 @@ export function createRockMaterial(L, styleIndex, seed) {
 }
 
 /** Glowing crystal material (vein crystals, core spikes): fresnel rim + slow inner shimmer. */
-export function createCrystalMaterial(color, glow, { strength = 1.4, opacity = 1 } = {}) {
+export function createCrystalMaterial(color, glow, { strength = 1.4, opacity = 1, sparkle = 0 } = {}) {
   const mat = new THREE.MeshStandardMaterial({
     color, emissive: glow, emissiveIntensity: strength, roughness: 0.16, metalness: 0.25, flatShading: true,
     transparent: opacity < 1, opacity,
   });
   mat.name = 'Emissive_Crystal';
-  const uniforms = { uTime: { value: 0 }, uGlowBoost: { value: 0 } };
+  // uSparkle (0..1, rarer rocks): each instance throws a brief star-bright glint now and then (phase per instance, so
+  // a vein twinkles instead of pulsing in unison). uCharge (0..1): the rock is about to burst — a fast throb.
+  const uniforms = { uTime: { value: 0 }, uGlowBoost: { value: 0 }, uSparkle: { value: sparkle }, uCharge: { value: 0 } };
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = 'varying float vTip;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvTip = clamp(position.y, 0.0, 1.0);');
-    shader.fragmentShader = 'uniform float uTime, uGlowBoost;\nvarying float vTip;\n' + shader.fragmentShader.replace(
+    shader.vertexShader = 'varying float vTip;\nvarying float vSeed;\n' + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vTip = clamp(position.y, 0.0, 1.0);
+      #ifdef USE_INSTANCING
+        vSeed = fract(sin(dot(instanceMatrix[3].xyz, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+      #else
+        vSeed = 0.37;
+      #endif`);
+    shader.fragmentShader = 'uniform float uTime, uGlowBoost, uSparkle, uCharge;\nvarying float vTip;\nvarying float vSeed;\n' + shader.fragmentShader.replace(
       '#include <emissivemap_fragment>',
       `#include <emissivemap_fragment>
       float bvNdv = clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0);
       float bvShim = 0.75 + 0.25 * sin(uTime * 2.4 + vTip * 4.0 + vViewPosition.x * 3.0);
-      totalEmissiveRadiance *= (0.35 + 0.7 * pow(1.0 - bvNdv, 1.5) + 0.25 * bvNdv) * bvShim * (1.0 + uGlowBoost) * (0.35 + 1.3 * vTip * vTip);
+      float bvTw = uSparkle * pow(max(0.0, sin(uTime * (1.3 + 2.2 * vSeed) + vSeed * 61.0)), 48.0) * (0.5 + vTip);
+      float bvCh = uCharge * (0.6 + 0.4 * sin(uTime * (9.0 + 7.0 * uCharge) + vSeed * 6.0));
+      totalEmissiveRadiance *= (0.35 + 0.7 * pow(1.0 - bvNdv, 1.5) + 0.25 * bvNdv) * bvShim * (1.0 + uGlowBoost + bvCh) * (0.35 + 1.3 * vTip * vTip);
+      totalEmissiveRadiance += emissive * bvTw * 5.0;
       diffuseColor.rgb *= 0.55 + 0.6 * vTip;`,
     );
   };
-  mat.customProgramCacheKey = () => 'bv-crystal-v1';
+  mat.customProgramCacheKey = () => 'bv-crystal-v2';
   return { material: mat, uniforms };
 }

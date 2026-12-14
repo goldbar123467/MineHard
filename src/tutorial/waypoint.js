@@ -83,7 +83,8 @@ export function createWaypoint(ctx) {
 
   function set(t) {
     target = t || null;
-    if (target && target.label !== last.label) { last.label = target.label || ''; lbText.nodeValue = last.label; }
+    const lb = target ? String(target.label || '') : last.label;
+    if (lb !== last.label) { last.label = lb; lbText.nodeValue = lb; }
   }
   function pulse() {
     pulseT = 3;
@@ -98,7 +99,7 @@ export function createWaypoint(ctx) {
   function update(dt, t) {
     if (pulseT > 0) { pulseT -= dt; if (pulseT <= 0) node.classList.remove('pulse'); }
     const zone = ctx.zones?.current ?? 'mine';
-    if (!target || target.zone !== zone || !ctx.ui.isStarted() || ctx.ui.isPanelOpen() || ctx.zones?.busy || ctx.title?.visible) { hideAll(); return; }
+    if (!target || target.zone !== zone || !ctx.ui.isStarted() || ctx.ui.isPanelOpen() || ctx.zones?.busy || ctx.title?.active) { hideAll(); return; } // ctx.title exposes `active` (was `.visible`, never set)
     const P = ctx.player?.position;
     const dist = P ? Math.hypot(target.x - P.x, target.z - P.z) : 99;
     const near = dist < 2.4;

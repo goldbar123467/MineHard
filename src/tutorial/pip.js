@@ -230,7 +230,10 @@ export function createPipDialogue(ctx, { onShowMe, onQuestLog } = {}) {
       if (!ok) continue;
       mode = 'bark';
       showLine(l);
-      box.classList.add('show');
+      // a bark that starts while a panel is open (or mid zone fade) waits hidden; update() shows it later.
+      // (Before: 'show' was always added here, so a stale `paused` left a new line covering the open panel.)
+      paused = !!(ctx.ui.isPanelOpen() || ctx.zones?.busy);
+      box.classList.toggle('show', !paused);
       return;
     }
     mode = 'idle'; line = null;

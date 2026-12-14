@@ -6,9 +6,13 @@
 //       NEW! / ★ UP! / +gold badges and a caption. ×10: ten capsules drop into a grid and open one by one (a
 //       legendary gets its own golden moment); "Skip" reveals everything; any card can be clicked to see it big.
 //   Keys while it plays: Space / Enter / E = next (fast-forward), Esc = skip / close. The rest of the game's keys are
-//   swallowed (capture listener) so nothing behind it reacts. prefers-reduced-motion → fades only.
+//   swallowed (capture listener) so nothing behind it reacts. prefers-reduced-motion → no drop / shakes / turn: the
+//   card shows its back, then swaps straight to its face.
+//   Face-down until the turn: a crew card's face (and everything that names it: hover title, caption, New/★ chips,
+//   the ×10 summary) only shows once its flip passes edge-on (90°) — see flipCard().
 //   Test hooks: reveal-skip, reveal-continue, reveal-card-<i>.
-//   Only DOM + CSS animations: no WebGL, nothing allocated per frame.
+//   Only DOM + CSS: no WebGL. The one per-frame job is posing a card while it turns (a requestAnimationFrame loop
+//   that ends with the turn).
 
 import { CREW, CREW_ROLES, RARITIES } from '../core/data.js';
 import { el, injectStyle } from '../ui/dom.js';
@@ -16,6 +20,23 @@ import { crewCard, perkText, starsText, RARITY_LABEL } from './crewArt.js';
 import { RANK } from './roll.js';
 
 const SHAKES = { common: 1, rare: 2, epic: 3, legendary: 4 };
+const FLIP_MS = 850;          // the card's turn-in (was the bv-gx-flipin CSS animation: same length + easing)
+const FLIP_MS_REDUCED = 400;  // reduced motion: back for half of this, then the face — no turn
+const PERSP = { lg: 900, sm: 600 };
+
+/** CSS cubic-bezier(x1, y1, x2, y2) as a function of time 0..1 (bisection on x; x1, x2 ∈ [0, 1] so x is monotonic). */
+function cubicBezier(x1, y1, x2, y2) {
+  const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx;
+  const cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+  return (x) => {
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    let lo = 0, hi = 1, s = x;
+    for (let i = 0; i < 24; i++) { s = (lo + hi) / 2; if (((ax * s + bx) * s + cx) * s < x) lo = s; else hi = s; }
+    return ((ay * s + by) * s + cy) * s;
+  };
+}
+const FLIP_EASE = cubicBezier(0.2, 0.9, 0.25, 1.15); // overshoots a little past face-on, like before
 const CSS = `
 .bv-gx { position: absolute; inset: 0; pointer-events: auto; overflow: hidden; font-family: var(--bv-font); color: var(--bv-text); --rc: #ffb347;
   background: radial-gradient(ellipse at 50% 42%, rgba(70,42,16,0.9), rgba(10,7,5,0.97) 68%); animation: bv-gx-in 0.3s ease-out; cursor: pointer; user-select: none; }
@@ -73,15 +94,20 @@ const CSS = `
   box-shadow: 0 0 8px var(--sc, #fff); animation: bv-gx-spark var(--sl, 1s) cubic-bezier(.15,.7,.3,1) forwards; }
 @keyframes bv-gx-spark { from { transform: rotate(var(--a)) translateX(10px) scale(1); opacity: 1; } to { transform: rotate(var(--a)) translateX(var(--d)) translateY(var(--g, 0px)) scale(0.3) rotate(220deg); opacity: 0; } }
 
-/* card */
-.bv-gx-flip { position: absolute; transform-style: preserve-3d; }
-.bv-gx-flip > .bv-card, .bv-gx-flip > .bv-gx-back { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
-.bv-gx-back { position: absolute; inset: 0; border-radius: 0.72em; transform: rotateY(180deg); font-size: 15.5px;
+/* card — posed by flipCard() every frame (inline styles): the container only lifts / scales / fades in (2D), and each
+   face turns on its own perspective() transform, so nothing depends on preserve-3d (which opacity / filter flatten,
+   showing the face mirrored). The front face is visibility:hidden until .face-up, which flipCard() adds the frame the
+   card passes edge-on (90°): the crew card never paints (or shows its hover title) while it is face-down. No CSS
+   animation touches the flip's transform or opacity. */
+.bv-gx-flip { position: absolute; }
+.bv-gx-flip > .bv-gx-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.bv-gx-flip > .bv-gx-face.front { visibility: hidden; pointer-events: none; transform: rotateY(180deg); }
+.bv-gx-flip.face-up > .bv-gx-face.front { visibility: visible; pointer-events: auto; }
+.bv-gx-flip.face-up > .bv-gx-face.bv-gx-back { visibility: hidden; }
+.bv-gx-back { border-radius: 0.72em; font-size: 15.5px;
   background: radial-gradient(circle at 50% 42%, #ffd98a 0 9%, #b8862a 10% 13%, transparent 14%), repeating-linear-gradient(45deg, #5a3a1a 0 8px, #4a2e14 8px 16px);
   box-shadow: inset 0 0 0 0.45em #c8963a, inset 0 0 0 0.6em #3a2410, 0 0.6em 1.6em rgba(0,0,0,0.6); }
 .bv-gx-one .bv-gx-flip { left: -108px; top: -152px; width: 217px; height: 304px; }
-.bv-gx-flip.in { animation: bv-gx-flipin 0.85s cubic-bezier(.2,.9,.25,1.15) both; }
-@keyframes bv-gx-flipin { 0% { transform: translateY(30px) rotateY(180deg) scale(0.35); opacity: 0; } 25% { opacity: 1; } 100% { transform: none; } }
 
 .bv-gx-cap-caption { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; }
 .bv-gx-one .bv-gx-cap-caption { top: calc(var(--cy, 42%) + 168px); }
@@ -113,8 +139,8 @@ const CSS = `
 .bv-gx-cell .bv-gx-back { font-size: 10px; }
 .bv-gx-cell .bv-gx-burst { left: calc(50% - 120px); top: calc(50% - 120px); }
 .bv-gx-cell .bv-gx-stagelet { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
-.bv-gx-cell.shown { cursor: zoom-in; }
-.bv-gx-cell.shown:hover .bv-card { filter: brightness(1.08); }
+.bv-gx-cell.faced { cursor: zoom-in; }
+.bv-gx-cell.faced:hover .bv-card { filter: brightness(1.08); }
 .bv-gx-cell .tagrow { position: absolute; left: 0; right: 0; bottom: -14px; display: flex; justify-content: center; gap: 4px; z-index: 12; pointer-events: none; }
 .bv-gx-cell .tagrow .bv-gx-chip { font-size: 10px; padding: 2px 8px; letter-spacing: 0.08em; }
 .bv-gx-ten.goldmoment::after { content: ''; position: absolute; inset: 0; background: rgba(0,0,0,0.45); pointer-events: none; animation: bv-gx-in 0.3s; }
@@ -127,7 +153,6 @@ const CSS = `
 
 @media (prefers-reduced-motion: reduce) {
   .bv-gx-rays, .bv-gx-dust, .bv-gx-cap .aura { animation: none; }
-  .bv-gx-flip.in { animation: bv-gx-in 0.4s both; }
 }
 `;
 
@@ -193,8 +218,68 @@ export function createReveal(ctx) {
     return b;
   }
   function cardFlip(r, size = 'lg') {
-    const f = el('div.bv-gx-flip', crewCard({ id: r.id, stars: r.stars }, { size, badges: badges(r) }), el('div.bv-gx-back'));
+    const card = crewCard({ id: r.id, stars: r.stars }, { size, badges: badges(r) });
+    // the card's hover title names the crew while it is still face-down: it goes back on at the turn
+    card.dataset.cardTitle = card.title || '';
+    card.removeAttribute('title');
+    const front = el('div.bv-gx-face.front', card), back = el('div.bv-gx-face.bv-gx-back');
+    const f = el('div.bv-gx-flip', front, back);
+    f._gx = { card, front, back, size, pose: {}, faceUp: false };
     return f;
+  }
+
+  function setPose(G, key, node, prop, value) {
+    if (G.pose[key] === value) return;
+    G.pose[key] = value;
+    node.style[prop] = value;
+  }
+  /** Pose a flip at progress p (0..1). Returns true once the card has passed edge-on (its face should show). */
+  function poseFlip(f, p, still) {
+    const G = f._gx;
+    const { front, back } = G;
+    if (still) { // reduced motion: no turn and no mirrored frame — the back fades in, then the face replaces it
+      setPose(G, 'op', f, 'opacity', p >= 0.4 ? '' : (p / 0.4).toFixed(3));
+      setPose(G, 'front', front, 'transform', 'none');
+      setPose(G, 'back', back, 'transform', 'none');
+      return p >= 0.5;
+    }
+    const k = FLIP_EASE(p);
+    const a = 180 * (1 - k); // the face's turn: 180° = facing away, 0° = face-on (overshoots slightly below 0)
+    const P = PERSP[G.size] || PERSP.lg;
+    setPose(G, 'op', f, 'opacity', p >= 0.25 ? '' : (p / 0.25).toFixed(3));
+    setPose(G, 'box', f, 'transform', p >= 1 ? '' : `translateY(${(30 * (1 - k)).toFixed(2)}px) scale(${(0.35 + 0.65 * k).toFixed(4)})`);
+    setPose(G, 'front', front, 'transform', p >= 1 ? 'none' : `perspective(${P}px) rotateY(${a.toFixed(2)}deg)`);
+    setPose(G, 'back', back, 'transform', `perspective(${P}px) rotateY(${(a - 180).toFixed(2)}deg)`);
+    return k >= 0.5;
+  }
+  /** Turn a card face-up. onFace runs the frame the face first shows; the returned promise resolves then too.
+   *  Runs on wall-clock time (requestAnimationFrame), so a skip never jumps a turning card — cards that start
+   *  together turn together, still face-down until they pass 90°. A timer finishes the turn if frames stall. */
+  function flipCard(f, onFace) {
+    const G = f._gx;
+    const still = reduced();
+    const dur = still ? FLIP_MS_REDUCED : FLIP_MS;
+    const t0 = performance.now();
+    let resolveFace;
+    const faced = new Promise((res) => { resolveFace = res; });
+    let done = false;
+    const tick = (now) => {
+      if (done) return;
+      const p = Math.min(1, Math.max(0, ((now ?? performance.now()) - t0) / dur));
+      const up = poseFlip(f, p, still);
+      if (up && !G.faceUp) {
+        G.faceUp = true;
+        f.classList.add('face-up');
+        if (G.card.dataset.cardTitle) G.card.title = G.card.dataset.cardTitle;
+        try { onFace?.(); } catch (err) { console.error('[gacha] reveal face', err); }
+        resolveFace();
+      }
+      if (p >= 1) { done = true; clearTimeout(safety); return; }
+      requestAnimationFrame(tick);
+    };
+    const safety = setTimeout(() => tick(t0 + dur), dur + 150);
+    tick(t0);
+    return faced;
   }
   function caption(r) {
     const def = CREW[r.id];
@@ -243,9 +328,11 @@ export function createReveal(ctx) {
     cap.remove();
     const f = cardFlip(r, 'lg');
     stage.appendChild(f);
-    f.classList.add('in');
+    const faced = flipCard(f);
     play('flip');
     await wait(560);
+    await faced; // a skip ends the wait early: the caption names the crew, so it still waits for the face
+    if (active?.root !== root) return;
     root.appendChild(caption(r));
     if (r.gold) play('coins', { n: 6 });
   }
@@ -276,17 +363,23 @@ export function createReveal(ctx) {
       else await wait(RANK[r.rarity] >= 2 ? 420 : 160);
     }
   }
+  const facedOf = new WeakMap(); // cell → promise that resolves once its card shows its face
   function showCell(cell, cap, r, i) {
-    if (cell.classList.contains('shown')) return;
+    if (cell.classList.contains('shown')) return facedOf.get(cell);
     cap.remove();
     const f = cardFlip(r, 'sm');
     cell.appendChild(f);
-    f.classList.add('in');
-    cell.appendChild(el('div.tagrow', ...chips(r, { small: true })));
     cell.classList.add('shown');
-    cell.onclick = (e) => { e.stopPropagation(); zoom(r); };
+    // still face-down: a click falls through to the overlay (fast-forward); zoom + New/★ chips come with the face
+    cell.onclick = (e) => { if (!cell.classList.contains('faced')) return; e.stopPropagation(); zoom(r); };
+    const faced = flipCard(f, () => {
+      cell.classList.add('faced');
+      cell.appendChild(el('div.tagrow', ...chips(r, { small: true })));
+    });
+    facedOf.set(cell, faced);
     void i;
     play('flip');
+    return faced;
   }
   function zoom(r) {
     const A = active; if (!A) return;
@@ -337,6 +430,9 @@ export function createReveal(ctx) {
         const caps = cells.map((c) => c.querySelector('.bv-gx-cap'));
         results.forEach((r, i) => { if (!cells[i].classList.contains('shown')) showCell(cells[i], caps[i] || el('div'), r, i); });
         root.classList.remove('goldmoment');
+        // the summary counts new crew / rarities: it waits until every card shows its face (a skip turns the rest together)
+        await Promise.all(cells.map((c) => facedOf.get(c)));
+        if (active !== A) return;
         const best = results.reduce((b, r) => (RANK[r.rarity] > RANK[b.rarity] ? r : b), results[0]);
         root.style.setProperty('--rc', RARITIES[best.rarity].color);
         root.classList.add('open');

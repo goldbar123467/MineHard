@@ -111,6 +111,10 @@ SPEC = {
     'building_hall':    dict(pivot='floor', box=((-4.50, 0.0, -3.50), (4.50, 6.50, 3.50))),
     'building_vault':   dict(pivot='floor', box=((-5.00, 0.0, -3.50), (5.00, 6.50, 3.50))), # open front: shelves visible inside
     'building_office':  dict(pivot='floor', box=((-4.50, 0.0, -3.50), (4.50, 6.50, 3.50))),
+    # ---- ore (src/rock/oreModels.js takes the geometry only and tints it; procedural fallbacks when missing)
+    'ore_crystal':      dict(pivot='floor', box=((-0.70, -0.10, -0.78), (0.88, 1.00, 0.83))), # NORMALISED vein crystal: base at origin, +Y, height 1 (instanced, scaled in game)
+    'ore_chunk':        dict(pivot='center', box=((-0.50, -0.45, -0.41), (0.50, 0.45, 0.41))), # debris ore lump: Rock + Emissive_Ore crystals
+    'ore_cluster':      dict(pivot='center', box=((-0.51, -0.57, -0.45), (0.51, 0.57, 0.45))), # jackpot druse for epic+ splits: Rock + Emissive_Ore
 }
 
 ORDER = list(SPEC.keys())

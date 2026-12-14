@@ -5,7 +5,10 @@
 //   Legendaries also float on lit pedestals either side of the shelf. A little cart portal + dock at the left:
 //   shipments from the mine roll in, and each gem hops into its jar.
 // Placement: ctx.undertown.building('vault') (group transform) when the Undertown module provides it, else
-// TOWN.buildings.vault (and a small procedural vault room is built as a stand-in).
+// TOWN.buildings.vault (and a small procedural vault room is built as a stand-in). Layout (building frame, front = +Z):
+// shelf against the back wall in the middle, both legendary pedestals on the left (the round vault door swings open
+// in the front-left corner), the cart portal + unloading dock on the right. The building's raised plank floor is
+// measured with a ray so nothing is buried in it.
 
 import * as THREE from 'three';
 import { GEMS, RARITIES, TOWN, ZONES } from '../core/data.js';
@@ -17,9 +20,9 @@ import {
 } from './props.js';
 
 const IDS = Object.keys(GEMS);                     // data order: commons → legendaries
-const SHELF_Z = -2.72;
-const PEDESTALS = [{ id: 'diamond', x: 2.15 }, { id: 'starstone', x: -2.15 }];
-const PED_Z = -2.5;
+const SHELF_Z = -2.58;                            // in front of the vault's panelled back wall (inner face ≈ −2.92)
+const PEDESTALS = [{ id: 'diamond', x: -2.2, z: -2.45 }, { id: 'starstone', x: -3.3, z: -0.95 }];
+const PORTAL_X = 2.95, PORTAL_Z = -2.75;          // back-right corner (inner side wall ≈ x 4.26)
 const JAR_CAP = 14, TRAY_CAP = 8;
 const RAW_S = 0.62, CUT_S = 0.82;
 
@@ -42,22 +45,35 @@ export function createVault(ctx, { scene, sparkles, flights, lowTier, staticRoot
   const frame = new THREE.Group(); frame.name = 'vault-frame';
   let building = null;
   try { building = ctx.undertown?.building?.('vault') || null; } catch { building = null; }
-  if (building?.group) {
+  const expected = new THREE.Vector3(Z.center.x + BV.pos.x, 0, Z.center.z + BV.pos.z);
+  let placed = false;
+  if (building?.group?.isObject3D) {
     building.group.updateWorldMatrix(true, false);
     const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
     building.group.matrixWorld.decompose(p, q, s);
-    frame.position.copy(p); frame.quaternion.copy(q);
-  } else {
-    frame.position.set(Z.center.x + BV.pos.x, 0, Z.center.z + BV.pos.z);
+    // the group must be the building itself (origin = footprint centre), not a wrapper somewhere else
+    if (Math.hypot(p.x - expected.x, p.z - expected.z) < 5) { frame.position.copy(p); frame.quaternion.copy(q); placed = true; }
+  }
+  if (!placed) {
+    frame.position.copy(expected);
     frame.rotation.y = BV.facing || 0;
   }
   staticRoot.add(frame);
   frame.updateMatrixWorld(true);
+  // the vault building has a raised plank floor: measure it (or take what the Undertown module tells us)
+  let floorH = 0;
+  if (building?.group?.isObject3D) {
+    const given = Number(building.floor ?? building.floorY);
+    floorH = Number.isFinite(given) ? given : measureFloor(building.group, frame);
+    frame.position.y += floorH;
+    frame.updateMatrixWorld(true);
+  }
+  const floorWorldY = frame.position.y;
   const W = (x, y, z, out = new THREE.Vector3()) => out.set(x, y, z).applyMatrix4(frame.matrixWorld);
   const frameQ = frame.getWorldQuaternion(new THREE.Quaternion());
   const frameYaw = new THREE.Euler().setFromQuaternion(frameQ, 'YXZ').y;
 
-  if (!building?.group) {
+  if (!building) {
     frame.add(makeVaultShell(signTexture('GEM VAULT', 'Every gem you own, on display', '#c79bff', { w: 768, h: 192 })));
   }
 
@@ -101,12 +117,12 @@ export function createVault(ctx, { scene, sparkles, flights, lowTier, staticRoot
   }
 
   // ------------------------------------------------------------------ pedestals (legendaries) + light cones
-  const peds = PEDESTALS.map(({ id, x }) => {
-    const g = makePedestal(); g.position.set(x, 0, PED_Z); frame.add(g);
+  const peds = PEDESTALS.map(({ id, x, z }) => {
+    const g = makePedestal(); g.position.set(x, 0, z); frame.add(g);
     const cone = lowTier ? null : makeLightCone(GEMS[id].color);
-    if (cone) { cone.position.set(x, 0, PED_Z); cone.visible = false; frame.add(cone); }
-    ctx.addCollider?.({ ...xz(W(x, 0, PED_Z)), r: 0.42, zone: 'undertown' });
-    return { id, x, cone, h: -1, kind: null, float: W(x, 1.36, PED_Z) };
+    if (cone) { cone.position.set(x, 0, z); cone.visible = false; frame.add(cone); }
+    ctx.addCollider?.({ ...xz(W(x, 0, z)), r: 0.42, zone: 'undertown' });
+    return { id, x, z, cone, h: -1, kind: null, float: W(x, 1.36, z) };
   });
   function xz(v) { return { x: v.x, z: v.z }; }
   ctx.addCollider?.({ ...xz(W(-0.6, 0, SHELF_Z)), r: 0.6, zone: 'undertown' });
@@ -136,7 +152,7 @@ export function createVault(ctx, { scene, sparkles, flights, lowTier, staticRoot
       place(i, T(SLOT_X[c], boards[row] - 0.03, SHELF_Z + 0.287));
       place(IDS.length + i, T(SLOT_X[c], boards[row + 2] - 0.03, SHELF_Z + 0.287));
     });
-    peds.forEach((p, k) => place(IDS.length * 2 + k, T(p.x, 0.99, PED_Z + 0.273)));
+    peds.forEach((p, k) => place(IDS.length * 2 + k, T(p.x, 0.99, p.z + 0.273)));
     const merged = mergeGeos(geos);
     labelMesh = new THREE.Mesh(merged, labelMat); labelMesh.name = 'vault-labels';
     contents.add(labelMesh);
@@ -242,15 +258,15 @@ export function createVault(ctx, { scene, sparkles, flights, lowTier, staticRoot
   const tmpCol = new THREE.Color();
 
   // ------------------------------------------------------------------ the vault's cart portal + dock (shipments arrive here)
-  const portalLocal = new THREE.Vector3(-3.7, 0, -2.75);
+  const portalLocal = new THREE.Vector3(PORTAL_X, 0, PORTAL_Z);
   const portal = makePortal(); portal.position.copy(portalLocal); frame.add(portal);
   frame.updateMatrixWorld(true);
   const dockLayer = new GemLayer(liveRoot, { raw: 12, cut: 12, lambert: lowTier, name: 'vault-dock' });
   const dock = new Dock(ctx, {
     id: 'vault', zone: 'undertown', staticRoot, liveRoot, layer: dockLayer,
-    origin: W(-3.7, 0, 0.25), yaw: frameYaw + Math.PI,
-    path: [W(-3.7, 0, -2.2), W(-3.7, 0, -2.9), W(-3.7, 0, -3.4)],
-    heightAt: () => 0, trackEnd: W(-3.7, 0, -2.75), hideAt: 0.995, startHidden: true,
+    origin: W(PORTAL_X, 0, 0.3), yaw: frameYaw + Math.PI,
+    path: [W(PORTAL_X, 0, -2.2), W(PORTAL_X, 0, PORTAL_Z - 0.1), W(PORTAL_X, 0, -3.4)],
+    heightAt: () => floorWorldY, trackEnd: W(PORTAL_X, 0, PORTAL_Z), hideAt: 0.995, startHidden: true,
     sign: { title: 'FROM THE MINE', sub: 'gem carts unload here', color: '#8ff5dc' },
   });
 
@@ -316,10 +332,15 @@ export function createVault(ctx, { scene, sparkles, flights, lowTier, staticRoot
   /** Leaving Undertown: finish everything at once. */
   function settle() {
     flights.finish('vault');
-    if (unloading) { unloading.i = unloading.list.length; hopNext(); }
+    if (unloading) {
+      // gems still sitting in the cart: give their instances back (they are on the shelf already in state)
+      for (let k = unloading.i; k < unloading.list.length; k++) { const g = unloading.list[k]; if (g.h >= 0) { dockLayer.free(g.h); g.h = -1; } }
+      unloading = null;
+      dock.load.length = 0;
+    }
     for (const k in inTransit) inTransit[k] = 0;
     queue.length = 0;
-    if (dock.state !== 'hidden') { dock.clearLoad(); dock.state = 'hidden'; dock.cart.visible = false; dock.u = 1; }
+    if (dock.state !== 'hidden') { dock.clearLoad(); dock.state = 'hidden'; dock.cart.visible = false; dock.u = 1; dock.onArrived = null; dock.onAway = null; }
     dirty = true;
   }
 
@@ -389,14 +410,39 @@ export function createVault(ctx, { scene, sparkles, flights, lowTier, staticRoot
   }
   void t0;
 
-  const interactPos = building?.front ? building.front.clone() : W(0, 0, 3.6);
+  const f = building?.front;
+  const interactPos = f && Number.isFinite(f.x) && Number.isFinite(f.z) ? new THREE.Vector3(f.x, 0, f.z) : W(0, 0, 3.6);
+  interactPos.y = 0;
   return {
-    frame, layer, dockLayer, dock, update, arrive, settle,
+    frame, contents, layer, dockLayer, dock, update, arrive, settle, floorWorldY,
     markDirty: () => { dirty = true; },
-    interactPos, building: !!building?.group,
+    interactPos, building: !!building,
     get busy() { return !!unloading || queue.length > 0 || dock.state !== 'hidden'; },
     get inTransit() { return inTransit; },
   };
 }
 const UPV = new THREE.Vector3(0, 1, 0);
 const TILT_Q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.5, 0, 0));
+
+/** Height of the building's floor (frame-local) under the shelf area: first upward-facing hit of a few down rays. */
+function measureFloor(group, frame) {
+  try {
+    group.updateWorldMatrix(true, true);
+    const rc = new THREE.Raycaster();
+    rc.far = 2.6;
+    const down = new THREE.Vector3(0, -1, 0);
+    let best = null;
+    for (const [x, z] of [[0, -1.3], [-1.1, 0.4], [1.2, -0.6]]) {
+      const o = new THREE.Vector3(x, 2.4, z).applyMatrix4(frame.matrixWorld);
+      rc.set(o, down);
+      for (const h of rc.intersectObject(group, true)) {
+        const n = h.face?.normal?.clone().transformDirection(h.object.matrixWorld);
+        if (n && n.y < 0.6) continue;
+        const y = h.point.y - frame.position.y;
+        if (y > -0.05 && y < 0.9) best = Math.max(best ?? -1, y);
+        break;
+      }
+    }
+    return best ?? 0;
+  } catch { return 0; }
+}

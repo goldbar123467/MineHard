@@ -5,6 +5,14 @@
 // Keys: the quest step id (chapter 1 keeps the classic mine · chest · equip · upgrade · sell · buy · place · layer2; the
 // later chapters explore rooms → 'visit-…'), 'chest' while a broken rock's chest waits in the mine, and free-play keys
 // ('zone-*', 'core-N', 'deeper-T', …) once the tour is finished or skipped.
+//
+// ONE tracker on screen (decision, round 3): this box (#bv-objective) is the only objective tracker. The tutorial
+// (src/ui/tutorial.js) never draws its own — it only exposes the quest engine as ctx.tutorial.quests, and this file
+// reads it lazily (ctx.tutorial is created after ctx.objectives in main.js):
+//   • tour running (engine active: after game:start, not skipped, not complete) → the quest chain drives the box
+//     (its current step, routed hint, chapter progress, reward). The one override: a broken rock's chest in the mine.
+//   • before game:start, tour skipped, tour complete, or no tutorial at all → the classic free-play objectives below.
+// So the two never fight: whichever is in charge, there is one box, one key, one hint.
 
 import { el, injectStyle } from './dom.js';
 import { MACHINES, depthOf, LAYERS } from '../core/data.js';

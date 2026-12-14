@@ -3,10 +3,16 @@
 // OWNER: agent 2 (rock & rewards).
 //
 // Timeline (seconds after E): 0 panel opens (mouse released, translucent) + cards launch · 0.5 hand-off ·
-// flips at 0.7 / 1.12 / 1.54 (0.5 s each) → all three face-up by ~2.05 s · info + equip buttons fade in ·
+// flips at 0.7 / 1.12 / 1.54 (0.5 s each; card:flip fires as each one starts to turn) → all three face-up by ~2.05 s ·
+// info + equip buttons fade in ·
 // then the extras row (gear tiles with Equip — hook gear-equip-<uid> — and raw gem chips; from chest:open's
 // gear / gems; gear agent) slides in under the cards.
 // E / Enter / Space during the reveal skips to the end; afterwards they collect.
+//
+// Face-down until the turn: the 3D flying cards carry the card BACK on both sides, and the DOM cards are posed by
+// update() every frame — each face turns on its own transform (no preserve-3d / backface-visibility dependence) and
+// the front face stays visibility:hidden (no paint, no hover tooltip) until the frame the card passes edge-on (90°).
+// The rarity burst / rays and the info line only start then, so nothing about a card shows before it turns.
 
 import * as THREE from 'three';
 import * as cardArt from '../cards/cardArt.js';
@@ -19,6 +25,9 @@ const T_FLIGHT = 0.5;
 const T_FLIP0 = 0.7;
 const T_FLIP_GAP = 0.42;
 const FLIP_DUR = 0.5;
+const FLIP_MID = 0.42;  // fraction of FLIP_DUR at which a turning card is edge-on (90°) — the face shows from here
+const T_ANTIC = 0.24;   // the card about to turn lifts and trembles for this long before its flip
+const PERSP = 1100;     // px, perspective of each face's own turn
 const RARITY_ORDER = ['common', 'rare', 'epic', 'legendary'];
 
 const CSS = `
@@ -53,27 +62,34 @@ const CSS = `
 .bv-cr-row { display: flex; justify-content: center; align-items: flex-start; gap: 26px; flex-wrap: wrap; }
 .bv-cr-col { width: 250px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .bv-cr-stage { position: relative; perspective: 1100px; display: flex; justify-content: center; }
-.bv-cr-flip { position: relative; transform-style: preserve-3d; visibility: hidden; transform: rotateY(0deg);
-  transition: transform ${FLIP_DUR}s cubic-bezier(.33,1.45,.5,1); }
-.bv-cr-flip.dealt { visibility: visible; animation: bv-cr-deal 0.28s ease-out; }
-.bv-cr-flip.up { transform: rotateY(180deg); }
-@keyframes bv-cr-deal { from { transform: scale(1.06); filter: brightness(1.8); } }
+/* The turn is posed from update() (inline transforms): the container only lifts / trembles / pops (2D), and each face
+   turns on its own perspective() transform. The front face is visibility:hidden until .face-up, which update() sets
+   the frame the card passes 90° — so the card's face never paints (or shows its hover title) while face-down,
+   whatever the browser does with backface-visibility / flattening. No CSS animation here touches transform. */
+.bv-cr-flip { position: relative; visibility: hidden; transform-origin: 50% 60%; }
+.bv-cr-flip.dealt { visibility: visible; }
+.bv-cr-flip.dealt .face.back { animation: bv-cr-deal 0.32s ease-out; }
+@keyframes bv-cr-deal { from { filter: brightness(1.9); } }
 .bv-cr-flip .face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; border-radius: 10px; }
 .bv-cr-flip .face.back { box-shadow: 0 0 26px rgba(255,190,80,0.35), 0 8px 22px rgba(0,0,0,0.6); overflow: hidden; }
 .bv-cr-flip .face.back canvas, .bv-cr-flip .face.back img { width: 100%; height: 100%; display: block; border-radius: 10px; }
-.bv-cr-flip .face.front { transform: rotateY(180deg); }
+.bv-cr-flip .face.front { visibility: hidden; pointer-events: none; transform: perspective(${PERSP}px) rotateY(-180deg); }
+.bv-cr-flip.dealt.face-up .face.front { visibility: visible; pointer-events: auto; }
+.bv-cr-flip.face-up .face.back { visibility: hidden; }
 .bv-cr-flip .face.front > * { margin: 0 !important; }
 .bv-cr-burst { position: absolute; left: 50%; top: 50%; width: 340px; height: 340px; margin: -170px 0 0 -170px; border-radius: 50%; pointer-events: none;
   background: radial-gradient(circle, var(--rc) 0%, transparent 62%); opacity: 0; transform: scale(0.3); }
 .bv-cr-burst.go { animation: bv-cr-burst 0.9s ease-out forwards; }
+.bv-cr-col.epic .bv-cr-burst.go, .bv-cr-col.legendary .bv-cr-burst.go { animation: bv-cr-burst-big 1.15s ease-out forwards; }
 @keyframes bv-cr-burst { 0% { opacity: 0.95; transform: scale(0.35); } 100% { opacity: 0; transform: scale(1.35); } }
+@keyframes bv-cr-burst-big { 0% { opacity: 1; transform: scale(0.3); } 25% { opacity: 0.95; } 100% { opacity: 0; transform: scale(1.8); } }
 .bv-cr-rays { position: absolute; left: 50%; top: 50%; width: 560px; height: 560px; margin: -280px 0 0 -280px; pointer-events: none; opacity: 0;
   background: repeating-conic-gradient(from 0deg, var(--rc) 0deg 4deg, transparent 4deg 18deg); border-radius: 50%;
   -webkit-mask-image: radial-gradient(circle, rgba(0,0,0,0.9) 22%, rgba(0,0,0,0.5) 38%, transparent 62%); mask-image: radial-gradient(circle, rgba(0,0,0,0.9) 22%, rgba(0,0,0,0.5) 38%, transparent 62%);
   animation: bv-cr-spin 16s linear infinite; transition: opacity 0.8s; }
 .bv-cr-rays.on { opacity: 0.55; }
 .bv-cr-col.legendary .bv-cr-rays.on { opacity: 0.8; }
-.bv-cr-col.epic .bv-cr-flip.up .face.front, .bv-cr-col.legendary .bv-cr-flip.up .face.front { box-shadow: 0 0 22px var(--rc), 0 0 60px color-mix(in srgb, var(--rc) 45%, transparent); animation: bv-cr-pulse 1.8s ease-in-out infinite; }
+.bv-cr-col.epic .bv-cr-flip.up.face-up .face.front, .bv-cr-col.legendary .bv-cr-flip.up.face-up .face.front { box-shadow: 0 0 22px var(--rc), 0 0 60px color-mix(in srgb, var(--rc) 45%, transparent); animation: bv-cr-pulse 1.8s ease-in-out infinite; }
 @keyframes bv-cr-pulse { 50% { box-shadow: 0 0 34px var(--rc), 0 0 90px color-mix(in srgb, var(--rc) 55%, transparent); } }
 @keyframes bv-cr-spin { to { transform: rotate(360deg); } }
 .bv-cr-info { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 7px; text-align: center; opacity: 0; transform: translateY(8px);
@@ -197,6 +213,9 @@ export function createReveal(ctx) {
       let w = front.offsetWidth, h = front.offsetHeight;
       if (!(w > 40 && h > 60)) { w = 210; h = 294; }
       const back = el('div.face.back', backCanvas(card, Math.round(w * 2), Math.round(h * 2)));
+      // the face's hover title would name the card while it is still face-down: it goes back on at the turn
+      front.dataset.cardTitle = front.title || '';
+      front.removeAttribute('title');
       const frontFace = el('div.face.front', front);
       const flip = el('div.bv-cr-flip', { style: { width: `${w}px`, height: `${h}px` } }, back, frontFace);
       const burst = el('div.bv-cr-burst', { style: { '--rc': rc } });
@@ -215,7 +234,8 @@ export function createReveal(ctx) {
         btns);
       const col = el(`div.bv-cr-col.${def.rarity}`, { dataset: { uid: String(card.uid) }, style: { '--rc': rc, width: `${Math.max(230, w + 24)}px` } }, stage, info);
       row.appendChild(col);
-      r.cols.push({ card, col, flip, burst, rays, info, btns, front, w, h, rarity: def.rarity, dupTag });
+      r.cols.push({ i, card, col, flip, back, frontFace, burst, rays, info, btns, front, w, h, rarity: def.rarity, dupTag,
+        flipAt: T_FLIP0 + T_FLIP_GAP * i, flipped: false, faceUp: false, pose: {} });
     });
     measure.remove();
     // ---------------------------------------------------------------- extras: gear + raw gems
@@ -285,7 +305,8 @@ export function createReveal(ctx) {
       backTex.colorSpace = THREE.SRGBColorSpace;
       backTex.anisotropy = 4;
       const mBack = new THREE.Mesh(cardGeo, new THREE.MeshBasicMaterial({ map: backTex, toneMapped: false, transparent: true }));
-      // during the flight both sides show the back: the face is only revealed by the flip
+      // during the flight BOTH sides show the card back (the spin shows either side): the face is only ever revealed
+      // by the DOM flip after the hand-off — never give mFace the face texture or a DoubleSide face material
       const mFace = new THREE.Mesh(cardGeo, new THREE.MeshBasicMaterial({ map: backTex, toneMapped: false, transparent: true }));
       mFace.rotation.y = Math.PI;
       const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: new THREE.Color('#ffc65a').multiplyScalar(1.6), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false }));
@@ -418,34 +439,83 @@ export function createReveal(ctx) {
     refreshButtons();
   }
 
-  function flipCol(r, i) {
+  /** Start card i turning (at reveal time `at`). The face itself only shows once poseCol() sees it pass 90°. */
+  function flipCol(r, i, at) {
     const col = r.cols[i];
     if (!col || col.flipped) return;
     col.flipped = true;
+    if (at != null) col.flipAt = at;
     col.flip.classList.add('dealt', 'up');
-    col.burst.classList.remove('go'); void col.burst.offsetWidth; col.burst.classList.add('go');
-    if (col.rarity === 'epic' || col.rarity === 'legendary') col.rays.classList.add('on');
-    setTimeout(() => col.info.classList.add('show'), FLIP_DUR * 1000 * 0.8);
     r.flipped++;
     ctx.events.emit('card:flip', { index: i, card: col.card });
   }
 
+  /** The card is edge-on: swap to the face and fire the rarity burst (epic / legendary add the rays). */
+  function revealFace(col) {
+    if (col.faceUp) return;
+    col.faceUp = true;
+    col.flip.classList.add('face-up');
+    if (col.front.dataset.cardTitle) col.front.title = col.front.dataset.cardTitle;
+    col.burst.classList.remove('go'); void col.burst.offsetWidth; col.burst.classList.add('go');
+    if (col.rarity === 'epic' || col.rarity === 'legendary') col.rays.classList.add('on');
+  }
+
+  function setStyle(col, key, node, value) {
+    if (col.pose[key] === value) return;
+    col.pose[key] = value;
+    node.style.transform = value;
+  }
+
+  /** Pose one DOM card for reveal time r.t: deal pop → anticipation (lift + tremble) → turn (lift, face swap at 90°). */
+  function poseCol(r, col) {
+    if (!r.handed) return; // still flying in 3D (and the slot rect must stay untransformed for slotTarget)
+    const t = r.t;
+    const p = col.flipped ? Math.max(0, (t - col.flipAt) / FLIP_DUR) : 0;
+    const theta = flipAngle(p);
+    if (col.flipped && p >= FLIP_MID) revealFace(col);
+    if (col.flipped && p >= 0.8) col.info.classList.add('show');
+    // container: 2D only (lift / tremble / pop) — the faces do the 3D turn
+    let s = 1, ty = 0, rz = 0;
+    const d = (t - (r.handT ?? t)) / 0.3;
+    if (d < 1) s *= 1 + 0.06 * (1 - d) * (1 - d);
+    if (!col.flipped) {
+      const a = Math.min(1, Math.max(0, (t - (col.flipAt - T_ANTIC)) / T_ANTIC));
+      if (a > 0) { ty -= 5 * a * a; s *= 1 + 0.025 * a * a; rz = Math.sin(t * 52 + col.i * 1.7) * 1.6 * Math.sin(Math.PI * a); }
+    } else if (p < 1) {
+      const w = Math.sin(Math.PI * p);
+      ty -= 5 * (1 - p) + 10 * w;
+      s *= 1 + 0.025 * (1 - p) + 0.06 * w;
+    }
+    const big = Math.abs(ty) > 0.01 || Math.abs(rz) > 0.01 || Math.abs(s - 1) > 1e-4;
+    setStyle(col, 'box', col.flip, big ? `translateY(${ty.toFixed(2)}px) rotate(${rz.toFixed(2)}deg) scale(${s.toFixed(4)})` : '');
+    // faces: one physical card — the front is the back turned 180° about Y
+    setStyle(col, 'back', col.back, theta <= 0 ? '' : `perspective(${PERSP}px) rotateY(${theta.toFixed(2)}deg)`);
+    setStyle(col, 'front', col.frontFace, col.flipped && p >= 1 ? 'none' : `perspective(${PERSP}px) rotateY(${(theta - 180).toFixed(2)}deg)`);
+  }
+
+  function poseAll(r) { for (const col of r.cols) poseCol(r, col); }
+
   function finishReveal() {
     const r = run;
     if (!r) return;
+    const t0 = r.t;
     r.t = Math.max(r.t, T_FLIP0 + T_FLIP_GAP * (r.cols.length - 1) + FLIP_DUR + 0.01);
+    // a card caught mid-turn keeps turning from where it is (the skip moves the clock, not the card)
+    for (const c of r.cols) if (c.flipped && t0 < c.flipAt + FLIP_DUR) c.flipAt += r.t - t0;
     handoff(r);
-    r.cols.forEach((_, i) => flipCol(r, i));
-    r.cols.forEach((c) => c.info.classList.add('show'));
+    // cards that haven't turned yet turn together now (still face-down until they pass 90°, ~0.2 s)
+    r.cols.forEach((_, i) => flipCol(r, i, r.t));
     r.goldNum.textContent = String(r.chest.gold);
     r.goldRow.classList.add('show');
     r.extrasRow?.classList.add('show');
     r.done = true;
+    poseAll(r);
   }
 
   function handoff(r) {
     if (r.handed) return;
     r.handed = true;
+    r.handT = r.t;
     for (const m of r.meshes) m.g.visible = false;
     for (const c of r.cols) c.flip.classList.add('dealt');
     r.panel?.el?.classList.remove('intro');
@@ -484,6 +554,14 @@ export function createReveal(ctx) {
   });
 
   const easeInOut = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+  /** Turn angle (deg) at flip progress p: accelerates to edge-on (90° at FLIP_MID), then snaps over with a small overshoot. */
+  function flipAngle(p) {
+    if (p <= 0) return 0;
+    if (p >= 1) return 180;
+    if (p < FLIP_MID) { const u = p / FLIP_MID; return 90 * u * u; }
+    const u = (p - FLIP_MID) / (1 - FLIP_MID) - 1, c1 = 1.5;
+    return 90 + 90 * (1 + (c1 + 1) * u * u * u + c1 * u * u);
+  }
   const tmpQ = new THREE.Quaternion();
   const spinQ = new THREE.Quaternion();
   const yAxis = new THREE.Vector3(0, 1, 0);
@@ -520,7 +598,8 @@ export function createReveal(ctx) {
       r.goldNum.textContent = String(Math.round(r.chest.gold * (1 - Math.pow(1 - k, 3))));
     }
     // flips
-    for (let i = 0; i < r.cols.length; i++) if (r.t >= T_FLIP0 + T_FLIP_GAP * i) flipCol(r, i);
+    for (let i = 0; i < r.cols.length; i++) if (r.t >= r.cols[i].flipAt) flipCol(r, i);
+    poseAll(r);
     // extras slide in once the last card has turned
     if (r.extrasRow && r.t >= T_FLIP0 + T_FLIP_GAP * Math.max(0, r.cols.length - 1) + FLIP_DUR * 0.7) r.extrasRow.classList.add('show');
     if (!r.done && r.flipped === r.cols.length && r.t >= T_FLIP0 + T_FLIP_GAP * (r.cols.length - 1) + FLIP_DUR) r.done = true;

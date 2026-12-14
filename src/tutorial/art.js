@@ -6,7 +6,16 @@
 //                                        gems, undertown, rails, ore_market, contracts, crew, capsules (docs/IMAGEGEN.md)
 // Placeholders are inline SVG (no network, no canvas work per frame). Real pictures swap in when they load.
 
-import { el } from '../ui/dom.js';
+import { el, injectStyle } from '../ui/dom.js';
+
+// The drawn placeholders (and the real pictures that replace them) fill their box. Without this an inline SVG with only
+// a viewBox sized itself from the container's width, so a 16:9 picture in a shorter box showed only its top part.
+const ART_CSS = `
+.bv-pipface > svg, .bv-pipface > img, .bv-illus > svg, .bv-illus > img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.bv-illus { overflow: hidden; background: #120c08; }
+`;
+let artStyled = false; // injectStyle rewrites the <style> on every call (a style recalc), so only once
+const artStyle = () => { if (!artStyled) { artStyled = true; injectStyle('tutorial-art', ART_CSS); } };
 
 let uid = 0;
 const nid = (p) => `${p}${++uid}`;
@@ -58,6 +67,7 @@ export function pipSVG() {
 
 /** Pip's portrait: drawn placeholder now, the real picture as soon as it loads (if there is one). */
 export function pipFace(ctx, { size = 96, className = '' } = {}) {
+  artStyle();
   const box = el(`div.bv-pipface${className ? `.${className}` : ''}`, { style: { width: `${size}px`, height: `${size}px` }, html: pipSVG() });
   swapImage(ctx, 'portraits', 'pip', box);
   return box;
@@ -154,6 +164,7 @@ ${fg}
 
 /** A chapter picture element (16:9). The real image replaces the placeholder when it exists. */
 export function illustration(ctx, id, { className = '' } = {}) {
+  artStyle();
   const box = el(`div.bv-illus${className ? `.${className}` : ''}`, { style: { '--ia': illustrationAccent(id) }, html: illustrationSVG(id) });
   swapImage(ctx, 'tutorial', id, box);
   return box;

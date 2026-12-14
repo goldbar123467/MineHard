@@ -9,6 +9,7 @@
 //   ctx.audio.drip(position?)   water drip plink (the cavern calls this when a visual drip lands)
 //   ctx.audio.play(name, opts)  'swing' | 'hit' | 'weak' | 'crit' | 'vein' | 'break' | 'chest' | 'flip' | 'equip' |
 //                               'anvil' | 'coins' | 'clunk' | 'step' | 'rise' | 'fanfare' | 'ui'   (debug/other modules)
+//                               'rarityBreak' { rarity }  (the rock module, when a rare / epic / legendary rock splits)
 
 import * as THREE from 'three';
 import { LAYOUT, CARDS, layerDef } from '../core/data.js';
@@ -369,6 +370,37 @@ export function create(ctx) {
       noise(t + dt, 0.2, { gain: 0.15, filters: [{ type: 'lowpass', f: 400 }], dest: c });
     }
     for (let i = 0; i < 16; i++) tone(t + 1.3 + i * 0.06, 0.6, { f: 1046.5 * Math.pow(2, (i % 8) / 8 + Math.floor(i / 8)), gain: 0.03, dest: c });
+  };
+
+  // rarer rock splitting: a sting on top of 'break' — rare: a bright chime run · epic: + a shimmering swell ·
+  // legendary: a rising fanfare arpeggio over a filtered pad with a cascade of tinkles
+  S.rarityBreak = ({ rarity = 'rare' } = {}) => {
+    const tier = { rare: 1, epic: 2, legendary: 3 }[rarity] || 0;
+    if (!tier) return;
+    const t = ac.currentTime;
+    const c = chan({ gain: 1, rev: 0.5, echo: 0.22, life: 5 });
+    const root = [0, 659.3, 587.3, 523.3][tier];
+    const steps = [[0, 4, 7, 12], [0, 4, 7, 11, 14], [0, 4, 7, 12, 16, 19]][tier - 1];
+    steps.forEach((s, i) => bell(t + 0.06 + i * (0.075 - tier * 0.008), root * Math.pow(2, s / 12), { ratios: [1, 2.01, 3.02], gains: [1, 0.35, 0.12], decay: 1.1 + tier * 0.25, gain: 0.07 + 0.015 * tier, dest: c }));
+    // airy whoosh up
+    noise(t, 0.55, { gain: 0.08 + 0.03 * tier, a: 0.25, filters: [{ type: 'bandpass', f: 900, f2: 7000, q: 1.1 }], dest: c });
+    if (tier >= 2) {
+      // shimmering swell: detuned triangles that open up
+      [0, 7, 12].forEach((s) => [-9, 9].forEach((det) => tone(t + 0.05, 1.8 + tier * 0.4, { type: 'triangle', f: root / 2 * Math.pow(2, s / 12), detune: det, gain: 0.03, a: 0.35, lp: 2400, dest: c })));
+      tone(t, 0.9, { f: 110, f2: 55, gain: 0.35, dest: c });
+    }
+    if (tier >= 3) {
+      // fanfare pad (filtered saws) + a cascade of high tinkles
+      [0, 4, 7, 12].forEach((s) => {
+        if (voices > MAX_VOICES) return;
+        const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = root / 2 * Math.pow(2, s / 12);
+        const lp = ac.createBiquadFilter(); lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(400, t + 0.3); lp.frequency.linearRampToValueAtTime(2800, t + 0.9); lp.frequency.exponentialRampToValueAtTime(900, t + 2.6);
+        o.connect(lp); lp.connect(envGain(t + 0.3, 0.25, 0.03, 2.3, c));
+        o.start(t + 0.3); o.stop(t + 2.8); track(o, 2.5);
+      });
+      for (let i = 0; i < 18; i++) tone(t + 0.45 + i * 0.07 + Math.random() * 0.03, 0.5, { f: rand(2200, 5200), gain: 0.02, dest: c });
+    }
   };
 
   S.ui = ({ open = true } = {}) => {

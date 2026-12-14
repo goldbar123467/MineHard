@@ -130,10 +130,15 @@ export function createParticles(ctx, { max = 600, additive = false, soft = false
 }
 
 /**
- * Physical debris: instanced rock chunks (lit) + glowing crystal shards (unlit, bloom-friendly).
- * spawn({ kind: 'rock'|'shard', position, velocity, spread, color, size, count, life })
+ * Physical debris: instanced rock chunks (lit) + glowing crystal shards (unlit, bloom-friendly) + ore pieces from the
+ * Blender ore models (oreModels.js): `ore` = a lump of host rock with a crust of crystals, `cluster` = a big crystal
+ * druse (the jackpot piece of rarer rocks). Ore pieces are two instanced meshes sharing one transform list: the rock
+ * body (lit, tinted `color`) and its crystals (lit + self-glowing, tinted `glow`).
+ * spawn({ kind: 'rock'|'shard'|'ore'|'cluster', position, velocity, spread, color, glow, size, count, life, up,
+ *         sparkle (0..1: trail of glints while flying, twinkles at rest), spin })
+ * opts: { ore (createOreModels result), sparkle(position, color, strength) — emits one glint, land(item) on impact }
  */
-export function createDebris(ctx, { maxRocks = 150, maxShards = 120 } = {}) {
+export function createDebris(ctx, { maxRocks = 150, maxShards = 120, maxOre = 48, maxClusters = 12, ore = null, sparkle = null, land = null } = {}) {
   const dummy = new THREE.Object3D();
   const rockGeos = [0, 1, 2].map((v) => {
     const g = new THREE.DodecahedronGeometry(0.5, v === 2 ? 1 : 0);
@@ -152,67 +157,101 @@ export function createDebris(ctx, { maxRocks = 150, maxShards = 120 } = {}) {
   const rockMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0, flatShading: true });
   const shardMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
   shardMat.name = 'Emissive_Shard';
+  const oreGlowMat = createOreGlowMaterial();
   const pools = [];
   const perRock = Math.ceil(maxRocks / 3);
-  rockGeos.forEach((g) => pools.push(makePool(g, rockMat, perRock, 'rock')));
-  pools.push(makePool(crystalGeometry(6, 0.5), shardMat, maxShards, 'shard'));
+  rockGeos.forEach((g) => pools.push(makePool([[g, rockMat, 'c']], perRock, 'rock')));
+  const shardGeo = ore ? ore.crystal : crystalGeometry(6, 0.5);
+  pools.push(makePool([[shardGeo, shardMat, 'c']], maxShards, 'shard'));
+  const orePool = ore ? makePool([[ore.chunk.body, rockMat, 'c'], [ore.chunk.glow, oreGlowMat.material, 'g']], maxOre, 'ore') : null;
+  const clusterPool = ore ? makePool([[ore.cluster.body, rockMat, 'c'], [ore.cluster.glow, oreGlowMat.material, 'g']], maxClusters, 'cluster') : null;
+  if (orePool) pools.push(orePool);
+  if (clusterPool) pools.push(clusterPool);
+  // the Blender GLBs arrive after the first frames: move the pools over to them
+  ore?.onChange?.((o) => {
+    pools[3].meshes[0].mesh.geometry = o.crystal;
+    if (orePool) { orePool.meshes[0].mesh.geometry = o.chunk.body; orePool.meshes[1].mesh.geometry = o.chunk.glow; }
+    if (clusterPool) { clusterPool.meshes[0].mesh.geometry = o.cluster.body; clusterPool.meshes[1].mesh.geometry = o.cluster.glow; }
+  });
 
-  function makePool(geometry, material, max, kind) {
-    const mesh = new THREE.InstancedMesh(geometry, material, max);
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    mesh.count = 0;
-    mesh.castShadow = kind === 'rock';
-    mesh.receiveShadow = kind === 'rock';
-    mesh.frustumCulled = false;
-    mesh.setColorAt(0, new THREE.Color(1, 1, 1));
-    ctx.scene.add(mesh);
-    const items = [];
-    return { mesh, max, items, kind };
+  function makePool(parts, max, kind) {
+    const meshes = parts.map(([geometry, material, key]) => {
+      const mesh = new THREE.InstancedMesh(geometry, material, max);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.count = 0;
+      mesh.visible = false; // (no draw call while the pool is empty; main.js prewarms hidden objects too)
+      mesh.castShadow = kind !== 'shard' && key === 'c';
+      mesh.receiveShadow = kind !== 'shard';
+      mesh.frustumCulled = false;
+      mesh.setColorAt(0, new THREE.Color(1, 1, 1));
+      ctx.scene.add(mesh);
+      return { mesh, key };
+    });
+    return { meshes, max, items: [], kind };
   }
 
   const tmpColor = new THREE.Color();
-  function spawn({ kind = 'rock', position, velocity = new THREE.Vector3(), spread = 2, color = '#777', size = 0.25, count = 6, life = 4, up = 2.5, colorJitter = 0.18 }) {
+  function spawn({ kind = 'rock', position, velocity = new THREE.Vector3(), spread = 2, color = '#777', glow = null, size = 0.25, count = 6, life = 4, up = 2.5, colorJitter = 0.18, sparkle: sp = 0, spin = 14 }) {
     for (let n = 0; n < count; n++) {
-      const pool = kind === 'shard' ? pools[3] : pools[Math.floor(Math.random() * 3)];
+      const pool = kind === 'shard' ? pools[3] : kind === 'ore' ? (orePool || pools[n % 3]) : kind === 'cluster' ? (clusterPool || orePool || pools[2]) : pools[Math.floor(Math.random() * 3)];
       if (pool.items.length >= pool.max) pool.items.shift();
-      const s = size * (0.45 + Math.random() * 0.9);
+      const s = size * (kind === 'cluster' ? 0.8 + Math.random() * 0.4 : kind === 'ore' ? 0.7 + Math.random() * 0.6 : 0.45 + Math.random() * 0.9);
       tmpColor.set(color);
-      if (kind === 'rock') tmpColor.multiplyScalar(1 - colorJitter + Math.random() * colorJitter * 2);
-      else tmpColor.multiplyScalar(1.4 + Math.random() * 1.2);
+      if (kind === 'shard') tmpColor.multiplyScalar(1.4 + Math.random() * 1.2);
+      else tmpColor.multiplyScalar(1 - colorJitter + Math.random() * colorJitter * 2);
+      const c2 = new THREE.Color(glow || color);
+      const shape = kind === 'shard' ? new THREE.Vector3(s * 0.35, s, s * 0.35)
+        : kind === 'ore' ? new THREE.Vector3(s * (0.9 + Math.random() * 0.25), s * (0.85 + Math.random() * 0.3), s * (0.9 + Math.random() * 0.25))
+          : new THREE.Vector3(s, s, s);
       pool.items.push({
         p: position.clone().add(new THREE.Vector3((Math.random() - 0.5) * size, (Math.random() - 0.5) * size, (Math.random() - 0.5) * size)),
         v: velocity.clone().add(new THREE.Vector3((Math.random() - 0.5) * spread, Math.random() * up, (Math.random() - 0.5) * spread)),
         q: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6)),
-        w: new THREE.Vector3((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14),
-        s: kind === 'shard' ? new THREE.Vector3(s * 0.35, s, s * 0.35) : new THREE.Vector3(s, s, s),
-        c: tmpColor.clone(), age: 0, life: life * (0.75 + Math.random() * 0.5), rest: false,
+        w: new THREE.Vector3((Math.random() - 0.5) * spin, (Math.random() - 0.5) * spin, (Math.random() - 0.5) * spin),
+        s: shape,
+        c: tmpColor.clone(), c2, age: 0, life: life * (0.75 + Math.random() * 0.5), rest: false,
+        sparkle: sp, sAcc: Math.random(), landed: false, kind,
       });
     }
   }
 
   const dq = new THREE.Quaternion();
   const axis = new THREE.Vector3();
+  const tw = new THREE.Vector3();
+  const black = new THREE.Color(0, 0, 0);
+  const dim = new THREE.Color();
   function update(dt) {
     for (const pool of pools) {
-      const { items, mesh } = pool;
+      const { items, meshes, kind } = pool;
+      const radiusK = kind === 'ore' ? 0.42 : kind === 'cluster' ? 0.47 : 0.5;
       for (let i = items.length - 1; i >= 0; i--) {
         const it = items[i];
         it.age += dt;
         if (it.age > it.life + 0.8) { items.splice(i, 1); continue; }
-        const r = it.s.y * 0.5;
+        const r = it.s.y * radiusK;
         if (!it.rest) {
           it.v.y -= 15 * dt;
           it.p.addScaledVector(it.v, dt);
           if (it.p.y < r) {
             it.p.y = r;
+            if (!it.landed && it.v.y < -2) { it.landed = true; if (land && it.sparkle > 0) land(it); }
             if (Math.abs(it.v.y) < 1.2) { it.v.y = 0; it.v.x *= 0.5; it.v.z *= 0.5; if (it.v.lengthSq() < 0.05) it.rest = true; }
-            else { it.v.y = -it.v.y * 0.32; it.v.x *= 0.62; it.v.z *= 0.62; it.w.multiplyScalar(0.6); }
+            else { it.v.y = -it.v.y * (kind === 'cluster' ? 0.38 : 0.32); it.v.x *= 0.62; it.v.z *= 0.62; it.w.multiplyScalar(0.6); }
           }
           const wl = it.w.length();
           if (wl > 1e-3) { axis.copy(it.w).divideScalar(wl); dq.setFromAxisAngle(axis, wl * dt); it.q.premultiply(dq); }
           if (it.p.y <= r + 1e-3) it.w.multiplyScalar(Math.exp(-3 * dt));
         }
         if (it.age > it.life) it.p.y -= dt * 0.5; // sink into the floor at the end
+        // sparkle: a trail of glints while it flies, a slow twinkle once it rests
+        if (sparkle && it.sparkle > 0 && it.age < it.life) {
+          it.sAcc += dt * it.sparkle * (it.rest ? 2.5 : 26) * (kind === 'cluster' ? 1.6 : 1);
+          while (it.sAcc > 1) {
+            it.sAcc -= 1;
+            tw.set((Math.random() - 0.5) * it.s.x, (Math.random() - 0.1) * it.s.y * 0.7, (Math.random() - 0.5) * it.s.z).applyQuaternion(it.q).add(it.p);
+            sparkle(tw, it.c2, it.rest ? 0.6 : 1);
+          }
+        }
       }
       const n = Math.min(items.length, pool.max);
       for (let i = 0; i < n; i++) {
@@ -222,14 +261,44 @@ export function createDebris(ctx, { maxRocks = 150, maxShards = 120 } = {}) {
         dummy.quaternion.copy(it.q);
         dummy.scale.copy(it.s).multiplyScalar(shrink);
         dummy.updateMatrix();
-        mesh.setMatrixAt(i, dummy.matrix);
-        mesh.setColorAt(i, it.c);
+        for (const m of meshes) {
+          m.mesh.setMatrixAt(i, dummy.matrix);
+          if (m.key === 'g') {
+            // the crystals glow hottest right after they burst free, then settle to a steady glow and fade as they sink
+            const heat = 1 + 1.6 * Math.max(0, 1 - it.age / 1.2);
+            const fade = it.age > it.life ? Math.max(0, 1 - (it.age - it.life) / 0.8) : 1;
+            dim.copy(it.c2).multiplyScalar(heat * fade);
+            m.mesh.setColorAt(i, fade > 0 ? dim : black);
+          } else m.mesh.setColorAt(i, it.c);
+        }
       }
-      mesh.count = n;
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      for (const m of meshes) {
+        m.mesh.count = n;
+        m.mesh.visible = n > 0;
+        m.mesh.instanceMatrix.needsUpdate = true;
+        if (m.mesh.instanceColor) m.mesh.instanceColor.needsUpdate = true;
+      }
     }
   }
 
   return { spawn, update };
+}
+
+/** Lit crystal material whose glow comes from the instance colour (so one draw tints every piece per mineral),
+ *  with a fresnel rim so the facets flash as the piece tumbles. */
+export function createOreGlowMaterial() {
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.18, metalness: 0.15, flatShading: true });
+  mat.name = 'Emissive_Ore';
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      `#include <emissivemap_fragment>
+      #ifdef USE_COLOR
+        float bvNdv = clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0);
+        totalEmissiveRadiance += vColor.rgb * (0.38 + 0.75 * pow(1.0 - bvNdv, 1.6));
+      #endif`,
+    );
+  };
+  mat.customProgramCacheKey = () => 'bv-ore-glow-v1';
+  return { material: mat };
 }

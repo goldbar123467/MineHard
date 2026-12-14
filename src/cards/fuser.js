@@ -41,9 +41,10 @@ const CSS = `
 .bv-fz-pick .tagx { position: absolute; left: 6px; bottom: 6px; font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 4px; background: rgba(0,0,0,0.75); color: var(--bv-amber); z-index: 9; }
 .bv-fz-empty { color: var(--bv-muted); font-size: 14px; padding: 10px 0; }
 .bv-fz-result { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 8px 0 4px; }
+/* the fused card pops in face-on (no rotateY: it has no back, so a turn would show its face mirrored) */
 .bv-fz-result .big { animation: bv-fz-pop 0.7s cubic-bezier(.2,1.4,.4,1); } .bv-fz-result .big .bv-card { font-size: 12px; }
 .bv-fz-result .t { font-size: 22px; font-weight: 800; color: var(--oc); text-shadow: 0 0 18px var(--oc); }
-@keyframes bv-fz-pop { 0% { transform: scale(0.2) rotateY(180deg); opacity: 0; filter: brightness(3); } 60% { filter: brightness(1.6); } 100% { transform: none; opacity: 1; filter: none; } }
+@keyframes bv-fz-pop { 0% { transform: scale(0.2) rotate(-8deg); opacity: 0; filter: brightness(3); } 60% { filter: brightness(1.6); } 100% { transform: none; opacity: 1; filter: none; } }
 `;
 
 const TABS = Object.keys(FUSE_NEXT); // common, rare, epic

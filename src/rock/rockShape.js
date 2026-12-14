@@ -27,6 +27,8 @@ export function mulberry32(a) {
 }
 
 const STYLE_BY_LAYER = ['strata', 'blocky', 'columnar', 'crystal'];
+/** Vein crust by rock rarity: extra crystal sites per vein and a size bump. */
+const RARITY_CRUST = { rare: { extra: 2, scale: 1.08 }, epic: { extra: 4, scale: 1.16 }, legendary: { extra: 6, scale: 1.26 } };
 export const STYLE_INDEX = { strata: 0, blocky: 1, columnar: 2, crystal: 3 };
 
 /** Layer → visual style (tier 2+ repeat the styles with new seeds). */
@@ -261,7 +263,8 @@ export function* generateRockJob(L, seed) {
       cands.push(i);
     }
     shuffle(cands, rnd);
-    const want = style === 'crystal' ? 12 : 14;
+    // rarer rocks: a thicker crust of bigger crystals along every vein (purely visual)
+    const want = (style === 'crystal' ? 12 : 14) + (RARITY_CRUST[L.rockRarity]?.extra || 0);
     const picked = [];
     for (const i of cands) {
       if (picked.length >= want) break;
@@ -281,7 +284,7 @@ export function* generateRockJob(L, seed) {
         const off = along.clone().multiplyScalar((rnd() - 0.5) * 0.3);
         veins[v].crystals.push({
           position: new THREE.Vector3(p.x, p.y, p.z).add(off).addScaledVector(dir, -0.05),
-          dir, scale: (k === 0 ? 0.75 : 0.4) + rnd() * 0.45, spin: rnd() * Math.PI,
+          dir, scale: ((k === 0 ? 0.75 : 0.4) + rnd() * 0.45) * (RARITY_CRUST[L.rockRarity]?.scale || 1), spin: rnd() * Math.PI,
         });
       }
     }

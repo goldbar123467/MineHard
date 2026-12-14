@@ -263,10 +263,9 @@ export class Dock {
         break;
       default: break;
     }
-    if (u !== this.u || this.dirty || this.moving) {
-      this.u = u;
-      if (active || this.dirty) this.place(t);
-    }
+    this.u = u;
+    // place while visible; after moving unseen (another zone) re-place once on the first active frame
+    if (this.dirty || (active && (this.moving || this._placedU !== u))) this.place(t);
     if (this.state !== 'away' && this.state !== 'hidden') this.cart.visible = this.u < this.hideAt;
   }
 
@@ -290,6 +289,7 @@ export class Dock {
       else this._sv.setScalar(rs);
       this.layer.set(g.h, this._v, q, this._sv);
     }
+    this._placedU = this.u;
     this.dirty = false;
   }
 }
