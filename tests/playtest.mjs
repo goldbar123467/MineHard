@@ -13,6 +13,7 @@
 // deterministic game-seconds; wall time is reported too.
 // Output: playtest-output/report.json, report.md, *.png. Exit code 1 if any assertion failed, 2 on a crash.
 //
+//   --config tests/balance-proposal.json   play with proposed numbers (src/core/data.js is rewritten as it is served)
 //   --shim-hooks  harness self-test: tag the skeleton's buttons with the documented hooks to exercise real clicks
 //   --build   run `node scripts/build.mjs`, open dist/bedrock-vault.html via file:// and verify it boots,
 //             starts, breaks the first layer and opens the chest without errors (report-build.*).
@@ -58,8 +59,16 @@ const ARGS = {
   verbose: flag('verbose') || flag('v'),
   renderAll: flag('render-all'),
   shimHooks: flag('shim-hooks'),
+  config: opt('config', null),
 };
 const PLAYER = { ...DEFAULT_PLAYER, accuracy: ARGS.accuracy, efficiency: ARGS.efficiency };
+/** What the bot's strategy assumes: like a player, it learns how many weak-spot hits it really lands. */
+const STRAT = { ...PLAYER };
+function adaptAccuracy(b, c) {
+  if (!b || !c || b.weakEligible < 30) return;
+  const landed = c.weakHits / b.weakEligible;
+  STRAT.accuracy = Math.max(0.05, Math.min(PLAYER.accuracy, landed * 1.1));
+}
 const VIEWPORT = ARGS.fast ? { width: 960, height: 540 } : { width: 1280, height: 720 };
 const CHUNK = ARGS.headed && !ARGS.fast ? 0.6 : 15; // game-seconds of mining per page.evaluate
 
@@ -154,6 +163,7 @@ async function launch() {
     };
   }, ARGS.seed);
   if (ARGS.shimHooks) await context.addInitScript(hookShim); // self-test: tag skeleton buttons with data-test hooks
+  if (ARGS.config) await routeDataConfig(context, JSON.parse(fs.readFileSync(path.resolve(ARGS.config), 'utf8')));
   page = await context.newPage();
   const seenErr = new Map();
   page.on('console', (msg) => {
@@ -175,6 +185,32 @@ async function launch() {
   page.on('requestfailed', (r) => { if (!r.url().startsWith('data:')) report.network.push({ url: r.url(), failure: r.failure()?.errorText, phase: phaseName }); });
   page.on('response', (r) => { if (r.status() >= 400) report.network.push({ url: r.url(), status: r.status(), phase: phaseName }); });
   page.on('dialog', async (d) => { finding('warn', 'ui', `native ${d.type()}() dialog shown: "${d.message().slice(0, 80)}" (accepted)`); await d.accept().catch(() => {}); });
+}
+
+/**
+ * Serve src/core/data.js with a balance proposal applied: top-level primitives (TIER_HP_MULT, …) are rewritten in the
+ * source; objects (LAYERS, MACHINES, FIRST_CHEST, …) are deep-merged by code appended to the module, so every module
+ * (and save hydration after a reload) sees the proposed numbers from the start.
+ */
+async function routeDataConfig(context, cfg) {
+  const clean = JSON.parse(JSON.stringify(cfg, (k, v) => (k.startsWith('//') || k === 'notes' ? undefined : v)));
+  await context.route(/\/src\/core\/data\.js(\?.*)?$/, async (route) => {
+    const res = await route.fetch();
+    let src = await res.text();
+    const objects = {};
+    for (const [k, v] of Object.entries(clean)) {
+      if (v && typeof v === 'object') { objects[k] = v; continue; }
+      const re = new RegExp(`export const ${k} = [^;]+;`);
+      if (!re.test(src)) { finding('warn', 'harness', `--config: no primitive export ${k} in data.js`); continue; }
+      src = src.replace(re, `export const ${k} = ${JSON.stringify(v)};`);
+    }
+    const names = Object.keys(objects).filter((k) => new RegExp(`export const ${k}\\b`).test(src));
+    src += `\n;(() => { const cfg = ${JSON.stringify(objects)};
+  const merge = (t, s) => { for (const [k, v] of Object.entries(s)) { if (v && typeof v === 'object' && t[k] && typeof t[k] === 'object') merge(t[k], v); else t[k] = v; } };
+  ${names.map((n) => `merge(${n}, cfg[${JSON.stringify(n)}]);`).join(' ')} })();\n`;
+    await route.fulfill({ response: res, body: src, headers: { ...res.headers(), 'content-type': 'text/javascript; charset=utf-8' } });
+  });
+  report.meta.config = { file: ARGS.config, applied: clean };
 }
 
 // ------------------------------------------------------------------------------------------------ page helpers
@@ -347,6 +383,7 @@ async function drain() {
   for (const e of d.log) allLog.push({ ...e, wallRel: playWall0 ? (e.wall - playWall0) / 1000 : null });
   if (installNo >= 0) installRecords[installNo] = d.layers;
   lastCounters = d.counters; lastBot = d.bot;
+  adaptAccuracy(d.bot, d.counters);
   return d;
 }
 /** Merge layer records across reloads: a layer interrupted by a reload continues in the next install. */
@@ -392,7 +429,24 @@ function capsExceeded(t) {
 }
 
 // ------------------------------------------------------------------------------------------------ mining
-async function mineUntil({ untilHpFrac = -1, label = 'mine', maxGame = 3600, onChunk } = {}) {
+/** Like the sim: every chunk (15 s) of mining, go spend shards / gold if something useful is affordable. */
+async function midLayerTrip() {
+  const s = await snap();
+  if (s.state.rock.phase !== 'intact' || s.state.rock.hp < s.state.rock.maxHp * 0.25) return false;
+  const up = planUpgrade(D, s.state.cards, s.state.machines, s.state.shards, STRAT, layerHpOf(s));
+  const used = new Set(s.state.machines.map((m) => m.pad));
+  const mods = s.mods || computeMods(D, s.state.cards, s.state.equipped);
+  const mach = s.state.machines.length + s.state.machineStock.length > 0 && planMachine(D, { machines: s.state.machines, tier: s.state.rock.tier, layer: s.state.rock.layer, mods, freePads: D.LAYOUT.pads.length - used.size, maxCost: s.state.gold });
+  if (!up && !mach) return false;
+  const prev = phaseName;
+  phaseName = `${prev}:trip`;
+  if (up) { await forgeVisit('mid-layer'); await equipBest('after a mid-layer upgrade'); }
+  if (mach) await padsVisit('mid-layer');
+  phaseName = prev;
+  return true;
+}
+
+async function mineUntil({ untilHpFrac = -1, label = 'mine', maxGame = 3600, onChunk, midTrips = false } = {}) {
   const t0 = await gameT();
   let last = null;
   for (;;) {
@@ -409,6 +463,7 @@ async function mineUntil({ untilHpFrac = -1, label = 'mine', maxGame = 3600, onC
       await closePanelLikePlayer(r.stop.slice(6));
     }
     if (r.swings === 0 && r.stop === 'time') finding('bug', 'combat', `${CHUNK}s of mining without a single swing (${label}) — rock never damageable?`);
+    if (midTrips && r.stop === 'time') await midLayerTrip();
     const cap = capsExceeded(t);
     if (cap) throw new CapError(cap);
     if (t - t0 > maxGame) throw new Error(`${label}: rock not broken after ${maxGame}s of mining (hp ${r.hp}/${r.maxHp})`);
@@ -453,9 +508,9 @@ async function equipLoadout(targetUids, why) {
 
 async function equipBest(why) {
   const s = await snap();
-  const best = bestLoadout(D, s.state.cards, s.state.machines, PLAYER, layerHpOf(s));
+  const best = bestLoadout(D, s.state.cards, s.state.machines, STRAT, layerHpOf(s));
   const cur = s.state.equipped.filter((u) => u != null);
-  const curScore = loadoutScore(D, computeMods(D, s.state.cards, cur), s.state.machines, PLAYER, layerHpOf(s));
+  const curScore = loadoutScore(D, computeMods(D, s.state.cards, cur), s.state.machines, STRAT, layerHpOf(s));
   if (best.score <= curScore * 1.005) return false;
   await equipLoadout(best.uids, why);
   return true;
@@ -463,7 +518,7 @@ async function equipBest(why) {
 
 async function forgeVisit(why) {
   let s = await snap();
-  let plan = planUpgrade(D, s.state.cards, s.state.machines, s.state.shards, PLAYER, layerHpOf(s));
+  let plan = planUpgrade(D, s.state.cards, s.state.machines, s.state.shards, STRAT, layerHpOf(s));
   if (!plan) return 0;
   await openStation('forge', 'forge', 'Forge');
   if (!report.screenshots.some((x) => x.name === 'forge')) await shot('forge');
@@ -493,7 +548,7 @@ async function forgeVisit(why) {
     assert(r.via !== 'failed', `upgrade ${cardName(plan.id)} to L${level + 1}`, r.reason);
     n++;
     s = await snap();
-    plan = planUpgrade(D, s.state.cards, s.state.machines, s.state.shards, PLAYER, layerHpOf(s));
+    plan = planUpgrade(D, s.state.cards, s.state.machines, s.state.shards, STRAT, layerHpOf(s));
   }
   await closePanelLikePlayer('forge');
   return n;
@@ -529,7 +584,7 @@ async function shopVisit({ requireSale = false, buyType = null, forceAfford = fa
       const eq = s.state.cards.filter((c) => s.state.equipped.includes(c.uid) && c.level === 1);
       const lose = eq.map((c) => {
         const rest = s.state.equipped.filter((u) => u != null && u !== c.uid);
-        return { c, score: loadoutScore(D, computeMods(D, s.state.cards, rest), s.state.machines, PLAYER, layerHpOf(s)) };
+        return { c, score: loadoutScore(D, computeMods(D, s.state.cards, rest), s.state.machines, STRAT, layerHpOf(s)) };
       }).sort((a, b) => b.score - a.score);
       const shortBy = cost - s.state.gold;
       if (lose.length && s.state.equipped.filter((u) => u != null).length > 1) {
@@ -736,7 +791,7 @@ async function playthrough(baseUrl) {
   D = normalizeData(await page.evaluate(() => {
     const d = window.__bv.data;
     const pick = {};
-    for (const k of ['PLAYER', 'LAYERS', 'CARDS', 'RARITIES', 'MACHINES', 'MACHINE_ORDER', 'FIRST_CHEST', 'VEINS_PER_LAYER', 'TIER_HP_MULT', 'EQUIP_SLOTS', 'MAX_CARD_LEVEL', 'MAX_MACHINE_LEVEL', 'LEVEL_VALUE_MULT', 'LAYOUT']) pick[k] = d[k];
+    for (const k of ['PLAYER', 'LAYERS', 'CARDS', 'RARITIES', 'MACHINES', 'MACHINE_ORDER', 'FIRST_CHEST', 'VEINS_PER_LAYER', 'VEIN_SHATTER_THRESHOLD', 'TIER_HP_MULT', 'EQUIP_SLOTS', 'MAX_CARD_LEVEL', 'MAX_MACHINE_LEVEL', 'LEVEL_VALUE_MULT', 'LAYOUT']) pick[k] = d[k];
     return JSON.parse(JSON.stringify(pick));
   }));
   report.meta.layers = D.LAYERS.map((l) => ({ key: l.key, name: l.name, hp: l.hp }));
@@ -775,7 +830,7 @@ async function playthrough(baseUrl) {
 
   // ---------------------------------------------------------------- chest → equip
   phaseName = 'first-chest';
-  const plan0 = bestLoadout(D, [...s.state.cards, ...s.state.chest.cards.map((c, i) => ({ ...c, uid: s.state.nextUid + i }))], [], PLAYER, layerDef(D, 1, 1).hp);
+  const plan0 = bestLoadout(D, [...s.state.cards, ...s.state.chest.cards.map((c, i) => ({ ...c, uid: s.state.nextUid + i }))], [], STRAT, layerDef(D, 1, 1).hp);
   const c1 = await openAndCollectChest({ screenshotName: 'card-reveal', equipFromChest: plan0.uids.slice(0, 1) });
   assert(c1 && c1.after.state.cards.length === D.FIRST_CHEST.cards.length, `first chest grants ${D.FIRST_CHEST.cards.length} cards`, c1?.after.state.cards);
   assert(c1 && c1.after.state.gold === D.FIRST_CHEST.gold, `first chest grants ${D.FIRST_CHEST.gold} gold`, c1?.after.state.gold);
@@ -783,7 +838,7 @@ async function playthrough(baseUrl) {
 
   phaseName = 'equip';
   s = await snap();
-  const lo = bestLoadout(D, s.state.cards, s.state.machines, PLAYER, layerHpOf(s));
+  const lo = bestLoadout(D, s.state.cards, s.state.machines, STRAT, layerHpOf(s));
   await equipLoadout(lo.uids, 'best loadout');
   s = await snap();
   assert(s.state.equipped.filter((u) => u != null).length >= 1, 'at least one card equipped', s.state.equipped);
@@ -886,15 +941,15 @@ async function playthrough(baseUrl) {
     if (L.isCore && !coreShot) { coreShot = true; await shot('crystal-core', { fastToo: true }); }
     else await shot(`layer-${s.state.rock.layer + 1}`);
     if (!reload2Done && s.state.rock.layer === 2) {
-      await mineUntil({ untilHpFrac: 0.5, label: `layer ${s.state.rock.layer + 1} to 50%` });
+      await mineUntil({ untilHpFrac: 0.5, label: `layer ${s.state.rock.layer + 1} to 50%`, midTrips: true });
       await reloadAndVerify('mid-layer', baseUrl);
       reload2Done = true;
       const st0 = (await drain()).counters.strikes;
-      await mineUntil({ label: `layer ${s.state.rock.layer + 1} (after reload)`, maxGame: 3600 });
+      await mineUntil({ label: `layer ${s.state.rock.layer + 1} (after reload)`, maxGame: 3600, midTrips: true });
       const st1 = (await drain()).counters.strikes;
       if ((await snap()).state.machines.length) assert(st1 > st0, 'machines keep working after a reload', { strikes: st1 - st0 });
     } else {
-      await mineUntil({ label: `layer ${s.state.rock.layer + 1}`, maxGame: 3600 });
+      await mineUntil({ label: `layer ${s.state.rock.layer + 1}`, maxGame: 3600, midTrips: true });
     }
     await drain();
     s = await snap();
@@ -1009,14 +1064,22 @@ function computeMilestones() {
 }
 const round1 = (x) => (x == null ? null : Math.round(x * 10) / 10);
 
+/** Design targets (lead, round 2) — keep in sync with TARGETS in tests/balance-sim.mjs. */
+const PACING = { cardsFlipped: 60, upgradeAfterChest: 30, firstPiston: 120, layers: [null, [90, 120], [180, 240], [300, 420]], core: [720, 960], coreMachineShare: [30, 45] };
 function pacingFindings() {
   const M = report.milestones;
   const g = (k) => M[k]?.game;
-  if (g('threeCardsFlipped') != null && g('threeCardsFlipped') > 60) finding('balance', 'pacing', `first chest + three cards flipped at ${g('threeCardsFlipped')}s (target ≤ 60 s)`);
-  if (g('firstUpgrade') != null && g('firstChestOpen') != null && g('firstUpgrade') - g('firstChestOpen') > 60) finding('balance', 'pacing', `first upgrade ${round1(g('firstUpgrade') - g('firstChestOpen'))}s after the first chest (target: shortly after)`);
-  if (g('firstMachinePlaced') != null && g('firstChestOpen') != null && g('firstMachinePlaced') - g('firstChestOpen') > 90) finding('balance', 'pacing', `first machine placed ${round1(g('firstMachinePlaced') - g('firstChestOpen'))}s after the first chest (target: shortly after)`);
+  if (g('threeCardsFlipped') != null && g('threeCardsFlipped') > PACING.cardsFlipped) finding('balance', 'pacing', `first chest + three cards flipped at ${g('threeCardsFlipped')}s (target ≤ ${PACING.cardsFlipped} s)`);
+  if (g('firstUpgrade') != null && g('firstChestOpen') != null && g('firstUpgrade') - g('firstChestOpen') > PACING.upgradeAfterChest) finding('balance', 'pacing', `first upgrade ${round1(g('firstUpgrade') - g('firstChestOpen'))}s after the first chest (target: right after)`);
+  if (g('firstMachinePlaced') != null && g('firstMachinePlaced') > PACING.firstPiston * 1.1) finding('balance', 'pacing', `first machine placed at ${fmtTime(g('firstMachinePlaced'))} (target ≈ ${fmtTime(PACING.firstPiston)})`);
   const core = g('coreBreach');
-  if (core != null && (core < 15 * 60 || core > 25 * 60)) finding('balance', 'pacing', `Crystal Core breached at ${fmtTime(core)} game time (target 15–25 min) — see tests/balance-sim.mjs for suggested HP`);
+  if (core != null && (core < PACING.core[0] || core > PACING.core[1])) finding('balance', 'pacing', `Crystal Core breached at ${fmtTime(core)} game time (target ${fmtTime(PACING.core[0])}–${fmtTime(PACING.core[1])}) — see tests/balance-sim.mjs`);
+  for (const L of report.layers) {
+    if (L.tier !== 1 || L.duration == null) continue;
+    const tg = PACING.layers[L.layer];
+    if (tg && (L.duration < tg[0] * 0.9 || L.duration > tg[1] * 1.1)) finding('balance', 'pacing', `${L.name} took ${fmtTime(L.duration)} (target ${fmtTime(tg[0])}–${fmtTime(tg[1])})`);
+    if (L.layer === D.LAYERS.length - 1 && L.machineShare != null && (L.machineShare < PACING.coreMachineShare[0] || L.machineShare > PACING.coreMachineShare[1])) finding('balance', 'machines', `machines dealt ${L.machineShare}% of the Crystal Core (target ${PACING.coreMachineShare[0]}–${PACING.coreMachineShare[1]}%)`);
+  }
   const b = report.bot?.bot;
   if (b && b.weakIntended >= 10) {
     const taken = b.weakIntended - b.weakTooFar - b.weakNoneKnown;
@@ -1026,9 +1089,6 @@ function pacingFindings() {
   }
   const fin = report.final?.state;
   if (fin && report.milestones.coreBreach && fin.shards > 150) finding('balance', 'economy', `${fin.shards} ore shards unspent at the end of tier 1 (nothing useful left to upgrade for the equipped loadout)`);
-  for (const L of report.layers) {
-    if (L.layer >= 2 && L.machineShare != null && L.machineShare < 10 && L.tier === 1) finding('balance', 'machines', `machines dealt only ${L.machineShare}% of ${L.name}'s HP — automation feels weak`);
-  }
 }
 
 function finalizeLayers() {

@@ -17,7 +17,8 @@ node tests/playtest.mjs --build          # npm run build → open dist/bedrock-v
 node tests/playtest.mjs --url http://localhost:5173/   # use a server you already run
 ```
 
-Other flags: `--port 5186` (default; it starts `node server.mjs <port>` itself), `--seed N` (seeds `Math.random` in the
+Other flags: `--config tests/balance-proposal.json` (play with proposed numbers: `src/core/data.js` is rewritten as it is
+served, so saves/reloads see them too), `--port 5186` (default; it starts `node server.mjs <port>` itself), `--seed N` (seeds `Math.random` in the
 page, so drops/crits are reproducible), `--accuracy 0.85` (share of swings aimed at weak spots), `--efficiency 0.92`
 (share of the max swing cadence), `--no-core` (stop after the first reload check), `--max-game-min 60`,
 `--max-wall-min 25`, `--render-all` (render every simulation step instead of only screenshot frames), `--verbose`.
@@ -30,8 +31,10 @@ What it does, starting from `?fresh`:
    place it (E on the nearest pad; `pad-place-<type>` if a pad panel opens)
 3. break layer 2 with the machine helping (asserts it struck and dealt damage) → **reload** with the chest waiting and
    compare gold, shards, cards+levels, equipped, machines, stock, rock tier/layer/hp/phase, chest, derived modifiers
-4. keep playing with the same strategy as the sim (best loadout, best upgrade per shard, sell duplicates, buy/upgrade the
-   best machine per gold via `pad-buy-<type>` / `machine-upgrade-<uid>`) → a second **reload mid-layer** (partial HP) →
+4. keep playing with the same strategy as the sim (best loadout, best upgrade per shard, sell duplicates, buy the strongest
+   affordable machine via `pad-buy-<type>` / upgrade by dps per gold via `machine-upgrade-<uid>`, mid-layer forge/pad trips
+   every 15 s when something useful is affordable; the strategy uses the weak-hit rate it actually lands, like a player
+   who notices Fault Finder isn't paying off) → a second **reload mid-layer** (partial HP) →
    breach the Crystal Core → open its chest (asserts Heart of the Vault) → tier 2 starts
 
 Every UI step clicks the documented `data-test` hook; if it is missing (or the click doesn't change state) it falls back
@@ -57,23 +60,28 @@ reload title screens, Crystal Core, core chest, tier 2). `--build` writes `repor
 ## Balance sim — `node tests/balance-sim.mjs`
 
 ```
-node tests/balance-sim.mjs                    # 400 Monte-Carlo runs + what-ifs + flags + tuned data.js suggestions (~20 s)
-node tests/balance-sim.mjs --quick            # fewer runs (~10 s)
-node tests/balance-sim.mjs --no-suggest --set LAYERS.1.hp=5500 --set FIRST_CHEST.gold=40   # try numbers without editing data.js
-node tests/balance-sim.mjs --accuracy 0.5 --efficiency 0.8 --weak-walk 0.6                  # a different player
+node tests/balance-sim.mjs                                       # current data.js: both first-Piston paths, 400 runs each (~3 s)
+node tests/balance-sim.mjs --config tests/balance-proposal.json  # a proposal file deep-merged over data.js
+node tests/balance-sim.mjs --set LAYERS.1.hp=3000 --set MACHINES.piston.cost=50   # one-off overrides
+node tests/balance-sim.mjs --path keep --tiers 2                 # one path; simulate into tier 2
+node tests/balance-sim.mjs --accuracy 0.5 --efficiency 0.8 --weak-walk 0.6        # a different player
 ```
 
 Imports `src/core/data.js` and `src/cards/effects.js` (cross-checked against the mirror in `lib/model.mjs`; a mismatch
-prints a WARNING), re-implements combat (crit, weak spots, vein shatter, echo), machine cycles, shard/gold income and
-chest drops (rarity weights from `LAYERS[].drops`, fixed `FIRST_CHEST`, tier-1 core guarantees `heart_of_vault`).
-The player follows the playtest bot's strategy and pays walking/menu time while machines keep working.
+prints a WARNING), re-implements combat (crit, weak spots, echo, bounded vein shatter: a weak hit finishes the current
+vein only once it is cracked to ≤ `VEIN_SHATTER_THRESHOLD`), machine cycles (0.95 s deploy, first strike at 45% of a
+cycle), shard/gold income and chest drops (rarity weights from `LAYERS[].drops`, fixed `FIRST_CHEST`, tier-1 core
+guarantees `heart_of_vault`). The player follows the playtest bot's strategy (incl. mid-layer trips) and pays
+walking/menu time while machines keep working. Pads are permanent, so the strategy caps lower-tier machines at 2 and
+never gives them the last pad.
 
-Prints p10/median/p90 for: first swing, first break, first chest, three cards flipped, first equip, first upgrade
-affordable/done, first machine affordable (gold only / incl. selling spares) and placed, every layer break, core breach;
-per-layer duration, swings, machines, player vs machine dps and machine/vein share; unspent gold/shards when the core
-breaks; core time without machines / without upgrades / for a sloppy and a perfect player. Flags pacing problems against
-the targets (first chest + 3 cards ≤ 60 s, first upgrade and machine shortly after, Crystal Core in 15–25 min with an
-upgraded card and machines helping), then **tunes** `data.js` (per-layer HP for 2.5 / 5.5 / 9.5 min layers — change with
-`--layer-targets` — shard yield held per layer, chest gold until machines carry ~25–50% of the core, first-chest gold so
-the first Piston is affordable) and prints the result plus a ready-to-run `--set` command line. `SIM_VEIN_SWING_MULT`
-is a sim-only knob that models the proposed vein-shatter fix. JSON: `playtest-output/balance.json`.
+Two first-Piston paths are simulated: **keep** (keep Heavy Head + Fault Finder, buy the Piston when gold allows) and
+**sell** (follow the objective: sell a useful card right after the first chest to buy it at once — this is what the
+playtest bot does). Output: p10/median/p90 milestones (first chest/flip/equip/upgrade, Piston, Drill/Laser unlock →
+affordable → bought, every layer break, core breach) vs the design targets; per-layer duration, swings, shatters,
+machines, player/machine/total dps, machine and vein share; unspent shards/gold at the core breach; core time without
+machines / without upgrades / for a sloppy and a sharp player; flags; one-pass per-layer HP hints. Targets live in
+`TARGETS` at the top of the file (and `PACING` in playtest.mjs). JSON: `playtest-output/balance.json`.
+
+`tests/balance-proposal.json` holds the current tuning proposal (round 2); check it in the real game with
+`node tests/playtest.mjs --config tests/balance-proposal.json`.

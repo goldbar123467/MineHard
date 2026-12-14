@@ -33,7 +33,7 @@ export function installBot(opts = {}) {
   const layers = [];
   let cur = null;
   const counters = { swings: 0, impacts: 0, playerHits: 0, weakHits: 0, crits: 0, echoes: 0, veins: 0, strikes: 0, misses: 0, flips: 0 };
-  const bot = { weakAimed: 0, frontAimed: 0, walkDist: 0, walkTime: 0, waits: 0, scans: 0, scanMs: 0, scanFound: 0, apiSpots: null, swingRetries: 0, weakEligible: 0, weakIntended: 0, weakNoneKnown: 0, weakTooFar: 0, weakWalk: 0 };
+  const bot = { weakAimed: 0, frontAimed: 0, walkDist: 0, walkTime: 0, waits: 0, scans: 0, scanMs: 0, scanFound: 0, apiSpots: null, swingRetries: 0, weakEligible: 0, weakIntended: 0, weakNoneKnown: 0, weakTooFar: 0, weakWalk: 0, weakLost: 0 };
   const seenFirst = new Set();
 
   function newLayer(fromLoad) {
@@ -88,7 +88,7 @@ export function installBot(opts = {}) {
     cur.dmg[src in cur.dmg ? src : 'other'] += amt;
     if (cur.firstHitT == null) cur.firstHitT = now();
     if (src === 'player') { counters.playerHits++; logFirst('rock:hit', { amount: amt }); }
-    if (p.weak && src === 'player') { counters.weakHits++; cur.weakHits++; spotCache = null; }
+    if (p.weak && src === 'player') { counters.weakHits++; cur.weakHits++; spotCache = null; weakStreak = 0; }
     if (p.crit) { counters.crits++; cur.crits++; }
     if (p.veinShatter || src === 'vein') counters.veins++;
   });
@@ -167,6 +167,7 @@ export function installBot(opts = {}) {
   // ------------------------------------------------------------------ weak spots
   let spotCache = null;
   let lastScanAt = -99;
+  let weakStreak = 0; // weak-aimed swings since the last weak hit
   function normPos(w) {
     if (!w) return null;
     if (w.isVector3) return w.clone();
@@ -213,7 +214,7 @@ export function installBot(opts = {}) {
     const api = apiWeakSpots();
     if (api) return api;
     if (spotCache && spotCache.length) return spotCache;
-    if (counters.swings - lastScanAt < 3) return spotCache || [];
+    if (spotCache && counters.swings - lastScanAt < 3) return spotCache; // last scan found nothing — look again shortly
     if (bot.scans > 20 && bot.scanMs / bot.scans > 120) return []; // scanning too slow on this rock mesh — give up
     lastScanAt = counters.swings;
     spotCache = scanWeakSpots();
@@ -225,7 +226,16 @@ export function installBot(opts = {}) {
     if (!spots || !spots.length) { bot.weakNoneKnown++; return null; }
     const p = pos();
     const swingDmg = P.baseDamage * (mods.damageMult || 1);
-    const gain = ((mods.weakMult || 1) - 1) * swingDmg + (mods.veinShatter ? state.rock.maxHp / (data.VEINS_PER_LAYER || 4) : 0);
+    // vein shatter (combat.js): a weak hit finishes the current vein once it is cracked to ≤ VEIN_SHATTER_THRESHOLD
+    let vein = 0;
+    if (mods.veinShatter) {
+      const veinHp = state.rock.maxHp / (data.VEINS_PER_LAYER || 4);
+      let rest = null;
+      try { rest = ctx.combat.veinRemaining ? ctx.combat.veinRemaining() : null; } catch { rest = null; }
+      if (rest == null) vein = veinHp * 0.25;
+      else if (rest <= veinHp * (data.VEIN_SHATTER_THRESHOLD ?? 0.5)) vein = rest;
+    }
+    const gain = ((mods.weakMult || 1) - 1) * swingDmg + vein;
     const dpsNow = swingDmg * (mods.swingSpeed || 1) / P.swingInterval;
     let best = null;
     const eye = eyeAt(p.x, p.z);
@@ -311,6 +321,12 @@ export function installBot(opts = {}) {
         if (Math.hypot(target.stand.x - p.x, target.stand.z - p.z) > 0.05) res.walked += walkTo(target.stand.x, target.stand.z);
         if (!canDamage() || state.rock.phase !== 'intact') continue;
       }
+      if (target.weak) {
+        // where we actually ended up (colliders may have pushed us): is the spot still under the crosshair?
+        const h = raycastRock(ctx.player.getEyePosition(), target.aim);
+        if (!h || (!h.unknown && h.weakSpot == null)) { bot.weakLost++; spotCache = null; target = pickFrontTarget(); if (target.stand) res.walked += walkTo(target.stand.x, target.stand.z); }
+      }
+      if (target.weak) { weakStreak++; if (weakStreak >= 3) { spotCache = null; weakStreak = 0; } }
       if (target.weak) { bot.weakAimed++; res.weak++; } else { bot.frontAimed++; res.front++; }
       debug.aimAt(target.aim.x, target.aim.y, target.aim.z);
       let started = debug.swing();

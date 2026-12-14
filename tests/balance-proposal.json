@@ -1,0 +1,16 @@
+{
+  "//": "Balance proposal (agent 6, round 2). Deep-merged over src/core/data.js by: node tests/balance-sim.mjs --config tests/balance-proposal.json",
+  "//targets": "first chest + 3 cards ≤ 60 s; first upgrade right after; first Piston ≈ 2 min; layers 1.5–2 / 3–4 / 5–7 min; core breach 12–16 min; machines 30–45% of the core; ≤ 80 unspent shards at the breach",
+  "TIER_HP_MULT": 8,
+  "LAYERS": [
+    { "hp": 120, "shardsPerHp": 0.12, "breakShards": 8, "chestGold": 20 },
+    { "hp": 2600, "shardsPerHp": 0.01, "breakShards": 10, "chestGold": 140 },
+    { "hp": 14000, "shardsPerHp": 0.003, "breakShards": 20, "chestGold": 330 },
+    { "hp": 44000, "shardsPerHp": 0.001, "breakShards": 40, "chestGold": 500 }
+  ],
+  "MACHINES": {
+    "piston": { "levels": [{ "damage": 14, "cycle": 2.2 }, { "damage": 22, "cycle": 2.0 }, { "damage": 36, "cycle": 1.7 }] },
+    "drill": { "cost": 120, "levels": [{ "damage": 4, "cycle": 0.3 }, { "damage": 6, "cycle": 0.27 }, { "damage": 9, "cycle": 0.25 }], "upgradeCost": [120, 260] },
+    "laser": { "unlockDepth": 3, "levels": [{ "damage": 3, "cycle": 0.12 }, { "damage": 5, "cycle": 0.11 }, { "damage": 8, "cycle": 0.1 }] }
+  }
+}
