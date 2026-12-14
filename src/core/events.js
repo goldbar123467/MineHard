@@ -2,7 +2,8 @@
 //
 // Canonical events (payloads are plain objects):
 //   game:start          {}                                   first click on the title screen
-//   player:swing        { swingIndex }                       swing animation begins
+//   player:swing        { swingIndex }                       swing animation begins (pickaxe, in the mine)
+//   player:attack       { swingIndex, weapon }               weapon swing begins (The Deep; plays 'slash', not the whoosh)
 //   player:impact       { hit, weak, crit, echo }            swing reached its impact frame (emitted by combat)
 //   player:step         { sprint }                           footstep
 //   rock:hit            { amount, point, normal, source, weak, crit, veinShatter, hpFrac, layerIndex, tier, machine }

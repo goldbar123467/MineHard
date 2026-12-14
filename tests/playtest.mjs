@@ -416,7 +416,8 @@ async function objectiveCheck(expectKeyPrefix, label) {
   report.objectives.push({ label, expected: expectKeyPrefix, key, text: h.objectiveText ?? h.objective?.t ?? null, game: await gameT() });
   if (!h.objective && !h.objectiveText) { finding('warn', 'objectives', 'no objective available (ctx.objectives.current() / #bv-objective missing)'); return; }
   if (!h.objectiveText && !h.objective?.t) finding('bug', 'objectives', `objective text is empty (${label})`);
-  if (expectKeyPrefix && key != null && !String(key).startsWith(expectKeyPrefix)) {
+  // 'visit-*' objectives (explore a tunnel room) may come first once the core loop is learned
+  if (expectKeyPrefix && key != null && !String(key).startsWith(expectKeyPrefix) && !(expectKeyPrefix === 'deeper' && String(key).startsWith('visit-'))) {
     finding('warn', 'objectives', `objective after "${label}" is "${key}" (${h.objective?.t}) — expected "${expectKeyPrefix}…"`);
   }
 }

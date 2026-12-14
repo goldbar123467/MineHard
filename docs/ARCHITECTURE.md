@@ -146,5 +146,18 @@ the card modifiers (`effects.js`).
 `arena:kill {monster}`, `arena:hurt {damage}`, `arena:death`, `arena:cleared {round}`.
 `chest:open` now also carries `gear: [{kind, item}]` and `gems: [{id, n}]`.
 
-**New test hooks:** `gear-equip-<uid>`, `gear-sell-<uid>`, `polish-start-<bay>-<gemId>`, `polish-collect-<bay>`,
-`polish-unlock`, `npc-sell-<npc>`, `collector-fill-<requestId>`, `trader-combo-<comboId>`, `arena-leave`.
+**New test hooks:** `gear-equip-<uid>`, `gear-sell-<uid>`, `gear-equip-iron`, `gear-equip-unarmed`,
+`gear-best-pickaxe|weapon`, `gear-sell-spares`, `shop-tab-gear`, `polish-start-<bay>-<gemId>`, `polish-collect-<bay>`,
+`polish-collect-all`, `polish-unlock`, `npc-sell-<npc>`, `jeweler-sell-raw|polished`, `jeweler-sell1-<id>-<raw|polished>`,
+`collector-fill-<requestId>`, `trader-combo-<comboId>`, `trader-auto|select|clear-<comboId>`, `trader-gem-<id>`, `arena-leave`.
+
+**Module APIs (as built):**
+- `ctx.gear`: `openGear()`, `iconURL(kind, id)`, `gemIconURL(id)`, `tile(...)`, `gemChip(...)`. `ctx.pickaxe.held()` /
+  `setHeld()` — the held viewmodel follows the equipped pickaxe in the mine and the weapon in The Deep. Weapon swings
+  emit `player:attack { swingIndex, weapon }` (plays `slash`) instead of `player:swing` (the pickaxe whoosh).
+- `ctx.gems`: `renderBag(container, { compact, title })`, `gemIcon(id, { polished, size, count, dim })`,
+  `createGemModel(id, { polished })`, `openPolish(bay)`, `openNpc('jeweler'|'collector'|'trader')`, `openBag()`, `requests()`.
+- `ctx.arena`: `playerAttack(eye, dir)` → `{ hit, kills, damage, crit }`, `state()`, `monsters()`; debug:
+  `debugKillAll()`, `debugSpawn(type, x, z)`, `debugSetHp(n)`, `debugSkip()`. Pacing knobs: `src/arena/tuning.js`.
+- Articulated GLBs (monsters, NPCs, `gem_polisher`'s `wheel`) keep one node per joint; the arena and gems modules
+  collapse each joint's meshes into one vertex-coloured mesh (+ one glow mesh) to keep draw calls low.

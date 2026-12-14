@@ -257,6 +257,7 @@ export function create(ctx) {
     gapKick = e.crit || e.weak ? 9 : 5;
   });
   events.on('player:swing', () => { gapKick = Math.max(gapKick, 3); });
+  events.on('player:attack', () => { gapKick = Math.max(gapKick, 4); }); // weapon swing in The Deep
   events.on('rock:hit', (e) => {
     if (e.source === 'echo') hitMarker('#7ff3ff', 1.15, 260);
     if (e.source !== 'machine') {
