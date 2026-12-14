@@ -37,12 +37,13 @@ SPEC = {
     'pickaxe_cobalt':    dict(pivot='grip', box=((-0.06, 0.0, -0.33), (0.06, 0.92, 0.33))),
     'pickaxe_ember':     dict(pivot='grip', box=((-0.07, 0.0, -0.34), (0.07, 0.94, 0.34))),
     'pickaxe_sunforged': dict(pivot='grip', box=((-0.08, 0.0, -0.36), (0.08, 0.96, 0.36))),
-    'weapon_rusty_shortsword':     dict(pivot='grip', box=((-0.09, -0.12, -0.03), (0.09, 0.85, 0.03)), slack={'z': 0.04}),
+    # swords: the edges face ±Z (like the axes), so the blade width and crossguard run along Z
+    'weapon_rusty_shortsword':     dict(pivot='grip', box=((-0.03, -0.12, -0.09), (0.03, 0.85, 0.09)), slack={'x': 0.04}),
     'weapon_miner_hatchet':        dict(pivot='grip', box=((-0.03, -0.08, -0.08), (0.03, 0.70, 0.22))),
-    'weapon_cobalt_blade':         dict(pivot='grip', box=((-0.10, -0.14, -0.03), (0.10, 0.95, 0.03)), slack={'z': 0.04}),
+    'weapon_cobalt_blade':         dict(pivot='grip', box=((-0.03, -0.14, -0.10), (0.03, 0.95, 0.10)), slack={'x': 0.04}),
     'weapon_ember_axe':            dict(pivot='grip', box=((-0.04, -0.10, -0.12), (0.04, 0.95, 0.32))),
     'weapon_void_hammer':          dict(pivot='grip', box=((-0.14, -0.10, -0.16), (0.14, 0.95, 0.16))),
-    'weapon_sunforged_greatsword': dict(pivot='grip', box=((-0.16, -0.25, -0.04), (0.16, 1.35, 0.04)), slack={'z': 0.05}),
+    'weapon_sunforged_greatsword': dict(pivot='grip', box=((-0.04, -0.25, -0.16), (0.04, 1.35, 0.16)), slack={'x': 0.05}),
     # ---- gems (tinted in game: glowing faces use Emissive_Gem)
     'gem_raw':          dict(pivot='center', box=((-0.07, -0.06, -0.07), (0.07, 0.06, 0.07))),
     'gem_cut_round':    dict(pivot='center', box=((-0.05, -0.04, -0.05), (0.05, 0.04, 0.05))),
