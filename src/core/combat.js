@@ -8,7 +8,7 @@
 //   ctx.combat.canDamage()  → is there an intact, damageable rock right now?
 
 import * as THREE from 'three';
-import { PLAYER, VEINS_PER_LAYER, layerDef } from './data.js';
+import { PLAYER, VEINS_PER_LAYER, VEIN_SHATTER_THRESHOLD, layerDef } from './data.js';
 
 export function createCombat(ctx) {
   const { state, events } = ctx;
@@ -16,6 +16,14 @@ export function createCombat(ctx) {
   let swingCounter = 0;
 
   const mods = () => ctx.cards.getModifiers();
+
+  /** HP left in the vein currently being mined (each vein = maxHp / VEINS_PER_LAYER). */
+  function veinRemaining() {
+    const veinHp = state.rock.maxHp / VEINS_PER_LAYER;
+    const done = state.rock.maxHp - state.rock.hp;
+    const into = done - Math.floor(done / veinHp + 1e-6) * veinHp;
+    return Math.min(state.rock.hp, veinHp - into);
+  }
 
   function canDamage() {
     return state.rock.phase === 'intact' && state.rock.hp > 0 && (ctx.rock?.isDamageable?.() ?? true);
@@ -84,15 +92,21 @@ export function createCombat(ctx) {
     const normal = hit.normal.clone();
 
     applyDamage(dmg, { source: 'player', point, normal, weak, crit });
+    // Vein shatter (maxed Fault Finder): a weak-spot hit on a vein that is already cracked to half or less
+    // shatters the rest of that vein in one blow.
+    let shattered = false;
     if (veinShatter && canDamage()) {
-      const veinDmg = state.rock.maxHp / VEINS_PER_LAYER;
-      applyDamage(veinDmg, { source: 'vein', point, normal, weak: true, veinShatter: true });
+      const rest = veinRemaining();
+      if (rest > 0 && rest <= (state.rock.maxHp / VEINS_PER_LAYER) * VEIN_SHATTER_THRESHOLD) {
+        applyDamage(rest, { source: 'vein', point, normal, weak: true, veinShatter: true });
+        shattered = true;
+      }
     }
-    if (weak) ctx.rock.relocateWeakSpot?.(hit.weakSpot);
+    if (weak && state.rock.phase === 'intact') ctx.rock.relocateWeakSpot?.(hit.weakSpot);
     if (echo) pending.push({ t: 0.14, amount: dmg * m.echoMult, point, normal });
 
-    events.emit('player:impact', { hit: true, weak, crit, echo, veinShatter });
-    return { hit: true, damage: dmg, weak, crit, echo, veinShatter, point, normal };
+    events.emit('player:impact', { hit: true, weak, crit, echo, veinShatter: shattered });
+    return { hit: true, damage: dmg, weak, crit, echo, veinShatter: shattered, point, normal };
   }
 
   function machineHit(machine, baseDamage, point, normal) {
@@ -113,5 +127,5 @@ export function createCombat(ctx) {
     }
   }
 
-  return { swingImpact, machineHit, applyDamage, canDamage, update, get swingCounter() { return swingCounter; } };
+  return { swingImpact, machineHit, applyDamage, canDamage, veinRemaining, update, get swingCounter() { return swingCounter; } };
 }

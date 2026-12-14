@@ -43,6 +43,8 @@ export const PLAYER = {
 // the core, the next tier repeats the layers with scaled HP and better drops.
 // ---------------------------------------------------------------------------
 export const VEINS_PER_LAYER = 4; // HP is split into 4 veins; each vein = maxHp / 4
+/** Vein shatter triggers on a weak-spot hit when the current vein has at most this share of its HP left. */
+export const VEIN_SHATTER_THRESHOLD = 0.5;
 export const TIER_HP_MULT = 3.2;
 
 export const LAYERS = [
@@ -145,7 +147,7 @@ export const CARDS = {
       { weakSpots: 2, weakMult: 4 },
       { weakSpots: 3, weakMult: 5, veinShatter: true },
     ],
-    text: (v) => `Reveals ${v.weakSpots} glowing weak spot${v.weakSpots > 1 ? 's' : ''}. Weak-spot hits deal ×${v.weakMult} damage${v.veinShatter ? ' and shatter an entire vein' : ''}.`,
+    text: (v) => `Reveals ${v.weakSpots} glowing weak spot${v.weakSpots > 1 ? 's' : ''}. Weak-spot hits deal ×${v.weakMult} damage${v.veinShatter ? '; on a vein cracked to half, they shatter the entire vein' : ''}.`,
   },
   echo_strike: {
     name: 'Echo Strike', rarity: 'rare', glyph: '≋',
