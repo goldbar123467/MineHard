@@ -22,7 +22,11 @@ import { wallRadiusAt, floorY, ceilingAt } from './terrain.js';
 import { buildStations } from './stations.js';
 import { buildAmbient } from './ambient.js';
 import { createPost } from './post.js';
+import { batchStatic } from './batch.js';
+import { createSimplifier } from './simplify.js';
 import { focusRingMaterial } from './shaders.js';
+
+const SPAWN_FOCUS = new THREE.Vector3(0, 2, 6);
 
 // Per-layer mood. accent = crystals / accent lights / vein glow, rim = top-back light, fog + hemi tint the air.
 const MOODS = {
@@ -77,6 +81,7 @@ function makeFloodlight(pos, aim) {
 
 export function create(ctx) {
   const { scene, renderer, camera, state } = ctx;
+  const Q = ctx.quality?.tier || {};
   const root = new THREE.Group(); root.name = 'cavern';
   scene.add(root);
 
@@ -85,17 +90,25 @@ export function create(ctx) {
   renderer.toneMappingExposure = 1.12;
   scene.background = new THREE.Color('#050406');
   if (!(scene.fog instanceof THREE.FogExp2)) scene.fog = new THREE.FogExp2('#0c0a0b', 0.024);
-  try { scene.environment = makeEnvironment(renderer); scene.environmentIntensity = 0.8; } catch (e) { console.warn('[cavern] env map failed', e); }
+  if (Q.envMap !== false) { try { scene.environment = makeEnvironment(renderer); scene.environmentIntensity = 0.8; } catch (e) { console.warn('[cavern] env map failed', e); } }
 
   mark('env');
   // ------------------------------------------------------------------------------------------ geometry
   const terrain = buildTerrain(ctx);
+  // medium tier: the cave shell + floor fill most of the screen → Lambert (normal map kept) instead of full PBR
+  if (Q.lambertTerrain && !Q.lambert) createSimplifier(terrain.group, { keepNormalMap: true });
   mark('terrain');
   const lights = { lanterns: [], forge: null, counter: null };
   const props = placeProps(ctx, root);
   mark('props');
-  const stations = buildStations(ctx, root, (kind, light) => { lights[kind] = light; });
+  // low tier: station lamps stay emissive only (every real light costs every lit pixel)
+  const stations = buildStations(ctx, root, (kind, light) => {
+    if (Q.stationLights === false) { light.removeFromParent(); lights[kind] = null; return; }
+    lights[kind] = light;
+  });
   mark('stations');
+  // everything placed so far is static scenery (props, stations, pads) except the swinging lanterns → batch it
+  const batchRoots = [...root.children];
   const ambient = buildAmbient(ctx, root, { tips: terrain.stalactiteTips, forge: stations.forge });
   mark('ambient');
 
@@ -122,18 +135,20 @@ export function create(ctx) {
   let coreK = 0, coreT = 0;
 
   // ------------------------------------------------------------------------------------------ lights
-  const hemi = new THREE.HemisphereLight('#8a94a4', '#3a2a1e', 2.4);
+  // fewer real lights on cheaper tiers → a brighter hemisphere keeps the cave readable
+  let hemiBoost = Q.hemiBoost ?? 1;
+  const hemi = new THREE.HemisphereLight('#8a94a4', '#3a2a1e', 2.4 * hemiBoost);
   scene.add(hemi);
 
   // key: warm-white spot high above the spawn side, aimed at the rock — the only real shadow caster
   const key = new THREE.SpotLight('#ffd9b0', 420, 40, 0.78, 0.8, 2);
   key.position.set(5.8, 8.7, 10.6);
   key.target.position.set(0, 2.1, 0);
-  key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
+  key.castShadow = Q.shadows !== false;
+  key.shadow.mapSize.set(Q.shadowSize || 2048, Q.shadowSize || 2048);
   key.shadow.bias = -0.0004;
   key.shadow.normalBias = 0.035;
-  key.shadow.radius = 4;
+  key.shadow.radius = (Q.shadowSize || 2048) >= 2048 ? 4 : 2;
   key.shadow.camera.near = 4; key.shadow.camera.far = 32;
   scene.add(key, key.target);
 
@@ -141,9 +156,10 @@ export function create(ctx) {
   const fill = new THREE.SpotLight('#ffe6c8', 170, 34, 0.95, 1.0, 2);
   fill.position.set(-6.2, 9.4, 8.6);
   fill.target.position.set(0.5, 0, 3.5);
-  scene.add(fill, fill.target);
+  if (Q.fill !== false) scene.add(fill, fill.target);
+  else key.intensity *= 1.25; // the key covers the work floor on its own
   // visible floodlight housings that motivate the key + fill
-  for (const L of [key, fill]) root.add(makeFloodlight(L.position, L.target.position));
+  for (const L of [key, fill]) { const fl = makeFloodlight(L.position, L.target.position); root.add(fl); batchRoots.push(fl); }
 
   // rim / skylight: cool light falling through the ceiling crack behind the rock
   const rim = new THREE.DirectionalLight('#8ea6ff', 1.6);
@@ -157,17 +173,25 @@ export function create(ctx) {
   scene.add(veinGlow);
 
   // accent lights near wall crystal clusters (layer colour)
-  const accents = [new THREE.PointLight('#ff9a3c', 8, 12, 2), new THREE.PointLight('#ff9a3c', 8, 12, 2)];
-  accents[0].position.set(-9.5, 2.2, -10.5);
-  accents[1].position.set(11.5, 2.8, -7.5);
-  scene.add(...accents);
+  const accents = Q.accentLights === false ? [] : [new THREE.PointLight('#ff9a3c', 8, 12, 2), new THREE.PointLight('#ff9a3c', 8, 12, 2)];
+  if (accents.length) {
+    accents[0].position.set(-9.5, 2.2, -10.5);
+    accents[1].position.set(11.5, 2.8, -7.5);
+    scene.add(...accents);
+  }
 
 
-  // lanterns: warm flickering point lights (count fixed)
+  // lanterns: warm flickering point lights (count fixed per tier; the ones nearest the play area get real lights,
+  // the rest glow through their emissive glass only)
+  const lanternBudget = Q.lanternLights ?? 99;
+  const byNearness = props.lanterns.slice().sort((a, b) => a.anchor.distanceTo(SPAWN_FOCUS) - b.anchor.distanceTo(SPAWN_FOCUS));
   for (const l of props.lanterns) {
-    const pl = new THREE.PointLight('#ff9a48', 26, 13, 2);
-    pl.position.copy(l.anchor);
-    root.add(pl);
+    let pl = null;
+    if (byNearness.indexOf(l) < lanternBudget) {
+      pl = new THREE.PointLight('#ff9a48', 26, 13, 2);
+      pl.position.copy(l.anchor);
+      root.add(pl);
+    }
     lights.lanterns.push({ light: pl, glass: l.glass, phase: l.phase, base: 26, group: l.group, src: l });
   }
 
@@ -224,9 +248,55 @@ export function create(ctx) {
   let counterFlare = 0;
   ctx.events.on('card:sold', () => { counterFlare = 1; });
 
+  // ------------------------------------------------------------------------------------------ static batching
+  // once the Blender GLBs have replaced the procedural props, merge unmoving meshes by material (draw calls ~180 → ~40)
+  let batchStats = null;
+  const batched = (ctx.assets?.settled?.() ?? Promise.resolve()).then(() => {
+    try {
+      batchStats = batchStatic(batchRoots, root, { exclude: props.lanterns.map((l) => l.group) });
+      if (ctx.params?.has?.('bvprof')) console.log('[cavern] static batch', batchStats);
+    } catch (err) { console.warn('[cavern] static batching skipped', err); }
+  });
+
   // ------------------------------------------------------------------------------------------ post
   let post = null;
-  try { post = createPost(ctx); } catch (e) { console.warn('[cavern] post-processing unavailable, plain render', e); }
+  if (Q.post !== false) { try { post = createPost(ctx); } catch (e) { console.warn('[cavern] post-processing unavailable, plain render', e); } }
+  // without post-processing: vignette + screen flashes as cheap CSS overlays (composited, no GPU pass)
+  let cssFlash = null;
+  function cssOverlays() {
+    if (cssFlash) return;
+    const vig = document.createElement('div');
+    vig.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:1;background:radial-gradient(ellipse 75% 70% at 50% 50%, transparent 55%, rgba(0,0,0,0.55) 100%)';
+    cssFlash = document.createElement('div');
+    cssFlash.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:1;opacity:0;mix-blend-mode:screen;transition:opacity 0.35s ease-out';
+    document.body.append(vig, cssFlash);
+  }
+  if (!post) cssOverlays();
+
+  // the quality monitor found this machine too slow for its tier → switch to the low tier live
+  ctx.quality?.onDowngradeSuggested?.(() => {
+    if (post) { try { post.composer.renderTarget1?.dispose(); post.composer.renderTarget2?.dispose(); } catch { /* ignore */ } post = null; }
+    cssOverlays();
+    renderer.shadowMap.enabled = false;
+    key.castShadow = false;
+    if (fill.parent) { fill.removeFromParent(); fill.target.removeFromParent(); key.intensity *= 1.25; }
+    for (const kind of ['forge', 'counter']) { lights[kind]?.removeFromParent(); lights[kind] = null; }
+    for (const l of lights.lanterns) { l.light?.removeFromParent(); l.light = null; }
+    for (const a of accents) a.removeFromParent();
+    accents.length = 0;
+    hemiBoost = Q.hemiBoost ?? 1.55;
+    scene.traverse((o) => { if (o.material && !Array.isArray(o.material)) o.material.needsUpdate = true; });
+    ctx.ui?.toast?.('Graphics lowered to keep the game smooth — change it in the pause menu', 'info', 4200);
+  });
+  function domFlash(color, k = 0.25) {
+    if (!cssFlash) return;
+    cssFlash.style.transition = 'none';
+    cssFlash.style.background = `radial-gradient(ellipse at center, transparent 30%, ${color} 140%)`;
+    cssFlash.style.opacity = String(Math.min(0.85, k * 2.2));
+    void cssFlash.offsetWidth;
+    cssFlash.style.transition = 'opacity 0.35s ease-out';
+    cssFlash.style.opacity = '0';
+  }
   const clock = { t: 0 };
 
   // ------------------------------------------------------------------------------------------ update
@@ -236,8 +306,12 @@ export function create(ctx) {
     return (state.machines || []).some((m) => m.pad === i);
   }
 
+  // low tier: Lambert everywhere except custom shaders (created lazily so every module's materials exist)
+  let simplifier = null;
+
   function update(dt, t) {
     clock.t = t;
+    if (Q.lambert) { if (!simplifier) simplifier = createSimplifier(scene); simplifier.update(dt); }
     blendMood(1 - Math.exp(-dt * 1.4));
     surge = Math.max(0, surge - dt * 0.5);
 
@@ -245,7 +319,7 @@ export function create(ctx) {
     if (scene.fog?.isFogExp2) { scene.fog.color.copy(mood.fog); scene.fog.density = mood.density; }
     scene.background?.copy?.(mood.fog).multiplyScalar(0.5);
     hemi.color.copy(mood.sky); hemi.groundColor.copy(mood.ground);
-    hemi.intensity = 2.4 * mood.hemi + surge * 0.8;
+    hemi.intensity = (2.4 * mood.hemi + surge * 0.8) * hemiBoost;
     rim.color.copy(mood.rim);
     rim.intensity = 1.6 + surge * 1.2;
     ambient.setShaftColor(mood.shaft);
@@ -279,7 +353,7 @@ export function create(ctx) {
     // lanterns
     for (const l of lights.lanterns) {
       const f = flick(t, l.phase);
-      l.light.intensity = l.base * f * mood.lantern;
+      if (l.light) l.light.intensity = l.base * f * mood.lantern;
       l.glass.emissiveIntensity = 2.6 * f;
       l.group.rotation.z = Math.sin(t * 0.7 + l.phase) * 0.03;
       for (const g of l.src.glb) g.m.emissiveIntensity = g.base * f;
@@ -364,8 +438,9 @@ export function create(ctx) {
 
   return {
     update, render, resize, anchors, mood,
-    flash: (color, k) => post?.flash(color, k),
+    flash: (color, k) => (post ? post.flash(color, k) : domFlash(color, k)),
     lights: { key, fill, rim, hemi, veinGlow, accents },
     get post() { return post; },
+    batched, get batchStats() { return batchStats; },
   };
 }

@@ -74,8 +74,10 @@ export function buildAmbient(ctx, root, { tips, forge }) {
   const len = crack.distanceTo(target);
   const shaftGroup = new THREE.Group();
   const shaftMats = [];
-  for (const [rt, rb, inten] of [[1.0, 3.6, 0.32], [0.55, 2.0, 0.42]]) {
-    const geo = new THREE.CylinderGeometry(rt, rb, len, 40, 1, true);
+  const Q = ctx.quality?.tier || {};
+  const shaftLayers = Q.shafts === false ? [[0.7, 2.6, 0.5]] : [[1.0, 3.6, 0.32], [0.55, 2.0, 0.42]];
+  for (const [rt, rb, inten] of shaftLayers) {
+    const geo = new THREE.CylinderGeometry(rt, rb, len, Q.shafts === false ? 20 : 40, 1, true);
     const mat = volumeMaterial({ color: '#b8c8ff', intensity: inten, top: 1.0, bottom: 0.08, streaks: 1 });
     const m = new THREE.Mesh(geo, mat);
     m.renderOrder = 5;
@@ -95,7 +97,7 @@ export function buildAmbient(ctx, root, { tips, forge }) {
   root.add(crackMesh);
 
   // ---- dust motes
-  const N = 700;
+  const N = Q.dust === false ? 220 : 700;
   const pos = new Float32Array(N * 3), seeds = new Float32Array(N * 4);
   const ab = target.clone().sub(crack);
   for (let i = 0; i < N; i++) {

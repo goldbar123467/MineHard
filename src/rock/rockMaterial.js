@@ -101,13 +101,20 @@ varying vec3 vObjP; varying vec3 vWP;
 ${NOISE}
 `;
 
+/** Set by rock.js from the graphics tier: low = cheap variant (fewer noise taps, same gameplay feedback). */
+export const ROCK_SHADER = { low: false };
+
 const FRAG_MAIN = /* glsl */ `
   vec3 P = vObjP;
   vec3 Pn = P + uNoiseOff;
   float capM = clamp(vCap, 0.0, 1.0);
   float n1 = bv_snoise(Pn * 0.55);
   float n2 = bv_snoise(Pn * 2.3 + 11.0);
+#ifdef BV_LOW
+  float grain = n2;
+#else
   float grain = bv_snoise(Pn * 9.0);
+#endif
   float pH = grain * 0.006 + n2 * 0.012;
   float pRough = 0.88 - 0.08 * n2;
   float pMetal = 0.0;
@@ -123,7 +130,9 @@ const FRAG_MAIN = /* glsl */ `
     float seam = 1.0 - smoothstep(0.0, 0.07, band);
     col = mix(col, uColDark * 0.55, seam * 0.75);
     pH -= seam * 0.02;
+#ifndef BV_LOW
     col *= 0.94 + 0.12 * bv_snoise(vec3(P.x * 0.4, P.y * 9.0, P.z * 0.4));
+#endif
   } else if (uStyle < 1.5) {        // granite speckle
     float sp = bv_snoise(Pn * 15.0);
     col = mix(col, col * 0.32, smoothstep(0.5, 0.68, sp));
@@ -131,9 +140,13 @@ const FRAG_MAIN = /* glsl */ `
     pH += smoothstep(0.5, 0.7, -sp) * 0.004;
   } else if (!isCore) {             // basalt columns
     col *= 0.86 + 0.26 * n2;
+#ifndef BV_LOW
     col *= 0.92 + 0.12 * bv_snoise(vec3(P.x * 2.0, P.y * 0.5, P.z * 2.0));
     // fine horizontal cooling fractures across the columns
     float cf = 1.0 - smoothstep(0.0, 0.05, abs(fract(P.y * 1.6 + bv_snoise(Pn * 0.9) * 0.6) - 0.5) - 0.44);
+#else
+    float cf = 1.0 - smoothstep(0.0, 0.05, abs(fract(P.y * 1.6 + n1 * 0.6) - 0.5) - 0.44);
+#endif
     col = mix(col, uColDark * 0.4, cf * 0.35);
   } else {                          // crystal core body: per-facet tint (object-space facet normal hash)
     vec3 fo = normalize(cross(dFdx(vObjP), dFdy(vObjP)));
@@ -145,11 +158,13 @@ const FRAG_MAIN = /* glsl */ `
   }
 
   // mineral flecks (twinkle so bloom catches a glint now and then)
+#ifndef BV_LOW
   float fl = smoothstep(0.74, 0.9, bv_snoise(Pn * 24.0 + 3.0)) * smoothstep(-0.2, 0.45, n2);
   col = mix(col, uColVein * 1.3, fl * 0.75);
   pRough = mix(pRough, 0.22, fl); pMetal = mix(pMetal, 0.85, fl);
   float tw = pow(max(0.0, sin(uTime * 2.3 + dot(P, vec3(17.0, 23.0, 31.0)))), 14.0);
   pEmis += uColGlow * fl * (0.12 + tw * 1.6);
+#endif
 
   // chipped craters show fresh, paler stone
   col = mix(col, col * 1.3 + uColRock * 0.12, clamp(vFresh, 0.0, 1.0) * 0.65);
@@ -163,8 +178,13 @@ const FRAG_MAIN = /* glsl */ `
   float veinM = 0.0, scar = 0.0;
   for (int i = 0; i < 4; i++) {
     float alive = uVeinAlive[i];
+#ifdef BV_LOW
+    float d = abs(vVein[i]);
+    float sw = 0.5 + 0.5 * sin(float(i) * 2.3 + n1 * 3.0 + n2);
+#else
     float d = abs(vVein[i]) + bv_snoise(Pn * 6.5 + float(i) * 3.1) * 0.018;
     float sw = 0.5 + 0.5 * bv_snoise(Pn * 1.1 + float(i) * 7.3);
+#endif
     float w = 0.11 * (0.45 + 0.8 * sw);
     float m = 1.0 - smoothstep(w * 0.6, w, d);
     float core = (1.0 - smoothstep(0.0, w * 0.28, d)) * smoothstep(0.15, 0.55, sw);
@@ -175,14 +195,22 @@ const FRAG_MAIN = /* glsl */ `
     pEmis += mix(vec3(1.0, 0.95, 0.85), uColGlow, 0.4) * m * uVeinFlash[i] * 5.0;
   }
   veinM *= 1.0 - capM; scar *= 1.0 - capM;
+#ifdef BV_LOW
+  float vfl = 0.5;
+#else
   float vfl = smoothstep(0.3, 0.8, bv_snoise(Pn * 18.0 + 9.0));
+#endif
   col = mix(col, mix(uColVein * 0.75, uColGlow * 0.9, vfl * 0.45), veinM);
   col = mix(col, uColDark * 0.22, scar * 0.9);
   pRough = mix(pRough, 0.28 + 0.2 * vfl, veinM); pMetal = mix(pMetal, 0.75, veinM);
   pH -= (veinM + scar) * 0.018;
 
   // ---------------------------------------------------------------- cracks
+#ifdef BV_LOW
+  vec3 cp = Pn * 0.95 + vec3(n1, n2, n1 * 0.7 - n2 * 0.5) * 0.3;
+#else
   vec3 cp = Pn * 0.95 + vec3(bv_snoise(Pn * 0.7 + 5.0), bv_snoise(Pn * 0.7 + 19.0), bv_snoise(Pn * 0.7 + 33.0)) * 0.42;
+#endif
   float pairH;
   float e = bv_voronoiEdge(cp, pairH);
   float seedInf = 0.0;
@@ -198,21 +226,34 @@ const FRAG_MAIN = /* glsl */ `
   }
   float reveal = 0.04 + uDamage * 0.78 + seedInf * 0.42 + weakInf * 0.9;
   float on = smoothstep(pairH - 0.03, pairH + 0.03, reveal);
+#ifdef BV_LOW
+  float wvar = 0.4 + 1.1 * (0.5 + 0.5 * n2);
+#else
   float wvar = 0.4 + 1.1 * (0.5 + 0.5 * bv_snoise(Pn * 2.6 + 50.0));
+#endif
   float wid = (0.006 + 0.02 * uDamage + 0.008 * min(seedInf, 1.0)) * wvar;
   float crack = on * (1.0 - smoothstep(wid * 0.45, wid, e));
   float crackCore = on * (1.0 - smoothstep(0.0, wid * 0.4, e));
   float rim = on * (1.0 - smoothstep(wid, wid * 2.8 + 0.01, e)) * (1.0 - crack);
 
+#ifdef BV_LOW
+  float fine = 0.0;
+#else
   float rn = 1.0 - abs(bv_snoise(Pn * 3.1 + 40.0));
   float fineOn = smoothstep(0.22, 0.7, uDamage + seedInf * 0.35) * smoothstep(0.0, 0.45, bv_snoise(Pn * 0.8 + 70.0));
   float fine = fineOn * smoothstep(0.968, 0.986, rn);
+#endif
 
   float order = length((P - vec3(0.0, 1.9, uRadius)) * vec3(1.0, 0.8, 1.0)) / (uRadius * 2.1);
   float sReveal = (uDamage - 0.3) * 1.8 + uSplitGlow * 2.0;
   float sOn = smoothstep(order - 0.06, order + 0.06, sReveal);
+#ifdef BV_LOW
+  float sw = (0.015 + 0.075 * smoothstep(0.3, 1.0, uDamage) + 0.08 * uSplitGlow) * (0.6 + 0.8 * (0.5 + 0.5 * n1));
+  float sd = abs(vSplit) + n2 * 0.02;
+#else
   float sw = (0.015 + 0.075 * smoothstep(0.3, 1.0, uDamage) + 0.08 * uSplitGlow) * (0.6 + 0.8 * (0.5 + 0.5 * bv_snoise(Pn * 1.7 + 80.0)));
   float sd = abs(vSplit) + bv_snoise(Pn * 5.0 + 3.0) * 0.02;
+#endif
   float split = sOn * (1.0 - smoothstep(sw * 0.45, sw, sd));
   float allCrack = max(max(crack, fine * 0.85), split) * (1.0 - capM);
   rim *= 1.0 - capM;
@@ -284,6 +325,10 @@ const NORMAL_MAIN = /* glsl */ `
     // march the view ray into the crystal: a luminous heart + drifting light filaments seen through the facets
     vec3 ctr = vec3(0.0, 2.7, 0.0);
     float heart = 0.0, fil = 0.0;
+#ifdef BV_LOW
+    { vec3 dq = P - Vw * 1.5 - ctr; heart = exp(-dot(dq, dq) / (uRadius * uRadius * 0.35)); fil = pow(0.5 + 0.5 * n1, 6.0) * 0.5; }
+    float spark = 0.0;
+#else
     for (int k = 1; k <= 4; k++) {
       vec3 q = P - Vw * 0.75 * float(k);
       vec3 dq = q - ctr;
@@ -293,6 +338,7 @@ const NORMAL_MAIN = /* glsl */ `
     }
     heart *= 0.25; fil *= 0.25;
     float spark = smoothstep(0.86, 0.96, bv_snoise(Pn * 11.0 + vec3(0.0, 0.0, floor(uTime * 3.0) * 0.37)));
+#endif
     vec3 deep = mix(uColVein, uColGlow, 0.3);
     vec3 coreEm = deep * heart * (0.25 + 0.75 * ndv) * 0.9 + uColGlow * fil * 0.35 + deep * pow(1.0 - ndv, 4.0) * 0.5 + uColDark * 0.4;
     pEmis += (coreEm + vec3(1.0, 0.92, 1.0) * spark * 2.2) * (1.0 - capM);
@@ -341,14 +387,14 @@ export function createRockMaterial(L, styleIndex, seed) {
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = VERT_HEAD + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERT_MAIN}`);
-    shader.fragmentShader = FRAG_HEAD + shader.fragmentShader
+    shader.fragmentShader = (ROCK_SHADER.low ? '#define BV_LOW\n' : '') + FRAG_HEAD + shader.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>\n${FRAG_MAIN}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(pRough, 0.04, 1.0);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = clamp(pMetal, 0.0, 1.0);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${NORMAL_MAIN}`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += pEmis;');
   };
-  mat.customProgramCacheKey = () => 'bv-rock-v1';
+  mat.customProgramCacheKey = () => (ROCK_SHADER.low ? 'bv-rock-v1-low' : 'bv-rock-v1');
   return { material: mat, uniforms };
 }
 

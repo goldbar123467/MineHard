@@ -15,6 +15,7 @@ import { createActions } from './core/actions.js';
 import { createCombat } from './core/combat.js';
 import { createProgression } from './core/progression.js';
 import { createAssets } from './core/assets.js';
+import { createQuality } from './core/quality.js';
 import { createUI } from './ui/ui.js';
 import { createObjectives } from './ui/objectives.js';
 
@@ -39,14 +40,19 @@ const params = new URLSearchParams(location.search);
 const errorsSeen = new Set();
 
 // ---------------------------------------------------------------------------- renderer
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+// quality tier is chosen before the context exists (antialias / shadow setup can't change later)
+const quality = createQuality(params);
+const Q = quality.tier;
+const renderer = new THREE.WebGLRenderer({ antialias: Q.antialias, powerPreference: 'high-performance', stencil: false });
+renderer.setPixelRatio(quality.pixelRatio());
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled = !!Q.shadows;
+renderer.shadowMap.type = Q.shadowSize >= 2048 ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+// shadows re-render every Nth frame on mid tiers (the rock and machines move slowly)
+renderer.shadowMap.autoUpdate = Q.shadowEvery <= 1;
 renderer.domElement.id = 'bv-canvas';
 document.body.appendChild(renderer.domElement);
 
@@ -72,7 +78,7 @@ function render() {
 const events = createEvents();
 const state = createState();
 const ctx = {
-  THREE, renderer, scene, camera, events, state, data,
+  THREE, renderer, scene, camera, events, state, data, quality,
   colliders: [],          // [{ x, z, r, enabled }] circles the player cannot enter
   time: { now: 0, dt: 0, timeScale: 1 },
   params,
@@ -126,7 +132,7 @@ for (const [name] of MODULES) {
 }
 
 // update order matters a little: input → combat → machines → visuals → HUD
-const ORDER = ['player', 'pickaxe', 'interact', 'combat', 'machines', 'rock', 'chest', 'world', 'machineModels', 'fx', 'floaters', 'audio', 'cards', 'forge', 'shop', 'drops', 'hud', 'objectives'];
+const ORDER = ['player', 'pickaxe', 'interact', 'combat', 'machines', 'rock', 'chest', 'world', 'machineModels', 'fx', 'floaters', 'audio', 'cards', 'forge', 'shop', 'drops', 'hud', 'objectives', 'ui'];
 for (const name of ORDER) {
   const m = ctx[name];
   if (m && typeof m.update === 'function') updaters.push([name, m]);
@@ -149,10 +155,19 @@ function tick(dt) {
   }
 }
 
+quality.onScaleChange((pr) => {
+  renderer.setPixelRatio(pr);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  ctx.world?.resize?.(window.innerWidth, window.innerHeight);
+});
+let shadowFrame = 0;
 let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
-  let dt = Math.min(0.05, (now - last) / 1000);
+  const realDt = (now - last) / 1000;
+  quality.monitor(realDt);
+  if (Q.shadowEvery > 1 && (shadowFrame++ % Q.shadowEvery) === 0) renderer.shadowMap.needsUpdate = true;
+  let dt = Math.min(0.05, realDt);
   last = now;
   dt *= ctx.time.timeScale;
   // keep big time-scaled steps stable
@@ -188,5 +203,34 @@ window.__bv = {
     setTimeScale(s) { ctx.time.timeScale = s; },
     give({ gold = 0, shards = 0 } = {}) { ctx.actions.addGold(gold); ctx.actions.addShards(shards); },
     snapshot() { return JSON.parse(JSON.stringify(state)); },
+    /** Benchmark: tick + render `frames` frames, forcing GPU sync, and report averages + renderer.info for one frame. */
+    bench(frames = 30) {
+      const gl = renderer.getContext();
+      const px = new Uint8Array(4);
+      const ticks = [], renders = [];
+      renderer.info.autoReset = false;
+      let info = null;
+      for (let i = 0; i < frames + 3; i++) {
+        renderer.info.reset();
+        const t0 = performance.now();
+        tick(1 / 60);
+        const t1 = performance.now();
+        render();
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        const t2 = performance.now();
+        if (i >= 3) { ticks.push(t1 - t0); renders.push(t2 - t1); }
+        if (i === frames + 2) info = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+      }
+      renderer.info.autoReset = true;
+      const med = (a) => a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)];
+      let lights = 0, shadowLights = 0;
+      scene.traverse((o) => { if (o.isLight && o.visible && !o.isAmbientLight) { lights++; if (o.castShadow) shadowLights++; } });
+      const buf = renderer.getDrawingBufferSize(new THREE.Vector2());
+      return {
+        tickMs: +med(ticks).toFixed(2), renderMs: +med(renders).toFixed(1), ...info,
+        programs: renderer.info.programs?.length, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries,
+        lights, shadowLights, buffer: `${buf.x}x${buf.y}`, quality: ctx.quality?.level ?? null,
+      };
+    },
   },
 };

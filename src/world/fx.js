@@ -48,7 +48,8 @@ export function create(ctx) {
   }
 
   // ------------------------------------------------------------------------------------------ chips (instanced)
-  const CHIPS = 260;
+  const PQ = ctx.quality?.tier?.particles ?? 1;
+  const CHIPS = Math.round(260 * PQ);
   const chipGeo = new THREE.IcosahedronGeometry(1, 0);
   { const p = chipGeo.attributes.position; for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * rnd(0.7, 1.2), p.getY(i) * rnd(0.5, 0.9), p.getZ(i) * rnd(0.7, 1.2)); chipGeo.computeVertexNormals(); }
   const chipMat = new THREE.MeshStandardMaterial({ name: 'Chips', roughness: 0.75, metalness: 0.05, flatShading: true });
@@ -100,7 +101,7 @@ export function create(ctx) {
   }
 
   // ------------------------------------------------------------------------------------------ sparks (line streaks)
-  const SPARKS = 500;
+  const SPARKS = Math.round(500 * PQ);
   const sparkPos = new Float32Array(SPARKS * 6), sparkCol = new Float32Array(SPARKS * 6);
   const sparkGeo = new THREE.BufferGeometry();
   sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3).setUsage(THREE.DynamicDrawUsage));
@@ -191,15 +192,15 @@ export function create(ctx) {
       },
     };
   }
-  const glints = pointPool(900, { additive: true, map: softSprite('glow') });
-  const puffs = pointPool(240, { additive: false, map: softSprite('puff') });
+  const glints = pointPool(Math.round(900 * PQ), { additive: true, map: softSprite('glow') });
+  const puffs = pointPool(Math.round(240 * PQ), { additive: false, map: softSprite('puff') });
   glints.pts.renderOrder = 10; puffs.pts.renderOrder = 8;
   root.add(puffs.pts, glints.pts);
 
   // ------------------------------------------------------------------------------------------ lights + rings
   // One shared pool of 3 dynamic lights for the whole game (count fixed → no shader recompiles):
   // transient flashes + per-frame requests (machines: drill heat, laser impact) compete by intensity.
-  const flashLights = [new THREE.PointLight('#ffffff', 0, 10, 2), new THREE.PointLight('#ffffff', 0, 10, 2), new THREE.PointLight('#ffffff', 0, 10, 2)];
+  const flashLights = Array.from({ length: ctx.quality?.tier?.dynLights ?? 3 }, () => new THREE.PointLight('#ffffff', 0, 10, 2));
   for (const l of flashLights) { l.position.set(0, -50, 0); root.add(l); }
   const flashes = []; // { p, color, i, t, dur }
   let requests = [];

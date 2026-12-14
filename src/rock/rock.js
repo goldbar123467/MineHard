@@ -21,8 +21,8 @@
 
 import * as THREE from 'three';
 import { layerDef, depthOf, VEINS_PER_LAYER, LAYOUT, LAYERS } from '../core/data.js';
-import { generateRockJob, splitGeometry, crystalGeometry, refreshNormals, STYLE_INDEX } from './rockShape.js';
-import { createRockMaterial, createCrystalMaterial, MAX_HITS, MAX_SEEDS, MAX_WEAK } from './rockMaterial.js';
+import { generateRockJob, splitGeometry, crystalGeometry, refreshNormals, STYLE_INDEX, ROCK_DETAIL } from './rockShape.js';
+import { createRockMaterial, createCrystalMaterial, MAX_HITS, MAX_SEEDS, MAX_WEAK, ROCK_SHADER } from './rockMaterial.js';
 import { triGridJob } from './rockGrid.js';
 import { createParticles, createDebris } from './rockFx.js';
 import { createWeakSpots } from './weakSpots.js';
@@ -38,6 +38,10 @@ const easeInCubic = (x) => x * x * x;
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 
 export function create(ctx) {
+  const RQ = ctx.quality?.tier;
+  ROCK_SHADER.low = !!RQ?.lambert; // the low tier also gets the cheap rock shader
+  ctx.quality?.onDowngradeSuggested?.(() => { ROCK_SHADER.low = true; });
+  if (RQ?.rockDetail) { ROCK_DETAIL.rock = RQ.rockDetail; ROCK_DETAIL.crystal = RQ.crystalDetail ?? Math.round(RQ.rockDetail * 0.75); }
   const { scene, state, events } = ctx;
   const root = new THREE.Group();
   root.name = 'rock';
@@ -49,12 +53,15 @@ export function create(ctx) {
   const weak = createWeakSpots(ctx);
   const crystalGeo = crystalGeometry(6, 0.42);
   // permanent lights (intensity 0 when idle — never add/remove lights at runtime, that recompiles every shader)
+  // Lower graphics tiers don't own these lights: their intensity is routed through fx's shared light pool
+  // (ctx.fx.requestLight), so the scene keeps a small fixed light count.
+  const ownLights = (ctx.quality?.tier?.dynLights ?? 3) >= 3;
   const flashLight = new THREE.PointLight('#ffffff', 0, 22, 1.5);
   flashLight.position.set(0, 2.4, 3.2);
-  root.add(flashLight);
   const coreLight = new THREE.PointLight('#d46bff', 0, 16, 1.4);
   coreLight.position.set(0, 3.2, 0);
-  root.add(coreLight);
+  if (ownLights) root.add(flashLight, coreLight);
+  const lightTmp = new THREE.Vector3();
 
   let cur = null;                 // current layer visual
   const dying = [];               // previous layers sinking away
@@ -783,6 +790,10 @@ export function create(ctx) {
       coreLight.intensity = (6 + 3 * Math.sin(time * 1.7) + 6 * dmg) * (lay.state === 'rising' ? clamp01(lay.t / RISE_DUR) : 1) * (broken ? 1.4 : 1);
       coreLight.position.set(0, broken ? 1.6 : 3.2, broken ? 1.8 : 0);
     } else coreLight.intensity = Math.max(0, coreLight.intensity - dt * 10);
+    if (!ownLights) {
+      if (flashLight.intensity > 0.05) ctx.fx?.requestLight?.(root.localToWorld(lightTmp.copy(flashLight.position)).clone(), flashLight.color, flashLight.intensity);
+      if (coreLight.intensity > 0.05) ctx.fx?.requestLight?.(root.localToWorld(lightTmp.copy(coreLight.position)).clone(), coreLight.color, coreLight.intensity);
+    }
 
     // crystals glow harder while the rock is close to breaking
     lay.crystal.uniforms.uGlowBoost.value = dmg * 0.8;

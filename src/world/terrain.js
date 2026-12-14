@@ -43,10 +43,10 @@ function wallDisplacement(x, y, z, h) {
   return n * 0.9 + strata * 0.45 * wallW + (fbm3(x * 0.5, y * 0.5, z * 0.5, 2)) * 0.18;
 }
 
-function buildShell() {
+function buildShell(f = 1) {
   // resample the profile with Catmull-Rom for a smooth curve
   const curve = new THREE.SplineCurve(PROFILE.map(([r, y]) => new THREE.Vector2(r, y)));
-  const SP = 72, ST = 176;
+  const SP = Math.max(24, Math.round(72 * f)), ST = Math.max(48, Math.round(176 * f));
   const prof = curve.getSpacedPoints(SP - 1);
   const pos = new Float32Array(SP * (ST + 1) * 3);
   const col = new Float32Array(SP * (ST + 1) * 3);
@@ -109,9 +109,9 @@ function buildShell() {
   return mesh;
 }
 
-function buildFloor() {
+function buildFloor(f = 1) {
   const R = 17.4;
-  const rings = 44, segs = 140;
+  const rings = Math.max(14, Math.round(44 * f)), segs = Math.max(40, Math.round(140 * f));
   const pos = [], uv = [], col = [], idx = [];
   const tmp = new THREE.Color();
   const dirt = new THREE.Color('#ffffff');
@@ -185,8 +185,9 @@ function spikeGeometry(seed) {
 export function buildTerrain(ctx) {
   const group = new THREE.Group();
   group.name = 'terrain';
-  const shell = buildShell();
-  const floor = buildFloor();
+  const Q = ctx.quality?.tier || {};
+  const shell = buildShell(Q.geoScale ?? 1);
+  const floor = buildFloor(Q.geoScale ?? 1);
   group.add(shell, floor);
 
   const rand = rng(99);
@@ -198,7 +199,7 @@ export function buildTerrain(ctx) {
 
   // ---- stalactites (ceiling)
   const stalGeo = spikeGeometry(3.1);
-  const NS = 90;
+  const NS = Math.round(90 * (Q.rubble ?? 1));
   const stal = new THREE.InstancedMesh(stalGeo, stoneMat, NS);
   const tips = [];
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), e = new THREE.Euler();
@@ -223,7 +224,7 @@ export function buildTerrain(ctx) {
   group.add(stal);
 
   // ---- stalagmites (floor, outside the walkable radius)
-  const NG = 34;
+  const NG = Math.round(34 * (Q.rubble ?? 1));
   const stagGeo = stalGeo.clone();
   stagGeo.rotateX(Math.PI); // tip up, base at y = 0
   const stag = new THREE.InstancedMesh(stagGeo, stoneMat, NG);
@@ -258,7 +259,7 @@ export function buildTerrain(ctx) {
     ...LAYOUT.pads.map((pd) => ({ x: pd.x, z: pd.z, r: LAYOUT.padRadius + 0.5 })),
   ];
   const clear = (x, z, pad = 0) => keepClear.every((c) => Math.hypot(x - c.x, z - c.z) > c.r + pad);
-  const NR = 420;
+  const NR = Math.round(420 * (Q.rubble ?? 1));
   const rubMat = M.boulder().clone(); rubMat.flatShading = false; rubMat.color.set('#ffffff'); rubMat.roughness = 0.9;
   const rub = new THREE.InstancedMesh(rubGeo, rubMat, NR);
   const rcol = new THREE.Color();

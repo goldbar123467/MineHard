@@ -61,7 +61,7 @@ export function create(ctx) {
 
   // ------------------------------------------------------------------ environment for believable steel
   let envMap = null;
-  try {
+  if (ctx.quality?.tier?.envMap !== false) try {
     const pmrem = new THREE.PMREMGenerator(ctx.renderer);
     const room = new RoomEnvironment();
     envMap = pmrem.fromScene(room, 0.04).texture;

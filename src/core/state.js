@@ -41,7 +41,7 @@ export function freshState() {
       firstSellAt: null, tierCompleteAt: null,
     },
     flags: { tutorialDone: false },
-    settings: { sensitivity: 1, volume: 0.8 },
+    settings: { sensitivity: 1, volume: 0.8, showFps: false },
   };
 }
 

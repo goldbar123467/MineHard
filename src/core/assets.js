@@ -74,7 +74,21 @@ export function createAssets() {
     return clone;
   }
 
-  async function swapIn(name, group, { fit = false, keep = [] } = {}) {
+  const inflight = new Set();
+  /** Resolves once every swapIn issued so far (and any issued while waiting) has finished. */
+  async function settled() {
+    await ready;
+    while (inflight.size) await Promise.allSettled([...inflight]);
+  }
+
+  function swapIn(name, group, opts) {
+    const p = doSwapIn(name, group, opts);
+    inflight.add(p);
+    p.finally(() => inflight.delete(p));
+    return p;
+  }
+
+  async function doSwapIn(name, group, { fit = false, keep = [] } = {}) {
     const m = await model(name);
     if (!m) return false;
     if (fit) {
@@ -92,5 +106,5 @@ export function createAssets() {
     return true;
   }
 
-  return { ready, cardArtURL, cardArt, hasModel, model, swapIn };
+  return { ready, cardArtURL, cardArt, hasModel, model, swapIn, settled };
 }

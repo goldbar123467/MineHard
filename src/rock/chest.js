@@ -105,7 +105,9 @@ export function create(ctx) {
   fx.add(innerGlow);
   const light = new THREE.PointLight('#ffc062', 0, 9, 1.6);
   light.position.set(0, 1.5, 0.7);
-  root.add(light);
+  const ownLight = (ctx.quality?.tier?.dynLights ?? 3) >= 3; // lower tiers borrow fx's light pool instead
+  if (ownLight) root.add(light);
+  const lightWorld = new THREE.Vector3();
   const motes = createParticles(ctx, { max: 260, additive: true });
 
   const reveal = createReveal(ctx);
@@ -234,6 +236,7 @@ export function create(ctx) {
     mats.gem.emissiveIntensity = 1.6 + 0.8 * pulse;
     light.intensity = (mode === 'sinking' ? sa.value * 6 : 3 * pulse + (mode === 'open' ? 4 : 0)) + burst * 14;
     light.color.copy(gemColor).lerp(WARM, 0.7);
+    if (!ownLight && light.intensity > 0.05 && root.visible) ctx.fx?.requestLight?.(root.localToWorld(lightWorld.copy(light.position)).clone(), light.color, light.intensity);
 
     // floating motes rising around the chest
     moteAcc += dt * (mode === 'open' ? 26 : 14);

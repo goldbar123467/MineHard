@@ -35,6 +35,11 @@ const CSS = `
   font-size: 0.85em; text-align: center; color: var(--bv-text); background: rgba(255,255,255,0.06); }
 .bv-pause .bv-row { display: flex; align-items: center; gap: 12px; justify-content: center; margin-top: 14px; color: var(--bv-muted); font-size: 14px; }
 .bv-pause input[type=range] { width: 180px; accent-color: var(--bv-amber); }
+.bv-pause select { font: inherit; font-size: 14px; background: #1c1814; color: var(--bv-text); border: 1px solid var(--bv-line); padding: 5px 8px; }
+.bv-pause input[type=checkbox] { accent-color: var(--bv-amber); width: 16px; height: 16px; }
+.bv-pause .bv-gfx-note { font-size: 12px; color: var(--bv-muted); margin-top: 4px; }
+#bv-fps { position: fixed; right: 10px; top: 128px; z-index: 12; font: 12px/1.2 ui-monospace, Menlo, Consolas, monospace; color: #cfe8c8;
+  background: rgba(0,0,0,0.55); padding: 3px 7px; border-radius: 4px; pointer-events: none; display: none; }
 .bv-linkbtn { background: none; border: none; color: var(--bv-muted); text-decoration: underline; cursor: pointer; font: inherit; font-size: 13px; margin-top: 22px; }
 .bv-linkbtn:hover { color: var(--bv-bad); }
 
@@ -160,6 +165,7 @@ export function createUI(ctx) {
         el('div.bv-start', { onclick: resume }, 'Back to mining'),
         el('div.bv-row', 'Mouse sensitivity', sens),
         el('div.bv-row', 'Volume', vol),
+        ...graphicsRows(),
         el('button.bv-linkbtn', { onclick: (e) => {
           e.stopPropagation();
           const b = e.currentTarget;
@@ -175,6 +181,38 @@ export function createUI(ctx) {
   }
 
   function resume() { clearOverlay(); requestLock(); }
+
+  // ---- graphics: quality tier (applies on reload) + optional FPS readout
+  function graphicsRows() {
+    const q = ctx.quality;
+    if (!q) return [];
+    const st = ctx.state.settings;
+    const sel = el('select', {
+      onclick: (e) => e.stopPropagation(),
+      onchange: (e) => { q.choose(e.target.value); ctx.save.saveNow(); location.reload(); },
+    }, ...['auto', 'low', 'medium', 'high'].map((v) => el('option', { value: v, selected: v === q.setting },
+      v === 'auto' ? `Auto (${q.labels[q.level]})` : `${q.labels[v]}${v === 'low' ? ' — Chromebooks' : v === 'high' ? ' — gaming PCs' : ''}`)));
+    const fps = el('input', { type: 'checkbox', checked: !!st.showFps, onclick: (e) => e.stopPropagation(),
+      onchange: (e) => { st.showFps = e.target.checked; ctx.save.save(); } });
+    return [
+      el('div.bv-row', 'Graphics', sel),
+      el('div.bv-gfx-note', `${q.labels[q.level]} · ${q.reason} · ${Math.round(q.scale * 100)}% resolution`),
+      el('div.bv-row', fps, 'Show FPS'),
+    ];
+  }
+  const fpsEl = el('div', { id: 'bv-fps' });
+  document.body.appendChild(fpsEl);
+  let fpsT = 0;
+  function updateFps(dt) {
+    const q = ctx.quality;
+    const show = q && (ctx.state.settings.showFps || ctx.params?.has?.('fps'));
+    fpsEl.style.display = show ? 'block' : 'none';
+    if (!show) return;
+    fpsT -= dt;
+    if (fpsT > 0) return;
+    fpsT = 0.5;
+    fpsEl.textContent = `${q.fps} fps · ${q.labels[q.level]} · ${Math.round(q.scale * 100)}%`;
+  }
 
   document.addEventListener('pointerlockchange', () => {
     if (isLocked()) { clearOverlay(); return; }
@@ -272,6 +310,7 @@ export function createUI(ctx) {
     isStarted: () => started,
     inputActive: () => started && !panel && !overlay && (isLocked() || debug.forceInput),
     toast, banner,
+    update: updateFps,
   };
 }
 

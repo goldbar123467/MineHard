@@ -30,6 +30,9 @@ const STYLE_BY_LAYER = ['strata', 'blocky', 'columnar', 'crystal'];
 export const STYLE_INDEX = { strata: 0, blocky: 1, columnar: 2, crystal: 3 };
 
 /** Layer → visual style (tier 2+ repeat the styles with new seeds). */
+/** Icosphere subdivision per style — set from the graphics tier (ctx.quality) by rock.js. */
+export const ROCK_DETAIL = { rock: 46, crystal: 34 };
+
 export function styleFor(L) { return L.isCore ? 'crystal' : STYLE_BY_LAYER[L.index % 3]; }
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -64,7 +67,7 @@ export function* generateRockJob(L, seed) {
   const yc = H * 0.43, ry = H * 0.57;
   const yBottom = -0.32;
 
-  const geo = baseSphere(style === 'crystal' ? 34 : 46);
+  const geo = baseSphere(style === 'crystal' ? ROCK_DETAIL.crystal : ROCK_DETAIL.rock);
   yield;
   const pos = geo.attributes.position;
   const n = pos.count;
