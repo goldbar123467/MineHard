@@ -8,7 +8,12 @@ export function el(spec, props = {}, ...children) {
   if (props && typeof props === 'object' && !(props instanceof Node) && !Array.isArray(props)) {
     for (const [k, v] of Object.entries(props)) {
       if (v == null || v === false) continue;
-      if (k === 'style' && typeof v === 'object') Object.assign(node.style, v);
+      if (k === 'style' && typeof v === 'object') {
+        for (const [sk, sv] of Object.entries(v)) {
+          if (sv == null) continue;
+          if (sk.startsWith('--')) node.style.setProperty(sk, String(sv)); else node.style[sk] = sv;
+        }
+      }
       else if (k === 'dataset') Object.assign(node.dataset, v);
       else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2), v);
       else if (k === 'html') node.innerHTML = v;

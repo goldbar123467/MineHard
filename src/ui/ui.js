@@ -93,8 +93,8 @@ export function createUI(ctx) {
   };
   const toastBox = el('div', { id: 'bv-toasts' });
   const bannerBox = el('div', { id: 'bv-banner' });
-  layer('feedback', 5).append(toastBox, bannerBox);
   const modalLayer = layer('modal', 20);
+  layer('feedback', 30).append(toastBox, bannerBox); // above panels so toasts are visible while shopping
 
   const canvas = ctx.renderer.domElement;
   let started = false;
@@ -236,6 +236,7 @@ export function createUI(ctx) {
     if (panel) {
       if (e.code === 'Escape' || (e.code === 'KeyE' && panel._def.closeOnE !== false) || (e.code === 'Tab' && panel.id === 'cards')) {
         e.preventDefault();
+        e.stopImmediatePropagation(); // the same key must not also trigger an interaction / reopen the panel
         closePanel();
       }
       return;
