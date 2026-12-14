@@ -25,7 +25,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const IMG_EXT = ['webp', 'png', 'jpg', 'jpeg'];
 
-export function createAssets() {
+export function createAssets({ models = true } = {}) {
   const loader = new GLTFLoader();
   const inline = window.__BV_INLINE_ASSETS || null; // { cards: {file: dataURI}, models: {file: dataURI} }
   let manifest = { cards: [], models: [] };
@@ -89,6 +89,7 @@ export function createAssets() {
   }
 
   async function doSwapIn(name, group, { fit = false, keep = [] } = {}) {
+    if (!models) return false; // safe mode keeps the lighter procedural models
     const m = await model(name);
     if (!m) return false;
     if (fit) {

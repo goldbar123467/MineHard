@@ -57,6 +57,29 @@ renderer.shadowMap.autoUpdate = Q.shadowEvery <= 1;
 renderer.domElement.id = 'bv-canvas';
 document.body.appendChild(renderer.domElement);
 
+// ---------------------------------------------------------------------------- resilience
+// A message box for fatal problems (GPU reset, script errors) so a crash is never just a frozen screen.
+function showFatal(title, detail) {
+  if (document.getElementById('bv-fatal')) return;
+  const box = document.createElement('div');
+  box.id = 'bv-fatal';
+  box.style.cssText = 'position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;background:rgba(5,4,3,0.86);font-family:system-ui,sans-serif;color:#efe6da;text-align:center;padding:24px';
+  box.innerHTML = `<div style="max-width:520px"><div style="font-size:28px;font-weight:800;color:#ffb347;letter-spacing:0.08em">${title}</div>
+    <div style="margin:12px 0 18px;color:#c9bca9;line-height:1.5">Your progress is saved. The game will restart in Safe graphics mode — you can raise it again in the pause menu (Esc → Graphics).</div>
+    <button id="bv-fatal-reload" style="font:inherit;font-size:18px;padding:10px 26px;border:2px solid #ffb347;background:rgba(255,179,71,0.14);color:#ffb347;cursor:pointer">Reload</button>
+    <div id="bv-fatal-detail" style="margin-top:16px;font:12px ui-monospace,monospace;color:#8a7d6c;word-break:break-word"></div></div>`;
+  box.querySelector('#bv-fatal-detail').textContent = detail || '';
+  box.querySelector('#bv-fatal-reload').onclick = () => location.reload();
+  document.body.appendChild(box);
+}
+// the GPU dropped the WebGL context (driver crash / memory pressure, common on Chromebooks)
+renderer.domElement.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  try { ctx.save?.saveNow?.(); } catch { /* ignore */ }
+  quality.markCrash();
+  showFatal('Graphics reset', 'The graphics driver stopped responding (WebGL context lost).');
+});
+
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#07060a');
 scene.fog = new THREE.FogExp2('#0b0910', 0.028);
@@ -96,7 +119,7 @@ data.setRunSeed(state.seed); // random rock types are rolled from the save's see
 ctx.actions = createActions(ctx);
 ctx.combat = createCombat(ctx);
 ctx.progression = createProgression(ctx);
-ctx.assets = createAssets(ctx);
+ctx.assets = createAssets({ models: Q.models !== false });
 ctx.ui = createUI(ctx);
 
 const MODULES = [
@@ -161,6 +184,16 @@ quality.onScaleChange((pr) => {
   renderer.setPixelRatio(pr);
   renderer.setSize(window.innerWidth, window.innerHeight);
   ctx.world?.resize?.(window.innerWidth, window.innerHeight);
+});
+// script errors: keep playing if possible, but tell the player (and give them the message to report)
+let fatalShown = 0;
+window.addEventListener('error', (e) => {
+  if (fatalShown++ > 0 || !e.message) return;
+  console.error('[bv] uncaught', e.error || e.message);
+  ctx.ui?.toast?.(`Something went wrong: ${String(e.message).slice(0, 120)} — press Esc → Reload if the game stops`, 'bad', 9000);
+});
+events.on('game:start', () => {
+  if (quality.crashed) ctx.ui?.toast?.('The last session ended unexpectedly — running in Safe graphics. Change it in Esc → Graphics.', 'info', 7000);
 });
 let shadowFrame = 0;
 let last = performance.now();

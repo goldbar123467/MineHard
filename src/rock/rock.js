@@ -40,6 +40,7 @@ const clamp01 = (x) => Math.max(0, Math.min(1, x));
 export function create(ctx) {
   const RQ = ctx.quality?.tier;
   ROCK_SHADER.low = !!RQ?.lambert; // the low tier also gets the cheap rock shader
+  ROCK_SHADER.plain = !!RQ?.plainRock; // safe mode: no custom rock shader at all
   ctx.quality?.onDowngradeSuggested?.(() => { ROCK_SHADER.low = true; });
   if (RQ?.rockDetail) { ROCK_DETAIL.rock = RQ.rockDetail; ROCK_DETAIL.crystal = RQ.crystalDetail ?? Math.round(RQ.rockDetail * 0.75); }
   const { scene, state, events } = ctx;

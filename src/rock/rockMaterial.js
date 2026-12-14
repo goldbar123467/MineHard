@@ -109,7 +109,7 @@ ${NOISE}
 `;
 
 /** Set by rock.js from the graphics tier: low = cheap variant (fewer noise taps, same gameplay feedback). */
-export const ROCK_SHADER = { low: false };
+export const ROCK_SHADER = { low: false, plain: false };
 
 const FRAG_MAIN = /* glsl */ `
   vec3 P = vObjP;
@@ -403,6 +403,7 @@ export function createRockMaterial(L, styleIndex, seed) {
     uSeeds: { value: Array.from({ length: MAX_SEEDS }, () => new THREE.Vector4(0, 0, 0, 0)) },
     uWeak: { value: Array.from({ length: MAX_WEAK }, () => new THREE.Vector4(0, 0, 0, 0)) },
   };
+  if (ROCK_SHADER.plain) { mat.color.set(L.colors.rock); mat.flatShading = true; return { material: mat, uniforms }; } // safe mode
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = VERT_HEAD + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERT_MAIN}`);

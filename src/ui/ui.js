@@ -190,8 +190,8 @@ export function createUI(ctx) {
     const sel = el('select', {
       onclick: (e) => e.stopPropagation(),
       onchange: (e) => { q.choose(e.target.value); ctx.save.saveNow(); location.reload(); },
-    }, ...['auto', 'low', 'medium', 'high'].map((v) => el('option', { value: v, selected: v === q.setting },
-      v === 'auto' ? `Auto (${q.labels[q.level]})` : `${q.labels[v]}${v === 'low' ? ' — Chromebooks' : v === 'high' ? ' — gaming PCs' : ''}`)));
+    }, ...['auto', 'safe', 'low', 'medium', 'high'].map((v) => el('option', { value: v, selected: v === q.setting },
+      v === 'auto' ? `Auto (${q.labels[q.level]})` : `${q.labels[v]}${{ safe: ' — if the game crashes', low: ' — Chromebooks', medium: ' — laptops', high: ' — gaming PCs' }[v] || ''}`)));
     const fps = el('input', { type: 'checkbox', checked: !!st.showFps, onclick: (e) => e.stopPropagation(),
       onchange: (e) => { st.showFps = e.target.checked; ctx.save.save(); } });
     return [

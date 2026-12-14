@@ -46,7 +46,15 @@ export const TIERS = {
     dust: true, shafts: true,
   },
 };
+// Safe: the fallback after a crash / lost GPU — Low plus no custom rock shader, no swapped-in models, lower resolution.
+TIERS.safe = {
+  ...TIERS.low, label: 'Safe', blurb: 'use if the game crashes',
+  scale: 0.6, minScale: 0.45, maxScale: 0.7, particles: 0.25, decor: 0.3, rockDetail: 18, crystalDetail: 14,
+  geoScale: 0.4, rubble: 0.2, plainRock: true, models: false,
+};
 export const LEVELS = ['low', 'medium', 'high'];
+export const SETTINGS = ['auto', 'safe', 'low', 'medium', 'high'];
+const ALIVE_KEY = 'bedrock-vault-alive-v1';
 
 const SOFTWARE = /swiftshader|llvmpipe|softpipe|software|basic render|microsoft basic|mesa offscreen|lavapipe/i;
 const MOBILE_GPU = /mali|adreno|powervr|vivante|videocore|immortalis|apple gpu|tegra/i;
@@ -94,8 +102,18 @@ export function createQuality(params) {
   const saved = readSaved();
   const auto = autoLevel(probe.gpu);
   const forced = params.get('quality');
-  const setting = LEVELS.includes(forced) ? forced : LEVELS.includes(saved.setting) ? saved.setting : 'auto';
+  const setting = SETTINGS.includes(forced) && forced !== 'auto' ? forced : SETTINGS.includes(saved.setting) ? saved.setting : 'auto';
   let level = setting === 'auto' ? auto.level : setting;
+  // crash detection: a flag set while the game runs and cleared on a clean exit. Still set at boot → the last
+  // session died (tab crash / GPU reset) → start in Safe until the player picks a graphics setting themselves.
+  let crashed = false;
+  try { crashed = !!localStorage.getItem(ALIVE_KEY); localStorage.setItem(ALIVE_KEY, String(Date.now())); } catch { /* storage unavailable */ }
+  const clearAlive = () => { try { localStorage.removeItem(ALIVE_KEY); } catch { /* ignore */ } };
+  window.addEventListener('pagehide', clearAlive);
+  window.addEventListener('beforeunload', clearAlive);
+  if (crashed && setting === 'auto' && !forced) writeSaved({ crashSafe: true });
+  const safeMode = setting === 'auto' && !forced && (crashed || readSaved().crashSafe);
+  if (safeMode) level = 'safe';
   // a previous session found the auto tier too slow even at minimum resolution → start lower
   if (setting === 'auto' && LEVELS.includes(saved.autoCap) && LEVELS.indexOf(saved.autoCap) < LEVELS.indexOf(level)) level = saved.autoCap;
   const tier = { ...TIERS[level] };
@@ -161,7 +179,10 @@ export function createQuality(params) {
   }
 
   const api = {
-    level, tier, software, gpu: probe.gpu, reason: setting === 'auto' ? auto.reason : 'chosen in settings', setting,
+    level, tier, software, gpu: probe.gpu, setting, crashed: !!safeMode,
+    reason: safeMode ? 'safe mode after a crash' : setting === 'auto' ? auto.reason : 'chosen in settings',
+    /** Called when the GPU context is lost: next load starts in Safe mode. */
+    markCrash() { writeSaved({ crashSafe: true }); },
     get scale() { return scale; },
     get fps() { return Math.round(1 / ema); },
     pixelRatio: () => Math.max(0.25, dpr * scale),
@@ -171,8 +192,8 @@ export function createQuality(params) {
     downgradeLive,
     downgradeSuggested: null,
     /** Persist a manual choice ('auto' | 'low' | 'medium' | 'high'); takes effect on reload. */
-    choose(next) { writeSaved({ setting: next, autoCap: null }); },
-    labels: Object.fromEntries(LEVELS.map((l) => [l, TIERS[l].label])),
+    choose(next) { writeSaved({ setting: next, autoCap: null, crashSafe: false }); },
+    labels: Object.fromEntries([...LEVELS, 'safe'].map((l) => [l, TIERS[l].label])),
   };
   return api;
 }
