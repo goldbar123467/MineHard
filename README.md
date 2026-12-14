@@ -7,8 +7,9 @@ for gold, build auto-miners, and dig layer by layer down to the Crystal Core.
 ## Play
 
 **Deploy on Vercel:** import this GitHub repo at https://vercel.com/new and press Deploy — no settings to change.
-`vercel.json` tells Vercel to run `npm install` + `npm run build` and serve `dist/`, where the build writes one
-self-contained `index.html` (game code, three.js, card art and Blender models all inlined). No environment variables.
+`vercel.json` tells Vercel to run `npm install` + `npm run build` and serve `dist/`, where the build writes
+`index.html` (game code + three.js in one file) and `dist/assets/` (card art and Blender models, loaded as separate
+cached files so the title screen appears quickly). No environment variables.
 
 **Single file:** after `npm install` and `npm run build`, open `dist/bedrock-vault.html` in Chrome, Edge or Firefox
 (double-click it). It is one self-contained file and works offline.
