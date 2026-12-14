@@ -414,16 +414,16 @@ export const GEAR_SELL = { common: 30, rare: 80, epic: 200, legendary: 500 };
 // ---------------------------------------------------------------- gems
 /** cut = polished shape (Blender model gem_cut_<cut>). polishTime s · polishCost ore shards. */
 export const GEMS = {
-  quartz:     { name: 'Quartz', rarity: 'common', color: '#e9e4dc', cut: 'round', raw: 6, polished: 22, polishTime: 20, polishCost: 20 },
-  amber:      { name: 'Amber', rarity: 'common', color: '#ffb02e', cut: 'oval', raw: 7, polished: 25, polishTime: 20, polishCost: 20 },
-  amethyst:   { name: 'Amethyst', rarity: 'rare', color: '#a45cff', cut: 'pear', raw: 18, polished: 65, polishTime: 40, polishCost: 50 },
-  topaz:      { name: 'Topaz', rarity: 'rare', color: '#ffcf3a', cut: 'emerald', raw: 18, polished: 65, polishTime: 40, polishCost: 50 },
-  aquamarine: { name: 'Aquamarine', rarity: 'rare', color: '#5ee0ff', cut: 'oval', raw: 20, polished: 70, polishTime: 40, polishCost: 50 },
-  ruby:       { name: 'Ruby', rarity: 'epic', color: '#ff2d4a', cut: 'round', raw: 45, polished: 170, polishTime: 75, polishCost: 120 },
-  sapphire:   { name: 'Sapphire', rarity: 'epic', color: '#2f6bff', cut: 'marquise', raw: 45, polished: 170, polishTime: 75, polishCost: 120 },
-  emerald:    { name: 'Emerald', rarity: 'epic', color: '#1fd17a', cut: 'emerald', raw: 45, polished: 170, polishTime: 75, polishCost: 120 },
-  diamond:    { name: 'Diamond', rarity: 'legendary', color: '#eafcff', cut: 'round', raw: 120, polished: 480, polishTime: 120, polishCost: 300 },
-  starstone:  { name: 'Starstone', rarity: 'legendary', color: '#ff9cf5', cut: 'pear', raw: 130, polished: 520, polishTime: 120, polishCost: 300 },
+  quartz:     { name: 'Quartz', rarity: 'common', color: '#e9e4dc', cut: 'round', raw: 6, polished: 22, polishTime: 20, polishCost: 10 },
+  amber:      { name: 'Amber', rarity: 'common', color: '#ffb02e', cut: 'oval', raw: 7, polished: 25, polishTime: 20, polishCost: 10 },
+  amethyst:   { name: 'Amethyst', rarity: 'rare', color: '#a45cff', cut: 'pear', raw: 18, polished: 65, polishTime: 40, polishCost: 30 },
+  topaz:      { name: 'Topaz', rarity: 'rare', color: '#ffcf3a', cut: 'emerald', raw: 18, polished: 65, polishTime: 40, polishCost: 30 },
+  aquamarine: { name: 'Aquamarine', rarity: 'rare', color: '#5ee0ff', cut: 'oval', raw: 20, polished: 70, polishTime: 40, polishCost: 30 },
+  ruby:       { name: 'Ruby', rarity: 'epic', color: '#ff2d4a', cut: 'round', raw: 45, polished: 170, polishTime: 75, polishCost: 80 },
+  sapphire:   { name: 'Sapphire', rarity: 'epic', color: '#2f6bff', cut: 'marquise', raw: 45, polished: 170, polishTime: 75, polishCost: 80 },
+  emerald:    { name: 'Emerald', rarity: 'epic', color: '#1fd17a', cut: 'emerald', raw: 45, polished: 170, polishTime: 75, polishCost: 80 },
+  diamond:    { name: 'Diamond', rarity: 'legendary', color: '#eafcff', cut: 'round', raw: 120, polished: 480, polishTime: 120, polishCost: 200 },
+  starstone:  { name: 'Starstone', rarity: 'legendary', color: '#ff9cf5', cut: 'pear', raw: 130, polished: 520, polishTime: 120, polishCost: 200 },
 };
 export const GEM_CUTS = ['round', 'oval', 'pear', 'emerald', 'marquise'];
 export function gemsOfRarity(r) { return Object.keys(GEMS).filter((id) => GEMS[id].rarity === r); }

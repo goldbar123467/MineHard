@@ -332,8 +332,10 @@ export function createTutorial(ctx) {
   ctx.ui.layer('feedback', 30).appendChild(box);
   let hideT = null;
   const queue = [];
+  let showing = null;
   function show(id) {
     const T = TIPS[id];
+    showing = id;
     box.innerHTML = '';
     box.append(
       el('div.tt', el('span.ic', T.icon), T.title),
@@ -360,7 +362,12 @@ export function createTutorial(ctx) {
   }
 
   const ev = ctx.events;
-  ev.on('ui:panelOpen', ({ id }) => { box.classList.add('low'); box.classList.toggle('away', id === 'guide'); });
+  // a panel opened: keep only a tip about that panel (moved low); any other tip would just cover the panel
+  const TIP_PANEL = { cards: 'chest', gear: 'chest', gems: 'chest', forge: 'forge', shop: 'shop', fuser: 'fuser' };
+  ev.on('ui:panelOpen', ({ id }) => {
+    box.classList.add('low'); box.classList.toggle('away', id === 'guide');
+    if (showing && box.classList.contains('show') && TIP_PANEL[showing] !== id) setTimeout(() => { if (TIP_PANEL[showing] !== id) hide(); }, 0);
+  });
   ev.on('ui:panelClose', () => box.classList.remove('low', 'away'));
   ev.on('game:start', () => { if (state.stats.layersBroken === 0) setTimeout(() => tip('welcome'), 1200); });
   ev.on('rock:break', () => tip('chest'));

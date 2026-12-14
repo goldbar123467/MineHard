@@ -13,7 +13,7 @@ const CSS = `
 #bv-hud { position: absolute; inset: 0; pointer-events: none; transition: opacity 0.35s; }
 #bv-hud.prestart { opacity: 0; }
 /* The Deep has its own HUD at the top: hide the mine's objective + card dock, move tips down out of its way */
-body[data-zone="arena"] #bv-objective, body[data-zone="arena"] #bv-dock { display: none; }
+body[data-zone="arena"] #bv-objective, body:not([data-zone="mine"]) #bv-dock { display: none; }
 body[data-zone="arena"] #bv-tip:not(.low) { top: auto; bottom: 110px; }
 #bv-hud .tnum { font-variant-numeric: tabular-nums; }
 
