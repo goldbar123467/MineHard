@@ -1,113 +1,630 @@
 // BEDROCK VAULT — auto-miners on pads: placement, timing, damage, upgrades. OWNER: agent 4 (economy).
 //
-// For each state.machines entry this module creates a model via ctx.machineModels.create(type, level)
-// on its pad, runs a cycle timer (cycle / modifiers.machineSpeed) and on each cycle calls
-// ctx.combat.machineHit(machine, damage, point, normal) at the rock surface facing the pad.
-// Pads: E on an empty pad places a stocked machine (or buys+places); E on an occupied pad → upgrade panel.
+//   ctx.machines.openPad(i)      open the pad panel (empty pad → place/buy; occupied → upgrade)
+//   ctx.machines.list()          → [{ uid, type, name, level, pad, damage, cycle, dps, active, deploying, progress, dealt }]
+//                                  damage/cycle/dps are EFFECTIVE (equipped Overclock / Foreman etc. applied)
+//   ctx.machines.totalDps()      → summed effective dmg/s of every installed machine (for the HUD)
+//   ctx.machines.activeDps()     → same, counting only machines hitting the rock right now
+//   ctx.machines.effectiveStats(type, level) → { damage, cycle, dps, base, speed, dmgMult }
+//
+// For each state.machines entry this module creates a model via ctx.machineModels.create(type, level), puts it on its
+// pad facing the rock (rotation.y = atan2(-x, -z); model front = +Z), runs a cycle timer (cycle / mods.machineSpeed)
+// and on every wrap calls ctx.combat.machineHit(machine, damage, point, normal) at the rock surface facing the pad.
+// Machines only work while ctx.combat.canDamage() (idle while the rock is broken or rising) and keep working while
+// any panel is open. Emits machine:idle { machine, idle } on transitions and machine:landed { machine } when a newly
+// placed machine touches down.
 
 import * as THREE from 'three';
-import { el } from '../ui/dom.js';
-import { LAYOUT, MACHINES, MACHINE_ORDER, machineStats, machineUpgradeCost, machineUnlocked } from '../core/data.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { el, injectStyle } from '../ui/dom.js';
+import {
+  LAYOUT, MACHINES, MACHINE_ORDER, machineStats, machineUpgradeCost, machineUnlocked, machineUnlockText, layerDef,
+} from '../core/data.js';
+import {
+  injectEconStyle, effectiveStats, machineMods, statTable, bonusLine, machineArt, padMap, padName, levelPips, num,
+  createGoldCounter, spendFloat, machineColor,
+} from './econ.js';
+
+const DROP_TIME = 0.5;      // s falling from above
+const SETTLE_TIME = 0.45;   // s of squash & settle after touchdown
+const DROP_HEIGHT = 7;
+const AIM_REFRESH = 0.25;   // s between surface re-aims (raycasts against the rock are not free)
+const MACHINE_RADIUS = 0.9; // collider
+const FIRST_CYCLE_HEAD_START = 0.55; // a freshly placed machine strikes after ~half a cycle — instant feedback
+const CYAN = new THREE.Color('#7fd4ff');
+
+const CSS = `
+.bvm-pad { display: grid; grid-template-columns: 176px 1fr; gap: 22px; align-items: start; }
+.bvm-side { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.bvm-side .bvm-padname { font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--bv-shard); }
+.bvm-main h3 { margin: 0; font-size: 22px; letter-spacing: 0.04em; }
+.bvm-sec { font-size: 11px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--bv-muted); margin: 16px 0 8px; display: flex; align-items: center; gap: 10px; }
+.bvm-sec::after { content: ''; flex: 1; height: 1px; background: rgba(255,255,255,0.08); }
+.bvm-head { display: grid; grid-template-columns: 200px 1fr; gap: 18px; align-items: center; }
+.bvm-artbox { background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(0,0,0,0.25)); border: 1px solid rgba(255,255,255,0.06); padding: 6px 8px 0; }
+.bvm-status { display: flex; align-items: center; font-size: 13px; margin: 8px 0 6px; color: var(--bv-text); }
+.bvm-status.idle { color: var(--bv-amber); }
+.bvm-cyclebar { height: 5px; background: rgba(255,255,255,0.08); overflow: hidden; border-radius: 3px; }
+.bvm-cyclebar > i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #2f6f99, var(--bv-shard)); }
+.bvm-cyclebar.idle > i { background: rgba(255,179,71,0.4); }
+.bvm-dealt { font-size: 12px; color: var(--bv-muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
+.bvm-up { display: flex; align-items: center; gap: 14px; margin-top: 14px; }
+.bvm-up .bv-btn { padding: 11px 18px; font-size: 15px; }
+.bvm-max { color: var(--bv-good); font-size: 14px; letter-spacing: 0.08em; }
+.bvm-stock { display: flex; gap: 10px; flex-wrap: wrap; }
+.bvm-stock .bv-btn { padding: 12px 18px; font-size: 15px; }
+.bvm-row { display: grid; grid-template-columns: 112px 1fr auto; gap: 14px; align-items: center; padding: 8px 10px; margin-bottom: 8px;
+  border: 1px solid rgba(255,255,255,0.07); background: rgba(255,255,255,0.02); }
+.bvm-row.locked { opacity: 0.72; }
+.bvm-row .nm { font-size: 16px; font-weight: 700; }
+.bvm-row .sub { font-size: 12px; color: var(--bv-muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
+.bvm-row .sub b { color: var(--bv-text); font-weight: 600; }
+.bvm-row .act { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; min-width: 170px; }
+.bve-lock { font-size: 12px; color: var(--bv-muted); }
+.bvm-note { margin-top: 12px; }
+`;
 
 export function create(ctx) {
-  const { state } = ctx;
-  const live = new Map(); // uid → { machine, model, t }
+  const { state, events } = ctx;
+  injectEconStyle();
+  injectStyle('econ-pad', CSS);
 
-  function padPos(i) { const p = LAYOUT.pads[i]; return new THREE.Vector3(p.x, 0, p.z); }
+  const live = new Map();          // uid → rec
+  const sessionDealt = new Map();  // uid → damage dealt since the page loaded
+  const beacons = [];
+  const gold = createGoldCounter(ctx);
+  let panelLive = null;            // live DOM refs while a machine panel is open
+  let modelErrorLogged = false;
+  let combatErrorLogged = false;
+  let started = false;
+  let clock = 0;
 
-  function spawn(machine) {
-    const model = ctx.machineModels.create(machine.type, machine.level);
-    const pos = padPos(machine.pad);
-    model.object3D.position.copy(pos);
-    model.object3D.rotation.y = Math.atan2(-pos.x, -pos.z); // face the rock (model front = -z)
-    ctx.scene.add(model.object3D);
-    live.set(machine.uid, { machine, model, t: Math.random(), target: null });
+  // ------------------------------------------------------------------------- models
+
+  function fallbackModel(type) {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.2, 0.9), new THREE.MeshStandardMaterial({ color: machineColor(type), roughness: 0.6 }));
+    body.position.y = 0.6; body.castShadow = true;
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 1.1), new THREE.MeshStandardMaterial({ color: '#9aa3ac', metalness: 0.8, roughness: 0.35 }));
+    arm.position.set(0, 1.0, 0.55);
+    g.add(body, arm);
+    return {
+      object3D: g, toolHeight: 1.0,
+      update(dt, { progress, active }) { arm.position.z = 0.55 + (active ? Math.pow(progress, 6) * 0.8 : 0); },
+      strike() {}, setLevel() {},
+    };
   }
 
-  function syncAll() {
-    for (const [uid, l] of live) { ctx.scene.remove(l.model.object3D); live.delete(uid); }
-    state.machines.forEach(spawn);
+  function makeModel(type, level) {
+    let model = null;
+    try { model = ctx.machineModels?.create?.(type, level); } catch (err) {
+      if (!modelErrorLogged) { modelErrorLogged = true; console.error('[machines] machineModels.create failed — using a fallback model', err); }
+    }
+    if (!model || !model.object3D) model = fallbackModel(type);
+    return model;
   }
 
-  function openPad(pad) {
-    const m = ctx.actions.machineOnPad(pad);
-    ctx.ui.openPanel({
-      id: 'pad', title: m ? MACHINES[m.type].name : `Machine Pad ${pad + 1}`, accent: '#7fd4ff',
-      refreshOn: ['gold:changed', 'machine:upgraded', 'machine:placed'],
-      render(body, panel) {
-        const mm = ctx.actions.machineOnPad(pad);
-        if (mm) {
-          const now = machineStats(mm.type, mm.level);
-          const cost = machineUpgradeCost(mm);
-          body.appendChild(el('div', `Level ${mm.level}: ${now.damage} dmg every ${now.cycle}s (${now.dps.toFixed(1)} dmg/s)`));
-          if (cost != null) {
-            const nx = machineStats(mm.type, mm.level + 1);
-            body.appendChild(el('div', `Next: ${nx.damage} dmg every ${nx.cycle}s (${nx.dps.toFixed(1)} dmg/s)`));
-            body.appendChild(el('button.bv-btn', { disabled: state.gold < cost, onclick: () => {
-              const r = ctx.actions.upgradeMachine(mm.uid); ctx.ui.toast(r.ok ? 'Upgraded!' : r.reason, r.ok ? 'good' : 'bad');
-            } }, `Upgrade — ${cost}g`));
-          }
-          return;
-        }
-        for (const type of MACHINE_ORDER) {
-          const def = MACHINES[type];
-          const inStock = state.machineStock.includes(type);
-          body.appendChild(el('div', { style: { margin: '8px 0' } }, `${def.name} — ${machineStats(type, 1).dps.toFixed(1)} dmg/s `,
-            el('button.bv-btn', { disabled: !inStock && (!machineUnlocked(type, state) || state.gold < def.cost), onclick: () => {
-              const r = inStock ? ctx.actions.placeMachine(type, pad) : ctx.actions.buyAndPlace(type, pad);
-              if (r.ok) panel.close(); else ctx.ui.toast(r.reason, 'bad');
-            } }, inStock ? 'Place from stock' : `Buy & place — ${def.cost}g`)));
-        }
-      },
-    });
+  // ------------------------------------------------------------------------- spawn / sync
+
+  function padFacing(p) { return Math.atan2(-p.x, -p.z); }
+
+  function spawn(machine, { animate = false } = {}) {
+    const p = LAYOUT.pads[machine.pad];
+    if (!p || live.has(machine.uid)) return live.get(machine.uid) || null;
+    const model = makeModel(machine.type, machine.level);
+    const o = model.object3D;
+    o.position.set(p.x, animate ? DROP_HEIGHT : 0, p.z);
+    o.rotation.y = padFacing(p);
+    o.userData.machineUid = machine.uid;
+    ctx.scene.add(o);
+    let collider = null;
+    try { collider = ctx.addCollider?.({ x: p.x, z: p.z, r: MACHINE_RADIUS }) || null; } catch { collider = null; }
+    const rec = {
+      machine, model, pad: machine.pad, level: machine.level, type: machine.type, collider,
+      baseScale: o.scale.clone(),
+      t: animate ? 0 : Math.random() * 0.6, // stagger saved machines so they don't all strike in unison
+      deploy: animate ? 0 : -1, landed: !animate, pop: 0,
+      aimT: 0, target: new THREE.Vector3(), normal: new THREE.Vector3(0, 0, 1),
+      active: false, idleSent: null,
+    };
+    live.set(machine.uid, rec);
+    aim(rec);
+    return rec;
   }
 
-  function start() {
-    LAYOUT.pads.forEach((p, i) => {
-      ctx.interact.register({
-        id: `pad-${i}`,
-        position: new THREE.Vector3(p.x, 0.5, p.z),
-        radius: 3.0,
-        prompt: () => {
-          const m = ctx.actions.machineOnPad(i);
-          if (m) return `Upgrade ${MACHINES[m.type].name}`;
-          if (state.machineStock.length) return `Place ${MACHINES[state.machineStock[0]].name}`;
-          return 'Machine pad — buy an auto-miner';
-        },
-        onInteract: () => {
-          const m = ctx.actions.machineOnPad(i);
-          if (!m && state.machineStock.length === 1) { ctx.actions.placeMachine(state.machineStock[0], i); return; }
-          openPad(i);
-        },
-      });
-    });
-    syncAll();
+  function despawn(rec) {
+    ctx.scene.remove(rec.model.object3D);
+    if (rec.collider) { try { ctx.removeCollider?.(rec.collider); } catch { rec.collider.enabled = false; } }
+    rec.model.dispose?.();
   }
 
-  ctx.events.on('machine:placed', ({ machine }) => spawn(machine));
-  ctx.events.on('machine:upgraded', ({ machine }) => live.get(machine.uid)?.model.setLevel(machine.level));
+  const valid = (m) => !!(m && MACHINES[m.type]?.levels[m.level - 1] && LAYOUT.pads[m.pad]);
 
-  function update(dt) {
-    const mods = ctx.cards.getModifiers();
-    const active = ctx.combat.canDamage();
-    for (const l of live.values()) {
-      const st = machineStats(l.machine.type, l.machine.level);
-      const cycle = st.cycle / mods.machineSpeed;
-      const from = l.model.object3D.position.clone();
-      from.y = l.model.toolHeight ?? 1.0;
-      const s = ctx.rock.surfacePointToward(from);
-      l.target = s.point;
-      if (active) {
-        l.t += dt / cycle;
-        if (l.t >= 1) {
-          l.t -= 1;
-          ctx.combat.machineHit(l.machine, st.damage, s.point, s.normal);
-          l.model.strike?.();
-        }
-      }
-      l.model.update(dt, { progress: l.t, active, target: s.point });
+  /** Make the 3D machines match state.machines (after load, or if anything drifted). */
+  function sync() {
+    const want = new Map(state.machines.filter(valid).map((m) => [m.uid, m]));
+    for (const [uid, rec] of live) {
+      const m = want.get(uid);
+      if (!m || m.pad !== rec.pad || m.type !== rec.type) { despawn(rec); live.delete(uid); }
+    }
+    for (const m of want.values()) {
+      const rec = live.get(m.uid);
+      if (!rec) { spawn(m); continue; }
+      rec.machine = m;
+      if (rec.level !== m.level) { rec.level = m.level; try { rec.model.setLevel?.(m.level); } catch (err) { console.error(err); } }
     }
   }
 
-  return { start, update, openPad };
+  function needsSync() {
+    let n = 0;
+    for (const m of state.machines) {
+      if (!valid(m)) continue;
+      n++;
+      const rec = live.get(m.uid);
+      if (!rec || rec.machine !== m || rec.level !== m.level || rec.pad !== m.pad) return true;
+    }
+    return n !== live.size;
+  }
+
+  // ------------------------------------------------------------------------- aiming
+
+  const tmpFrom = new THREE.Vector3();
+  function aim(rec) {
+    const p = LAYOUT.pads[rec.pad];
+    const h = Number.isFinite(rec.model.toolHeight) ? rec.model.toolHeight : 1.0;
+    tmpFrom.set(p.x, h, p.z);
+    let s = null;
+    try { s = ctx.rock?.surfacePointToward?.(tmpFrom.clone()); } catch { s = null; }
+    if (s?.point && Number.isFinite(s.point.x) && Number.isFinite(s.point.z)) {
+      rec.target.copy(s.point);
+      if (s.normal && Number.isFinite(s.normal.x)) rec.normal.copy(s.normal).normalize();
+      else rec.normal.set(p.x, 0, p.z).normalize();
+      return;
+    }
+    // fallback: a point on the layer's nominal radius
+    let r = 5;
+    try { r = layerDef(state.rock.tier, state.rock.layer).radius; } catch { /* default */ }
+    const d = Math.hypot(p.x, p.z) || 1;
+    rec.normal.set(p.x / d, 0, p.z / d);
+    rec.target.set((p.x / d) * r, h, (p.z / d) * r);
+  }
+
+  // ------------------------------------------------------------------------- placement feedback
+
+  function land(rec) {
+    rec.landed = true;
+    const p = LAYOUT.pads[rec.pad];
+    const at = new THREE.Vector3(p.x, 0.15, p.z);
+    try {
+      ctx.fx?.burst?.({ position: at, normal: new THREE.Vector3(0, 1, 0), color: '#8d8276', count: 34, speed: 4.2, size: 0.16, gravity: 5, life: 1.0 });
+      ctx.fx?.burst?.({ position: at.clone().setY(0.4), normal: new THREE.Vector3(0, 1, 0), color: machineColor(rec.type), count: 12, speed: 3, size: 0.06, gravity: 9, life: 0.6 });
+    } catch { /* fx optional */ }
+    try {
+      const pp = ctx.player?.position;
+      const d = pp ? Math.hypot(pp.x - p.x, pp.z - p.z) : 8;
+      ctx.player?.shake?.(0.16 * Math.max(0.3, Math.min(1, 1 - d / 20)), 0.32);
+    } catch { /* optional */ }
+    const b = beacons[rec.pad];
+    if (b) b.flash = 1;
+    events.emit('machine:landed', { machine: rec.machine });
+  }
+
+  function animateDeploy(rec, dt) {
+    const o = rec.model.object3D;
+    rec.deploy += dt;
+    const t = rec.deploy;
+    if (t < DROP_TIME) {
+      const k = t / DROP_TIME;
+      o.position.y = DROP_HEIGHT * (1 - k * k);
+      o.scale.set(rec.baseScale.x * 0.92, rec.baseScale.y * 1.08, rec.baseScale.z * 0.92);
+      return;
+    }
+    if (!rec.landed) { o.position.y = 0; land(rec); }
+    const s = (t - DROP_TIME) / SETTLE_TIME;
+    if (s >= 1) {
+      o.position.y = 0;
+      o.scale.copy(rec.baseScale);
+      rec.deploy = -1;
+      rec.t = FIRST_CYCLE_HEAD_START;
+      return;
+    }
+    const squash = Math.sin(s * Math.PI * 2.2) * Math.exp(-s * 4) * 0.2;
+    o.position.y = 0;
+    o.scale.set(rec.baseScale.x * (1 + squash * 0.5), rec.baseScale.y * (1 - squash), rec.baseScale.z * (1 + squash * 0.5));
+  }
+
+  function animatePop(rec, dt) {
+    if (rec.pop <= 0 || rec.deploy >= 0) return;
+    rec.pop = Math.max(0, rec.pop - dt);
+    const k = 1 - rec.pop / 0.5;
+    const s = 1 + Math.sin(k * Math.PI * 3) * (1 - k) * 0.1;
+    rec.model.object3D.scale.set(rec.baseScale.x * s, rec.baseScale.y * s, rec.baseScale.z * s);
+    if (rec.pop === 0) rec.model.object3D.scale.copy(rec.baseScale);
+  }
+
+  // ------------------------------------------------------------------------- pad beacons ("glowing pads")
+
+  const columnVS = `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+  const columnFS = `uniform vec3 uColor; uniform float uOpacity; uniform float uTime; varying vec2 vUv;
+    void main() {
+      float fade = pow(1.0 - vUv.y, 2.2);
+      float bands = 0.75 + 0.25 * sin(vUv.y * 22.0 - uTime * 4.0);
+      gl_FragColor = vec4(uColor * 1.4, fade * bands * uOpacity);
+    }`;
+
+  function makeBeacon(i) {
+    const p = LAYOUT.pads[i];
+    const R = LAYOUT.padRadius || 1.15;
+    const g = new THREE.Group();
+    g.position.set(p.x, 0, p.z);
+    g.name = `pad-beacon-${i}`;
+    const additive = { transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide };
+    const ringMat = new THREE.MeshBasicMaterial({ color: CYAN, ...additive });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(R * 0.8, R * 0.9, 64), ringMat);
+    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.14;
+    const arcs = [];
+    const N = 12;
+    for (let k = 0; k < N; k++) arcs.push(new THREE.RingGeometry(R * 0.96, R * 1.06, 6, 1, (k / N) * Math.PI * 2, (Math.PI * 2 / N) * 0.55));
+    const dashMat = new THREE.MeshBasicMaterial({ color: CYAN, ...additive });
+    const dashes = new THREE.Mesh(mergeGeometries(arcs), dashMat);
+    arcs.forEach((a) => a.dispose());
+    dashes.rotation.x = -Math.PI / 2; dashes.position.y = 0.145;
+    const colMat = new THREE.ShaderMaterial({
+      uniforms: { uColor: { value: CYAN.clone() }, uOpacity: { value: 0 }, uTime: { value: 0 } },
+      vertexShader: columnVS, fragmentShader: columnFS,
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+    });
+    const column = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.9, R * 0.9, 2.8, 40, 1, true), colMat);
+    column.position.y = 1.4 + 0.14;
+    const arrowMat = new THREE.MeshBasicMaterial({ color: CYAN, ...additive });
+    const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.38, 4), arrowMat);
+    arrow.rotation.x = Math.PI;
+    arrow.position.y = 3.1;
+    for (const m of [ring, dashes, column, arrow]) { m.renderOrder = 5; m.frustumCulled = true; }
+    g.add(ring, dashes, column, arrow);
+    ctx.scene.add(g);
+    return { group: g, ring, dashes, column, arrow, ringMat, dashMat, colMat, arrowMat, level: { ring: 0, dash: 0, col: 0, arrow: 0 }, flash: 0 };
+  }
+
+  function updateBeacons(dt) {
+    if (!beacons.length) return;
+    const stock = state.machineStock.length;
+    let affordable = false;
+    for (const t of MACHINE_ORDER) if (machineUnlocked(t, state) && state.gold >= MACHINES[t].cost) affordable = true;
+    let focusId = null;
+    try { focusId = ctx.interact?.current?.()?.id ?? null; } catch { focusId = null; }
+    const pulse = 0.5 + 0.5 * Math.sin(clock * 4);
+    beacons.forEach((b, i) => {
+      const occupied = state.machines.some((m) => m.pad === i);
+      const focus = focusId === `pad-${i}`;
+      let want;
+      if (occupied) want = { ring: 0, dash: 0, col: 0, arrow: 0 };
+      else if (stock > 0) want = { ring: 0.75 + pulse * 0.25, dash: 0.8, col: 0.5 + pulse * 0.15, arrow: 0.95 };
+      else if (affordable) want = { ring: 0.32 + pulse * 0.12, dash: 0.28, col: 0.08, arrow: 0 };
+      else want = { ring: 0.14, dash: 0.1, col: 0, arrow: 0 };
+      if (focus && !occupied) { want.ring = Math.min(1, want.ring + 0.3); want.dash = Math.min(1, want.dash + 0.3); }
+      const k = 1 - Math.exp(-dt * 6);
+      for (const key of Object.keys(want)) b.level[key] += (want[key] - b.level[key]) * k;
+      b.flash = Math.max(0, b.flash - dt * 1.6);
+      b.ringMat.opacity = Math.min(1, b.level.ring + b.flash);
+      b.dashMat.opacity = Math.min(1, b.level.dash + b.flash);
+      b.colMat.uniforms.uOpacity.value = b.level.col + b.flash * 0.8;
+      b.colMat.uniforms.uTime.value = clock;
+      b.arrowMat.opacity = b.level.arrow;
+      b.dashes.rotation.z += dt * (stock > 0 ? 0.9 : 0.25);
+      b.arrow.position.y = 3.0 + Math.sin(clock * 3 + i) * 0.15;
+      b.arrow.rotation.y += dt * 1.5;
+      const anyVisible = b.ringMat.opacity > 0.01 || b.flash > 0.01;
+      b.group.visible = anyVisible;
+      b.column.visible = b.colMat.uniforms.uOpacity.value > 0.01;
+      b.arrow.visible = b.arrowMat.opacity > 0.01;
+    });
+  }
+
+  // ------------------------------------------------------------------------- simulation
+
+  function update(dt) {
+    clock += dt;
+    if (needsSync()) sync();
+    const mods = machineMods(ctx);
+    let canHit = false;
+    try { canHit = !!ctx.combat?.canDamage?.(); } catch { canHit = false; }
+    for (const rec of live.values()) {
+      const m = rec.machine;
+      if (rec.deploy >= 0) animateDeploy(rec, dt);
+      animatePop(rec, dt);
+      const deploying = rec.deploy >= 0;
+      const active = canHit && !deploying;
+      const st = machineStats(m.type, m.level);
+      const cycle = st.cycle / mods.speed;
+      rec.aimT -= dt;
+      if (rec.aimT <= 0 || (active && !rec.active)) { aim(rec); rec.aimT = AIM_REFRESH * (0.8 + Math.random() * 0.4); }
+      if (active) {
+        rec.t += dt / cycle;
+        if (rec.t >= 1) {
+          const hits = Math.floor(rec.t);
+          rec.t -= hits;
+          // re-check per machine: an earlier machine may have broken the layer this very frame
+          let dealt = 0;
+          try {
+            if (ctx.combat.canDamage()) dealt = ctx.combat.machineHit(m, st.damage * hits, rec.target.clone(), rec.normal.clone()) || 0;
+          } catch (err) {
+            if (!combatErrorLogged) { combatErrorLogged = true; console.error('[machines] combat.machineHit threw', err); }
+          }
+          if (dealt > 0) {
+            sessionDealt.set(m.uid, (sessionDealt.get(m.uid) || 0) + dealt);
+            try { rec.model.strike?.(); } catch (err) { logModelError(err); }
+            if (state.rock.phase !== 'intact') announceMachineBreak(m);
+          }
+        }
+      }
+      if (!deploying && rec.idleSent !== !active) {
+        const first = rec.idleSent === null;
+        rec.idleSent = !active;
+        if (!first || !active) events.emit('machine:idle', { machine: m, idle: !active });
+      }
+      rec.active = active;
+      try {
+        rec.model.update?.(dt, { progress: rec.t, active, target: rec.target, normal: rec.normal, cycle, level: m.level });
+      } catch (err) { logModelError(err); }
+    }
+    updateBeacons(dt);
+    updatePanelLive();
+  }
+
+  /** A machine landed the final blow — tell the player (they may be in a menu or across the cavern). */
+  function announceMachineBreak(m) {
+    const name = MACHINES[m.type]?.name || 'Your machine';
+    try { ctx.ui.toast(`${name} broke through — the vault chest is waiting!`, 'good', 3200); } catch { /* optional */ }
+  }
+
+  function logModelError(err) {
+    if (modelErrorLogged) return;
+    modelErrorLogged = true;
+    console.error('[machines] machine model threw', err);
+  }
+
+  // ------------------------------------------------------------------------- queries
+
+  function list() {
+    const mods = machineMods(ctx);
+    return state.machines.filter(valid).map((m) => {
+      const rec = live.get(m.uid);
+      const e = effectiveStats(ctx, m.type, m.level, mods);
+      return {
+        uid: m.uid, type: m.type, name: MACHINES[m.type]?.name || m.type, level: m.level, pad: m.pad,
+        damage: e.damage, cycle: e.cycle, dps: e.dps,
+        active: !!rec?.active, deploying: !!rec && rec.deploy >= 0, progress: rec?.t ?? 0,
+        dealt: sessionDealt.get(m.uid) || 0,
+      };
+    });
+  }
+  const totalDps = () => list().reduce((s, m) => s + m.dps, 0);
+  const activeDps = () => list().reduce((s, m) => s + (m.active ? m.dps : 0), 0);
+
+  // ------------------------------------------------------------------------- pad interaction
+
+  const stockTypes = () => MACHINE_ORDER.filter((t) => state.machineStock.includes(t));
+  const stockCount = (t) => state.machineStock.filter((x) => x === t).length;
+
+  function placeFromStock(type, pad) {
+    const r = ctx.actions.placeMachine(type, pad);
+    if (r.ok) ctx.ui.toast(`${MACHINES[type].name} installed on ${padName(pad)}`, 'good');
+    else ctx.ui.toast(r.reason || 'Could not place the machine', 'bad');
+    return r;
+  }
+
+  function padPrompt(i) {
+    const m = ctx.actions.machineOnPad(i);
+    if (m && !valid(m)) return 'Machine pad (blocked)';
+    if (m) {
+      const name = MACHINES[m.type].name;
+      return machineUpgradeCost(m) == null ? `${name} (L${m.level} · max level)` : `Upgrade ${name} (L${m.level} → L${m.level + 1})`;
+    }
+    const types = stockTypes();
+    if (types.length === 1) return `Place ${MACHINES[types[0]].name}`;
+    if (types.length > 1) return `Place a machine (${state.machineStock.length} ready)`;
+    return 'Buy an auto-miner';
+  }
+
+  function onPadInteract(i) {
+    const m = ctx.actions.machineOnPad(i);
+    const types = stockTypes();
+    // one kind of machine waiting in stock → no menu, just drop it in
+    if (!m && types.length === 1) { placeFromStock(types[0], i); return; }
+    openPad(i);
+  }
+
+  // ------------------------------------------------------------------------- pad panel
+
+  function openPad(pad) {
+    let m0 = ctx.actions.machineOnPad(pad);
+    if (m0 && !valid(m0)) m0 = null;
+    gold.snap();
+    const h = ctx.ui.openPanel({
+      id: 'pad',
+      title: m0 ? MACHINES[m0.type].name : 'Machine Pad',
+      subtitle: m0 ? `${padName(pad)} · auto-miner` : `${padName(pad)} · empty — auto-miners strike the rock on their own`,
+      accent: '#7fd4ff',
+      refreshOn: ['gold:changed', 'machine:bought', 'machine:placed', 'machine:upgraded', 'cards:changed', 'rock:layerStart', 'rock:break'],
+      render(body, panel) { renderPad(body, panel, pad); },
+      onClose() { panelLive = null; },
+    });
+    // ui.js sets --bv-accent through Object.assign(style), which drops custom properties; set it properly here
+    h?.el?.style?.setProperty?.('--bv-accent', '#7fd4ff');
+  }
+
+  function renderPad(body, panel, pad) {
+    panelLive = null;
+    const m = ctx.actions.machineOnPad(pad);
+    const side = el('div.bvm-side',
+      padMap(ctx, { highlight: pad, size: 168 }),
+      el('div.bvm-padname', padName(pad)),
+      gold.mount({ label: 'Your gold' }));
+    const main = el('div.bvm-main');
+    if (m && valid(m)) renderMachine(main, m);
+    else if (m) main.appendChild(el('div.bve-empty', el('b', 'This pad is blocked.'), el('br'), 'It holds a machine this version of the vault doesn\'t recognise.'));
+    else renderEmpty(main, pad, panel);
+    body.appendChild(el('div.bvm-pad', side, main));
+  }
+
+  function statusEls() {
+    const dot = el('span.bve-dot');
+    const text = el('span', '');
+    const status = el('div.bvm-status', dot, text);
+    const bar = el('div.bvm-cyclebar', el('i'));
+    return { status, dot, text, bar };
+  }
+
+  function renderMachine(main, m) {
+    const def = MACHINES[m.type];
+    const now = effectiveStats(ctx, m.type, m.level);
+    const cost = machineUpgradeCost(m);
+    const next = cost != null ? effectiveStats(ctx, m.type, m.level + 1) : null;
+    const s = statusEls();
+    const dealt = el('div.bvm-dealt', '');
+    main.append(
+      el('div.bvm-head',
+        el('div.bvm-artbox', machineArt(m.type, { width: 184 })),
+        el('div',
+          el('h3', def.name, ' ', levelPips(m.level)),
+          el('div.bve-hint', { style: { marginTop: '4px' } }, def.blurb),
+          s.status, s.bar, dealt)),
+      el('div.bvm-sec', next ? `Upgrade to level ${m.level + 1}` : 'Stats'),
+      statTable(now, next),
+      el('div', { style: { marginTop: '8px' } }, bonusLine(ctx)),
+    );
+    if (next) {
+      const short = cost - state.gold;
+      const btn = el('button.bv-btn.good', {
+        dataset: { test: `machine-upgrade-${m.uid}` }, disabled: short > 0,
+        onclick: (e) => {
+          const r = ctx.actions.upgradeMachine(m.uid);
+          if (!r.ok) { ctx.ui.toast(r.reason || 'Cannot upgrade', 'bad'); return; }
+          spendFloat(ctx, gold.target() || e.currentTarget, r.cost);
+          gold.bump('spend');
+          ctx.ui.toast(`${def.name} upgraded to level ${r.level}`, 'good');
+        },
+      }, `Upgrade to L${m.level + 1}`, el('span.bve-btn-cost', `${cost}g`));
+      main.appendChild(el('div.bvm-up', btn,
+        short > 0 ? el('span.bve-need', `Need ${short} more gold`) : el('span.bve-hint', `+${num.dps(next.dps - now.dps)} dmg/s for ${cost}g`)));
+    } else {
+      main.appendChild(el('div.bvm-up', el('span.bvm-max', '◆ Max level — fully upgraded')));
+    }
+    panelLive = { uid: m.uid, ...s, dealt };
+    updatePanelLive(true);
+  }
+
+  function renderEmpty(main, pad, panel) {
+    const types = stockTypes();
+    main.appendChild(el('h3', 'Empty pad'));
+    main.appendChild(el('div.bve-hint', { style: { marginTop: '4px' } },
+      'Machines strike the rock on their own — while you mine, forge or shop. When they break a layer, the chest waits for you.'));
+    if (types.length) {
+      main.appendChild(el('div.bvm-sec', 'Ready to place'));
+      main.appendChild(el('div.bvm-stock', ...types.map((t) => el('button.bv-btn.good', {
+        dataset: { test: `pad-place-${t}` },
+        onclick: () => { const r = placeFromStock(t, pad); if (r.ok) panel.close(); },
+      }, `Place ${MACHINES[t].name}`, stockCount(t) > 1 ? el('span.bve-btn-cost', `×${stockCount(t)}`) : null))));
+    }
+    main.appendChild(el('div.bvm-sec', types.length ? 'Or buy & place another' : 'Buy & place'));
+    for (const t of MACHINE_ORDER) main.appendChild(buyRow(t, pad, panel));
+    main.appendChild(el('div.bvm-note', bonusLine(ctx)));
+  }
+
+  function buyRow(type, pad, panel) {
+    const def = MACHINES[type];
+    const unlocked = machineUnlocked(type, state);
+    const e = effectiveStats(ctx, type, 1);
+    const short = def.cost - state.gold;
+    let note;
+    if (!unlocked) note = el('span.bve-lock', `🔒 ${machineUnlockText(type)}`);
+    else if (short > 0) note = el('span.bve-need', `Need ${short} more gold`);
+    else note = el('span.bve-hint', 'Drops onto this pad');
+    const btn = el('button.bv-btn.gold', {
+      dataset: { test: `pad-buy-${type}` }, disabled: !unlocked || short > 0,
+      onclick: (ev) => {
+        const r = ctx.actions.buyAndPlace(type, pad);
+        if (!r.ok) { ctx.ui.toast(r.reason || 'Cannot buy', 'bad'); return; }
+        spendFloat(ctx, ev.currentTarget, def.cost);
+        ctx.ui.toast(`${def.name} bought — installing on ${padName(pad)}`, 'good');
+        panel.close();
+      },
+    }, unlocked ? 'Buy & place' : 'Locked', unlocked ? el('span.bve-btn-cost', `${def.cost}g`) : null);
+    return el(`div.bvm-row${unlocked ? '' : '.locked'}`,
+      machineArt(type, { locked: !unlocked, width: 112 }),
+      el('div',
+        el('div.nm', def.name),
+        el('div.sub', el('b', num.dmg(e.damage)), ' dmg every ', el('b', num.cycle(e.cycle)), ' · ', el('b', num.dps(e.dps)), ' dmg/s')),
+      el('div.act', btn, note));
+  }
+
+  function updatePanelLive(force = false) {
+    gold.tick();
+    const pl = panelLive;
+    if (!pl || !pl.bar.isConnected) return;
+    const rec = live.get(pl.uid);
+    if (!rec) return;
+    let text, cls;
+    if (rec.deploy >= 0) { text = 'Installing…'; cls = 'idle'; }
+    else if (rec.active) { text = `Working — strikes every ${num.cycle(machineStats(rec.machine.type, rec.machine.level).cycle / machineMods(ctx).speed)}`; cls = 'on'; }
+    else if (state.rock.phase !== 'intact') { text = 'Idle — rock broken, waiting for the next layer'; cls = 'idle'; }
+    else { text = 'Idle — the next layer is rising'; cls = 'idle'; }
+    if (force || pl.text.textContent !== text) {
+      pl.text.textContent = text;
+      pl.dot.className = `bve-dot ${cls}`;
+      pl.status.classList.toggle('idle', cls !== 'on');
+      pl.bar.classList.toggle('idle', cls !== 'on');
+    }
+    pl.bar.firstChild.style.width = `${Math.min(100, rec.t * 100).toFixed(1)}%`;
+    const d = `Dealt ${Math.floor(sessionDealt.get(pl.uid) || 0).toLocaleString('en-US')} damage this session`;
+    if (pl.dealt.textContent !== d) pl.dealt.textContent = d;
+  }
+
+  // ------------------------------------------------------------------------- lifecycle
+
+  function start() {
+    if (started) return;
+    started = true;
+    LAYOUT.pads.forEach((p, i) => {
+      try { beacons[i] = makeBeacon(i); } catch (err) { console.error('[machines] pad beacon failed', err); }
+      ctx.interact?.register?.({
+        id: `pad-${i}`,
+        position: new THREE.Vector3(p.x, 0.5, p.z),
+        radius: 3.4,
+        prompt: () => padPrompt(i),
+        onInteract: () => onPadInteract(i),
+      });
+    });
+    sync();
+  }
+
+  events.on('machine:placed', ({ machine }) => {
+    if (!machine) return;
+    const rec = live.get(machine.uid);
+    if (rec) { despawn(rec); live.delete(machine.uid); }
+    spawn(machine, { animate: true });
+  });
+  events.on('machine:upgraded', ({ machine }) => {
+    const rec = machine && live.get(machine.uid);
+    if (!rec) return;
+    rec.machine = machine;
+    rec.level = machine.level;
+    try { rec.model.setLevel?.(machine.level); } catch (err) { logModelError(err); }
+    rec.pop = 0.5;
+    const p = LAYOUT.pads[rec.pad];
+    try {
+      ctx.fx?.burst?.({ position: new THREE.Vector3(p.x, 1.5, p.z), normal: new THREE.Vector3(0, 1, 0), color: '#ffd25e', count: 26, speed: 3.2, size: 0.07, gravity: 6, life: 0.9 });
+    } catch { /* optional */ }
+    const b = beacons[rec.pad];
+    if (b) b.flash = 0.7;
+  });
+  events.on('save:loaded', () => sync());
+  events.on('rock:layerStart', () => { for (const rec of live.values()) rec.aimT = 0; });
+
+  return {
+    start, update, openPad, list, totalDps, activeDps,
+    effectiveStats: (type, level) => effectiveStats(ctx, type, level),
+    padPrompt,
+  };
 }
