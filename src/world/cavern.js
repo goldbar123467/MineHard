@@ -269,7 +269,7 @@ export function create(ctx) {
       const swing = (Q.decor ?? 1) >= 1;
       // + the tunnel portals' static decor (rooms.js) — it shares most materials with the cave props
       const extra = ctx.rooms?.mineStatic ? [ctx.rooms.mineStatic] : [];
-      batchStats = batchStatic([...batchRoots, ...extra], root, { exclude: swing ? props.lanterns.map((l) => l.group) : [] });
+      batchStats = batchStatic([...batchRoots, ...extra], root, { exclude: swing ? props.lanterns.map((l) => l.group) : [], bakeColors: !!ctx.quality?.tier?.lambert });
       if (ctx.params?.has?.('bvprof')) console.log('[cavern] static batch', batchStats);
     } catch (err) { console.warn('[cavern] static batching skipped', err); }
   }).then(() => ctx.rooms?.batched);

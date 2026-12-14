@@ -270,7 +270,7 @@ export function create(ctx) {
       if (id === 'mine') continue;
       try {
         const vis = g.visible; g.visible = true;
-        batchStats[id] = batchStatic([...g.children], g);
+        batchStats[id] = batchStatic([...g.children], g, { bakeColors: !!ctx.quality?.tier?.lambert });
         g.visible = vis;
       } catch (err) { console.warn(`[rooms] batching ${id} skipped`, err); }
     }

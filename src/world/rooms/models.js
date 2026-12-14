@@ -97,10 +97,14 @@ export function makeSign({ map, emissiveMap }, width = 2.9, color = '#ffcf7a') {
   const g = new THREE.Group(); g.name = 'sign';
   const h = width / (1024 / 300);
   const mat = new THREE.MeshStandardMaterial({ name: 'SignBoard', map, emissiveMap, emissive: color, emissiveIntensity: 0.75, roughness: 0.75 });
-  const board = new THREE.Mesh(new THREE.BoxGeometry(width, h, 0.07), [M.darkWood(), M.darkWood(), M.darkWood(), M.darkWood(), mat, M.darkWood()]);
+  // a wooden box + the painted face as its own quad: 2 draw calls instead of 6 (a box with 6 face materials)
+  const board = new THREE.Mesh(new THREE.BoxGeometry(width, h, 0.07), M.darkWood());
   board.position.y = h / 2;
-  board.userData.noBatch = true;
   g.add(board);
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(width, h), mat);
+  face.position.set(0, h / 2, 0.0355);
+  face.userData.noBatch = true;
+  g.add(face);
   const iron = merge([
     [B(0.05, h + 0.2, 0.05), T(-width * 0.38, h / 2 - 0.1, -0.06)], [B(0.05, h + 0.2, 0.05), T(width * 0.38, h / 2 - 0.1, -0.06)],
   ]);

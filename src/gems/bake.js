@@ -81,7 +81,7 @@ function slice(g, start, count, m, tint) {
   return out;
 }
 
-export function collapseJoints(model, names = ['body', 'head', 'arm_l', 'arm_r'], { dispose = false, tint = null } = {}) {
+export function collapseJoints(model, names = ['body', 'head', 'arm_l', 'arm_r'], { dispose = false, tint = null, keepGlow = false } = {}) {
   model.updateMatrixWorld(true);
   const joints = names.map((n) => model.getObjectByName(n)).filter(Boolean);
   const jointSet = new Set(joints);
@@ -102,6 +102,8 @@ export function collapseJoints(model, names = ['body', 'head', 'arm_l', 'arm_r']
     for (const o of owned) {
       if (!o.geometry?.attributes?.position) continue;
       if (o !== j && containsJoint(o)) continue; // a mesh that parents another joint stays as it is
+      // keepGlow: glowing meshes keep their own (possibly animated / re-tinted) materials
+      if (keepGlow && [].concat(o.material).some(isGlow)) continue;
       let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
       if (!g.attributes.normal) g.computeVertexNormals();
       M.multiplyMatrices(inv, o.matrixWorld);

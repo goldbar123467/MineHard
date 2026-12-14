@@ -10,7 +10,7 @@ import { el, injectStyle, fmt } from '../ui/dom.js';
 import { M } from '../world/mats.js';
 import { gemIcon, rarityChip, createGemModel } from './gemArt.js';
 import { sortIds } from './pricing.js';
-import { mergeByMaterial } from './bake.js';
+import { mergeByMaterial, collapseJoints } from './bake.js';
 
 const ACCENT = '#5ee0ff';
 const MACHINE_YAW = [-0.5, -0.42, 0.5]; // turned so the wheel face (axle along X) reads from the entrance
@@ -140,6 +140,9 @@ export function createPolishing(ctx) {
         o.material = Array.isArray(o.material) ? o.material.map(sw) : sw(o.material);
       });
       bay.glowMats = [...owned.values()];
+      // Lambert tiers: bake the plain materials into vertex colours (one mesh for the body, one for the wheel; ~24 → ~6
+      // draw calls per machine); the glowing parts keep their per-bay tinted materials
+      if (ctx.quality?.tier?.lambert) { try { collapseJoints(body, ['polisher-body', 'wheel'], { keepGlow: true }); } catch (err) { console.warn('[gems] polisher bake failed', err); } }
       try { mergeByMaterial(body, { skip: [bay.wheel] }); } catch (err) { console.warn('[gems] polisher merge failed', err); }
       bay.lampMats = [];
       bay.key = null; // re-apply colors

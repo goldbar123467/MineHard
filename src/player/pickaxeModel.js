@@ -8,6 +8,7 @@
 //   own metal, arm lengths, ornaments and glow. Pass makeVariantMaterials(THREE, M, variant) as M.
 // buildFist(THREE, M) → gloved fist around the grip · buildForearm(THREE, M, dir) → sleeve in camera space.
 
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const STEEL_DARK = [0.36, 0.37, 0.4];
@@ -466,6 +467,19 @@ export function buildFist(THREE, M) {
   thumbBase.scale.set(0.9, 1.25, 1);
   thumbBase.position.set(0.026, 0.012, -0.044);
   fist.add(thumbBase);
+  // 15 glove parts → ONE draw call (the fist is always on screen: worth it on Chromebooks)
+  try {
+    const parts = fist.children.filter((o) => o.isMesh && o.material === M.glove);
+    const geos = parts.map((o) => { o.updateMatrix(); const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()); g.applyMatrix4(o.matrix); return g; });
+    const merged = mergeGeometries(geos, false);
+    for (const g of geos) g.dispose();
+    if (merged) {
+      for (const o of parts) fist.remove(o);
+      const glove = new THREE.Mesh(merged, M.glove);
+      glove.name = 'glove';
+      fist.add(glove);
+    }
+  } catch { /* keep the separate parts */ }
   fist.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
   return fist;
 }
