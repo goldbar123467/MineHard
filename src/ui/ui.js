@@ -1,6 +1,6 @@
 // BEDROCK VAULT — UI shell: title screen, pause screen, panels, pointer lock, toasts, banners. OWNER: lead.
 //
-//   ctx.ui.openPanel({ id, title, subtitle, accent, wide, render(body, panel), onClose, refreshOn: [eventNames], closeOnE })
+//   ctx.ui.openPanel({ id, title, subtitle, accent, wide, className, wrapClass, render(body, panel), onClose, refreshOn: [eventNames], closeOnE })
 //        Releases the mouse, shows a panel with a "Back to Mining" button. Returns panel handle:
 //        { id, el, body, rerender(), close() }. Only one panel at a time (opening another closes the first).
 //   ctx.ui.closePanel()           closes the current panel and re-locks the mouse (call from a click/key handler)
@@ -196,6 +196,8 @@ export function createUI(ctx) {
       el('div.bv-panel-foot', el('span', '', kbd('Esc'), ' or ', kbd('E'), ' back to mining'), el('span', def.footer || '')),
     );
     const wrap = el('div.bv-panel-wrap', box);
+    if (def.wrapClass) wrap.classList.add(...String(def.wrapClass).split(/\s+/).filter(Boolean));
+    if (def.className) box.classList.add(...String(def.className).split(/\s+/).filter(Boolean));
     wrap.addEventListener('mousedown', (e) => { if (e.target === wrap) closePanel(); });
     modalLayer.appendChild(wrap);
     const offs = [];

@@ -45,22 +45,24 @@ The simulation never pauses after the title screen: machines keep working while 
 | `actions` | `equipCard, unequipCard, upgradeCard, sellCard, sellDuplicates, duplicateCards, buyMachine, placeMachine, buyAndPlace, upgradeMachine, freePads, machineOnPad, canBuyMachine, grantCard, addGold, addShards, isEquipped, findCard` → `{ ok, reason? }` |
 | `combat` | `swingImpact(origin, dir)`, `machineHit(machine, baseDamage, point, normal)`, `applyDamage`, `canDamage()` |
 | `progression` | `breakLayer, openChest, closeChest, advanceLayer, currentLayer(), depth()` |
-| `ui` | `openPanel({...})`, `closePanel()`, `isPanelOpen(id?)`, `inputActive()`, `toast(text, kind)`, `banner(title, sub, opts)`, `layer(name, z)` |
+| `ui` | `openPanel({ id, title, subtitle, accent, wide, className, wrapClass, render, onClose, refreshOn, closeOnE })`, `closePanel()`, `isPanelOpen(id?)`, `inputActive()`, `toast(text, kind)`, `banner(title, sub, opts)`, `layer(name, z)` |
 | `addCollider({x,z,r})` | circles the player can't walk into; mutate `.r/.enabled` |
 | `assets.swapIn(name, group)` | optional GLB override from `assets/models/<name>.glb` (+ manifest.json) |
 | `interact` | `register({ id, position, radius, prompt, onInteract, enabled?, priority? })`, `current()`, `trigger()` |
-| `player` | `position, getEyePosition(), getLookDirection(), setPosition(x,z), setLook(yaw,pitch), shake(i, d)` |
+| `player` | `position, getEyePosition(target?), getLookDirection(target?), setPosition(x,z), setLook(yaw,pitch), getYaw/getPitch, shake(i, d), kick(), punchFov()` |
 | `pickaxe` | `swing()`, `object3D` |
-| `cards` | `getModifiers()`, `equippedCards()`, `openInventory()` |
+| `cards` | `getModifiers()`, `equippedCards()`, `openInventory()` · `src/cards/cardArt.js`: `cardElement`, `drawCardCanvas(card, { onUpdate })`, `createCardTexture`, `createHoloCardMesh`, `createHoloCardMaterial(texture, rarity)` · `effects.js`: `describeModifiers`, `compareCardLevels`, `cardStats` |
 | `forge` | `open()` |
 | `drops` | `rollChest({ tier, layer, depth, isCore })` |
-| `rock` | `raycast(origin, dir, maxDist)`, `isDamageable()`, `surfacePointToward(pos)`, `relocateWeakSpot(i)`, `getRadius()`, `object3D` |
-| `chest` | `object3D` |
+| `rock` | `raycast(origin, dir, maxDist)`, `isDamageable()`, `surfacePointToward(pos)`, `relocateWeakSpot(i)`, `getWeakSpots()`, `getDamage()`, `getRadius()`, `fx`, `object3D` |
+| `chest` | `object3D`, `base`, `lid`, `isRevealing()` |
 | `shop` | `open()` |
-| `machines` | `openPad(i)` |
+| `machines` | `openPad(i)`, `list()`, `totalDps()`, `activeDps()` |
 | `machineModels` | `create(type, level) → { object3D, update(dt, { progress, active }), setLevel(level) }` |
-| `fx` | `burst({ position, normal, color, count, speed, size, gravity, life })` |
-| `audio`, `floaters`, `world`, `hud`, `objectives` | event-driven, no required API |
+| `fx` | `burst({ position, normal, color, count, speed, size, gravity, life })`, `requestLight()`, `flashLight()` (fixed pool of 3 dynamic lights) |
+| `audio` | event-driven; `play(name)`, `drip()` |
+| `world` | `render()`, `resize(w, h)` (post-processing) |
+| `floaters`, `hud`, `objectives` | event-driven, no required API |
 
 ## Layout (from `data.LAYOUT`)
 
@@ -103,3 +105,8 @@ Agent 6's playtest clicks real UI. Put these attributes on the buttons:
 shop `sell-<uid>`, `sell-dupes`, `buy-<type>`, `machine-upgrade-<uid>`; pad panel `pad-buy-<type>`,
 `pad-place-<type>`, `machine-upgrade-<uid>`; any confirm dialog `confirm-yes`. Panel ids: `chest`, `cards`,
 `forge`, `shop`, `pad`.
+
+## Extra events added by the swarm
+
+`machine:landed { machine }` (a placed machine touches down), `machine:idle { machine, idle }`, `card:flip { index, card }`,
+`interact:focus { id }`.
