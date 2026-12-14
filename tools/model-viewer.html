@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bedrock Vault — model viewer</title>
+  <link rel="icon" href="data:,">
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #08070a; color: #e9dcc8;
+      font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    canvas { display: block; }
+    #side { position: absolute; left: 0; top: 0; bottom: 0; width: 188px; overflow-y: auto; padding: 10px 8px;
+      background: rgba(12, 10, 9, 0.82); border-right: 1px solid #2c241c; box-sizing: border-box; }
+    #side h1 { font-size: 13px; color: #ffb347; margin: 0 0 8px; letter-spacing: 0.08em; }
+    #side a { display: block; color: #cbbba4; text-decoration: none; padding: 2px 6px; border-radius: 3px; }
+    #side a:hover { background: #2a2118; }
+    #side a.on { background: #ffb347; color: #160f08; }
+    #side a.missing { color: #6a5d50; text-decoration: line-through; }
+    #side .sep { margin: 8px 0 4px; color: #7d6c58; font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; }
+    #hud { position: absolute; right: 10px; top: 10px; width: 330px; padding: 10px 12px; background: rgba(12, 10, 9, 0.82);
+      border: 1px solid #2c241c; border-radius: 6px; white-space: pre-wrap; }
+    #hud b { color: #ffb347; }
+    #hud .ok { color: #8fd66b; } #hud .bad { color: #ff6b5a; } #hud .dim { color: #8a7a68; }
+    #legend { position: absolute; left: 200px; bottom: 10px; padding: 6px 10px; background: rgba(12, 10, 9, 0.75);
+      border-radius: 6px; font-size: 12px; }
+    #legend span { margin-right: 14px; }
+    #controls { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 6px; }
+    #controls button { background: #2a2118; color: #e9dcc8; border: 1px solid #4a3a28; border-radius: 4px; padding: 4px 8px;
+      font: inherit; cursor: pointer; }
+    #controls button.on { background: #ffb347; color: #160f08; }
+  </style>
+  <script type="importmap">
+    { "imports": { "three": "../vendor/three/three.module.js", "three/addons/": "../vendor/three/addons/" } }
+  </script>
+</head>
+<body>
+  <div id="side"><h1>BEDROCK VAULT · MODELS</h1><div id="list"></div></div>
+  <div id="hud">loading…</div>
+  <div id="legend">
+    <span style="color:#5fe36b">▭ spec box (docs/MODELS.md)</span>
+    <span style="color:#ffb347">▭ GLB bounds</span>
+    <span style="color:#ff3b3b">● origin / pivot</span>
+    <span style="color:#4aa3ff">→ +Z FRONT</span>
+    <span class="dim">grid 1 m (fine 10 cm)</span>
+  </div>
+  <div id="controls">
+    <button id="b-anim">animate</button><button id="b-bloom">bloom</button><button id="b-boxes">boxes</button>
+    <button data-view="iso">iso</button><button data-view="front">front</button><button data-view="side">side</button><button data-view="top">top</button>
+  </div>
+<script type="module">
+// Standalone viewer for assets/models/*.glb (serve the repo root, e.g. `node server.mjs 5187`, then open
+// /tools/model-viewer.html). URL params: m=<name>|all|@chest|@piston|@drill|@laser  view=iso|front|side|top
+// t=<seconds> (freeze animation at that time, for screenshots)  anim=0  bloom=0  boxes=0
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+// Mirror of docs/MODELS.md (and tools/blender/spec.py): expected bounds in glTF space (+Y up, +Z front).
+const SPEC = {
+  pickaxe:         { box: [[-0.06, 0, -0.31], [0.06, 0.9, 0.31]], pivot: 'grip at the bottom of the handle', anim: 'swing' },
+  chest_base:      { box: [[-0.65, 0, -0.45], [0.65, 0.75, 0.45]], pivot: 'floor center' },
+  chest_lid:       { box: [[-0.65, 0, 0], [0.65, 0.35, 0.9]], pivot: 'hinge line (back-top edge of the base)', anim: 'lid' },
+  forge:           { box: [[-1.3, 0, -0.8], [1.3, 2.8, 0.8]], pivot: 'floor center' },
+  shop_counter:    { box: [[-1.4, 0, -0.65], [1.4, 2.6, 0.65]], pivot: 'floor center' },
+  pad:             { box: [[-1.15, 0, -1.15], [1.15, 0.12, 1.15]], pivot: 'floor center' },
+  piston_base:     { box: [[-0.6, 0, -0.65], [0.6, 1.6, 0.65]], pivot: 'floor center' },
+  piston_head:     { box: [[-0.25, -0.25, 0], [0.25, 0.25, 0.45]], pivot: 'back face center, strikes toward +Z', anim: 'slide' },
+  drill_base:      { box: [[-0.6, 0, -0.65], [0.6, 1.5, 0.65]], pivot: 'floor center' },
+  drill_bit:       { box: [[-0.28, -0.28, 0], [0.28, 0.28, 0.9]], pivot: 'back of the bit, spins about Z', anim: 'spin' },
+  laser_base:      { box: [[-0.5, 0, -0.5], [0.5, 1.0, 0.5]], pivot: 'floor center' },
+  laser_head:      { box: [[-0.3, -0.25, -0.36], [0.3, 0.25, 0.9]], pivot: 'turret pivot center (yaw/pitch)', anim: 'aim' },
+  lantern:         { box: [[-0.125, -0.45, -0.125], [0.125, 0, 0.125]], pivot: 'hanging hook at the top' },
+  crate:           { box: [[-0.45, 0, -0.45], [0.45, 0.9, 0.45]], pivot: 'floor center' },
+  barrel:          { box: [[-0.3, 0, -0.3], [0.3, 0.9, 0.3]], pivot: 'floor center' },
+  support_beam:    { box: [[-1.6, 0, -0.175], [1.6, 3.6, 0.175]], pivot: 'floor center' },
+  minecart:        { box: [[-0.5, 0, -0.7], [0.5, 0.9, 0.7]], pivot: 'floor center' },
+  crystal_cluster: { box: [[-0.4, 0, -0.4], [0.4, 1.0, 0.4]], pivot: 'base center' },
+};
+// Assemblies: how the game composes the parts (procedural shaft for machines, length = example reach).
+const ASSEMBLIES = {
+  '@chest':  { parts: [['chest_base', [0, 0, 0]], ['chest_lid', [0, 0.75, -0.45], 'lid']], note: 'lid at (0, 0.75, −0.45), rotation.x < 0 opens' },
+  '@piston': { parts: [['piston_base', [0, 0, 0]], ['piston_head', [0, 1.0, 1.25], 'slide']], shaft: { y: 1.0, z0: 0.55, head: 1 }, note: 'shaft from the port at y 1.0 (procedural)' },
+  '@drill':  { parts: [['drill_base', [0, 0, 0]], ['drill_bit', [0, 1.0, 1.1], 'spin']], shaft: { y: 1.0, z0: 0.6, head: 1 }, note: 'shaft from the port at y 1.0 (procedural)' },
+  '@laser':  { parts: [['laser_base', [0, 0, 0]], ['laser_head', [0, 1.25, 0], 'aim']], note: 'head at (0, 1.25, 0)' },
+};
+
+const params = new URLSearchParams(location.search);
+const sel = params.get('m') || 'all';
+const fixedT = params.has('t') ? Number(params.get('t')) : null;
+let animOn = params.get('anim') !== '0';
+let bloomOn = params.get('bloom') !== '0';
+let boxesOn = params.get('boxes') !== '0';
+let view = params.get('view') || 'iso';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#0b090c');
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.35;
+
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.01, 200);
+scene.add(new THREE.HemisphereLight('#a08a72', '#120d0a', 0.7));
+const key = new THREE.DirectionalLight('#ffc58a', 2.6);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.bias = -0.0005;
+scene.add(key, key.target);
+const rim = new THREE.DirectionalLight('#7fa8ff', 1.1);
+scene.add(rim);
+const fillPt = new THREE.PointLight('#ffb347', 6, 12, 1.6);
+scene.add(fillPt);
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.5, 0.85);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+// ---- helpers: grid, labels, markers
+function label(text, color = '#e9dcc8', scale = 0.32) {
+  const c = document.createElement('canvas');
+  const ctx = c.getContext('2d');
+  ctx.font = 'bold 44px ui-monospace, Menlo, monospace';
+  const w = Math.ceil(ctx.measureText(text).width) + 24;
+  c.width = w; c.height = 64;
+  ctx.font = 'bold 44px ui-monospace, Menlo, monospace';
+  ctx.fillStyle = 'rgba(10,8,6,0.7)'; ctx.fillRect(0, 0, w, 64);
+  ctx.fillStyle = color; ctx.textBaseline = 'middle'; ctx.fillText(text, 12, 34);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, toneMapped: false }));
+  s.scale.set(scale * w / 64, scale, 1);
+  s.renderOrder = 10;
+  return s;
+}
+
+function floorHelpers(extent, y = 0) {
+  const g = new THREE.Group();
+  g.position.y = y;
+  const n = Math.max(4, Math.ceil(extent * 2 + 2));
+  const fine = new THREE.GridHelper(n, n * 10, '#2a2520', '#1b1815');
+  fine.material.transparent = true; fine.material.opacity = 0.6;
+  const major = new THREE.GridHelper(n, n, '#6b5a46', '#4a3e31');
+  major.position.y = 0.001;
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(n * 3, n * 3), new THREE.MeshStandardMaterial({ color: '#141110', roughness: 1 }));
+  floor.rotation.x = -Math.PI / 2; floor.position.y = -0.002; floor.receiveShadow = true;
+  g.add(floor, fine, major);
+  return g;
+}
+
+function originMarker(size) {
+  const g = new THREE.Group();
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(Math.max(0.012, size * 0.018), 16, 12),
+    new THREE.MeshBasicMaterial({ color: '#ff3b3b', depthTest: false, toneMapped: false }));
+  dot.renderOrder = 20;
+  const axes = new THREE.AxesHelper(Math.max(0.15, size * 0.25));
+  axes.material.depthTest = false; axes.renderOrder = 19;
+  g.add(dot, axes);
+  return g;
+}
+
+function frontArrow(len, z0) {
+  const g = new THREE.Group();
+  const a = new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0.003, z0), len, '#4aa3ff', len * 0.3, len * 0.18);
+  g.add(a);
+  const ls = Math.max(0.05, len * 0.16);
+  const l = label('+Z FRONT', '#7fc0ff', ls);
+  l.position.set(0, ls * 0.6, z0 + len + ls * 1.2);
+  g.add(l);
+  return g;
+}
+
+function boxHelper(min, max, color, dashed = false) {
+  const b = new THREE.Box3(new THREE.Vector3(...min), new THREE.Vector3(...max));
+  const h = new THREE.Box3Helper(b, color);
+  h.material.depthTest = false; h.material.transparent = true; h.material.opacity = dashed ? 0.7 : 0.9;
+  h.renderOrder = 15;
+  return h;
+}
+
+// ---- loading
+const loader = new GLTFLoader();
+async function loadGLB(name) {
+  const url = `../assets/models/${name}.glb`;
+  const res = await fetch(url, { cache: 'no-store' });
+  if (!res.ok) return null;
+  const buf = await res.arrayBuffer();
+  const gltf = await loader.parseAsync(buf, '../assets/models/');
+  const root = gltf.scene;
+  let tris = 0; const mats = new Map();
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = true; o.receiveShadow = true;
+    const idx = o.geometry.index;
+    tris += (idx ? idx.count : o.geometry.attributes.position.count) / 3;
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) mats.set(m.name, m);
+  });
+  return { root, tris, bytes: buf.byteLength, mats: [...mats.keys()], nodes: root.children.length };
+}
+
+async function manifestModels() {
+  try {
+    const r = await fetch('../assets/manifest.json', { cache: 'no-store' });
+    if (r.ok) return ((await r.json()).models || []).map((f) => f.replace(/\.glb$/, ''));
+  } catch { /* static host */ }
+  return Object.keys(SPEC);
+}
+
+// ---- animation of a part per docs/MODELS.md
+function animate(obj, kind, t, base) {
+  if (!kind) return;
+  if (kind === 'lid') obj.rotation.x = -(0.5 - 0.5 * Math.cos(t * 1.6)) * 1.9;
+  if (kind === 'spin') obj.rotation.z = t * 7;
+  if (kind === 'slide') obj.position.z = base.z + (Math.pow(0.5 + 0.5 * Math.sin(t * 2.2), 4)) * 0.35;
+  if (kind === 'aim') { obj.rotation.y = Math.sin(t * 0.9) * 0.7; obj.rotation.x = Math.sin(t * 1.3) * 0.35; }
+  if (kind === 'swing') obj.rotation.x = -Math.sin(t * 2.4) * 0.9;
+}
+
+const world = new THREE.Group();
+scene.add(world);
+const animated = [];
+const boxes = [];
+let focus = new THREE.Box3();
+let shaft = null;
+
+function frame(box) {
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  const r = Math.max(size.length() / 2, 0.2);
+  const dirs = { iso: [0.9, 0.55, 1.25], front: [0, 0.12, 1], side: [1, 0.12, 0], top: [0.0001, 1, 0.12] };
+  const d = new THREE.Vector3(...dirs[view]).normalize();
+  const dist = r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.08;
+  orbit.target.copy(center);
+  orbit.dist = dist;
+  orbit.theta = Math.atan2(d.x, d.z);
+  orbit.phi = Math.acos(THREE.MathUtils.clamp(d.y, -1, 1));
+  applyOrbit();
+  key.position.copy(center).add(new THREE.Vector3(r * 2.5, r * 4, r * 3));
+  key.target.position.copy(center);
+  const sc = key.shadow.camera; sc.left = sc.bottom = -r * 2; sc.right = sc.top = r * 2; sc.near = 0.1; sc.far = r * 12;
+  sc.updateProjectionMatrix();
+  rim.position.copy(center).add(new THREE.Vector3(-r * 3, r * 2, -r * 3));
+  fillPt.position.copy(center).add(new THREE.Vector3(-r * 1.2, r * 0.6, r * 1.6));
+  fillPt.distance = r * 8;
+  fillPt.intensity = 3 * r * r;
+}
+
+const orbit = { target: new THREE.Vector3(), dist: 3, theta: 0.6, phi: 1.1 };
+function applyOrbit() {
+  const s = Math.sin(orbit.phi);
+  camera.position.set(orbit.target.x + orbit.dist * s * Math.sin(orbit.theta), orbit.target.y + orbit.dist * Math.cos(orbit.phi),
+    orbit.target.z + orbit.dist * s * Math.cos(orbit.theta));
+  camera.lookAt(orbit.target);
+}
+let drag = null;
+renderer.domElement.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; });
+addEventListener('pointerup', () => { drag = null; });
+addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  orbit.theta -= (e.clientX - drag.x) * 0.008;
+  orbit.phi = THREE.MathUtils.clamp(orbit.phi - (e.clientY - drag.y) * 0.008, 0.05, Math.PI - 0.05);
+  drag = { x: e.clientX, y: e.clientY }; applyOrbit();
+});
+renderer.domElement.addEventListener('wheel', (e) => { orbit.dist *= Math.exp(e.deltaY * 0.001); applyOrbit(); }, { passive: true });
+
+function fmt(v) { return v.toFixed(2); }
+function sizeStr(b) { const s = b.getSize(new THREE.Vector3()); return `${fmt(s.x)} × ${fmt(s.y)} × ${fmt(s.z)}`; }
+
+async function showSingle(name) {
+  const info = await loadGLB(name);
+  const spec = SPEC[name];
+  const hud = [];
+  if (!info) { document.getElementById('hud').innerHTML = `<b>${name}</b>\n<span class="bad">assets/models/${name}.glb not found</span>`; return; }
+  world.add(info.root);
+  animated.push({ obj: info.root, kind: spec?.anim, base: info.root.position.clone() });
+  const actual = new THREE.Box3().setFromObject(info.root);
+  focus.copy(actual);
+  if (spec) {
+    const eb = new THREE.Box3(new THREE.Vector3(...spec.box[0]), new THREE.Vector3(...spec.box[1]));
+    focus.union(eb);
+    boxes.push(boxHelper(spec.box[0], spec.box[1], '#5fe36b'));
+  }
+  boxes.push(boxHelper(actual.min.toArray(), actual.max.toArray(), '#ffb347', true));
+  boxes.forEach((b) => world.add(b));
+  const ext = focus.getSize(new THREE.Vector3()).length();
+  world.add(originMarker(ext));
+  const fy = Math.min(0, focus.min.y);
+  const fa = frontArrow(Math.max(0.25, ext * 0.25), Math.max(focus.max.z, 0) + 0.05); fa.position.y = fy; world.add(fa);
+  world.add(floorHelpers(Math.max(Math.abs(focus.min.x), Math.abs(focus.max.x), Math.abs(focus.min.z), Math.abs(focus.max.z)) + 0.6, fy));
+  const f2 = focus.clone(); f2.expandByPoint(new THREE.Vector3(0, 0, Math.max(focus.max.z, 0) + ext * 0.4));
+  frame(f2);
+  const ok = (v, lim) => `<span class="${v <= lim ? 'ok' : 'bad'}">${v}</span>`;
+  hud.push(`<b>${name}</b>  <span class="dim">${(info.bytes / 1024).toFixed(0)} KB</span>`);
+  hud.push(`triangles  ${ok(Math.round(info.tris), 5000)} <span class="dim">/ 5000</span>`);
+  hud.push(`GLB size   ${sizeStr(actual)} m`);
+  if (spec) {
+    const es = new THREE.Box3(new THREE.Vector3(...spec.box[0]), new THREE.Vector3(...spec.box[1]));
+    hud.push(`spec size  ${sizeStr(es)} m`);
+    hud.push(`min ${actual.min.toArray().map(fmt).join(', ')}\nmax ${actual.max.toArray().map(fmt).join(', ')}`);
+    hud.push(`pivot      ${spec.pivot}`);
+    if (spec.anim) hud.push(`anim test  ${spec.anim}`);
+  }
+  hud.push(`materials  ${info.mats.map((m) => (m.startsWith('Emissive_') ? `<span style="color:#ffb347">${m}</span>` : m)).join(', ')}`);
+  document.getElementById('hud').innerHTML = hud.join('\n');
+  return { name, tris: info.tris, bytes: info.bytes, min: actual.min.toArray(), max: actual.max.toArray(), mats: info.mats };
+}
+
+async function showAssembly(id) {
+  const asm = ASSEMBLIES[id];
+  const lines = [`<b>${id.slice(1)} assembly</b>`, `<span class="dim">${asm.note}</span>`];
+  for (const [name, pos, kind] of asm.parts) {
+    const info = await loadGLB(name);
+    if (!info) { lines.push(`<span class="bad">${name}.glb missing</span>`); continue; }
+    info.root.position.set(...pos);
+    world.add(info.root);
+    animated.push({ obj: info.root, kind, base: info.root.position.clone() });
+    lines.push(`${name.padEnd(12)} ${Math.round(info.tris)} tris  ${(info.bytes / 1024).toFixed(0)} KB`);
+    if (asm.shaft && kind) {
+      const g = new THREE.CylinderGeometry(0.06, 0.06, 1, 16); g.rotateX(Math.PI / 2); g.translate(0, 0, 0.5);
+      shaft = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#8c939a', metalness: 0.85, roughness: 0.35 }));
+      shaft.position.set(0, asm.shaft.y, asm.shaft.z0);
+      shaft.userData.head = info.root;
+      shaft.castShadow = true;
+      world.add(shaft);
+    }
+    const om = originMarker(0.6); om.position.set(...pos); world.add(om);
+  }
+  focus = new THREE.Box3().setFromObject(world);
+  world.add(floorHelpers(Math.max(-focus.min.x, focus.max.x, -focus.min.z, focus.max.z) + 0.6));
+  world.add(frontArrow(0.6, focus.max.z + 0.1));
+  const f2 = focus.clone(); f2.expandByPoint(new THREE.Vector3(0, 0, focus.max.z + 0.8));
+  frame(f2);
+  document.getElementById('hud').innerHTML = lines.join('\n');
+  return { name: id };
+}
+
+async function showAll(names) {
+  const cols = 6; const gap = 0.6;
+  const infos = [];
+  for (const n of names) { const i = await loadGLB(n); if (i) infos.push([n, i]); }
+  let x = 0; let z = 0; let rowDepth = 0; let col = 0; const rows = [];
+  let row = [];
+  for (const [n, info] of infos) {
+    const b = new THREE.Box3().setFromObject(info.root);
+    const s = b.getSize(new THREE.Vector3());
+    row.push({ n, info, b, s });
+    if (row.length === cols) { rows.push(row); row = []; }
+  }
+  if (row.length) rows.push(row);
+  const lines = ['<b>all models</b>  <span class="dim">(front = +Z, toward the camera)</span>'];
+  for (const r of rows) {
+    const width = r.reduce((a, e) => a + Math.max(e.s.x, 0.4) + gap, -gap);
+    x = -width / 2;
+    rowDepth = Math.max(...r.map((e) => e.s.z));
+    for (const e of r) {
+      const w = Math.max(e.s.x, 0.4);
+      const cx = x + w / 2;
+      e.info.root.position.set(cx, -Math.min(0, e.b.min.y), z);
+      world.add(e.info.root);
+      const l = label(e.n, '#ffd08a', 0.14);
+      l.position.set(cx, -0.02, z + e.s.z / 2 + 0.25);
+      world.add(l);
+      const o = originMarker(0.4); o.position.copy(e.info.root.position); world.add(o);
+      x += w + gap;
+      lines.push(`${e.n.padEnd(16)} ${String(Math.round(e.info.tris)).padStart(5)} tris ${String((e.info.bytes / 1024).toFixed(0)).padStart(4)} KB`);
+    }
+    z -= rowDepth + gap * 2;
+  }
+  focus = new THREE.Box3().setFromObject(world);
+  world.add(floorHelpers(Math.max(-focus.min.x, focus.max.x, -focus.min.z, focus.max.z) + 0.5));
+  frame(focus);
+  document.getElementById('hud').innerHTML = lines.join('\n');
+  return { name: 'all', count: infos.length };
+}
+
+// ---- side list
+const available = await manifestModels();
+const list = document.getElementById('list');
+const link = (m, text, cls = '') => { const a = document.createElement('a'); a.href = `?m=${encodeURIComponent(m)}&view=${view}`; a.textContent = text; a.className = cls + (m === sel ? ' on' : ''); list.append(a); };
+link('all', 'all models');
+list.insertAdjacentHTML('beforeend', '<div class="sep">assemblies</div>');
+for (const id of Object.keys(ASSEMBLIES)) link(id, id.slice(1));
+list.insertAdjacentHTML('beforeend', '<div class="sep">parts</div>');
+for (const n of Object.keys(SPEC)) link(n, n, available.includes(n) ? '' : 'missing');
+
+const toggles = { 'b-anim': () => (animOn = !animOn), 'b-bloom': () => (bloomOn = !bloomOn), 'b-boxes': () => { boxesOn = !boxesOn; } };
+for (const [id, fn] of Object.entries(toggles)) document.getElementById(id).onclick = () => { fn(); syncButtons(); };
+for (const b of document.querySelectorAll('[data-view]')) b.onclick = () => { view = b.dataset.view; frame(focus.clone().expandByScalar(0.2)); syncButtons(); };
+function syncButtons() {
+  document.getElementById('b-anim').classList.toggle('on', animOn);
+  document.getElementById('b-bloom').classList.toggle('on', bloomOn);
+  document.getElementById('b-boxes').classList.toggle('on', boxesOn);
+  for (const b of document.querySelectorAll('[data-view]')) b.classList.toggle('on', b.dataset.view === view);
+  boxes.forEach((b) => { b.visible = boxesOn; });
+}
+
+let result;
+if (sel === 'all') result = await showAll(Object.keys(SPEC).filter((n) => available.includes(n)));
+else if (ASSEMBLIES[sel]) result = await showAssembly(sel);
+else result = await showSingle(sel);
+syncButtons();
+
+const clock = new THREE.Clock();
+function tick() {
+  const t = fixedT ?? clock.getElapsedTime();
+  if (animOn || fixedT !== null) for (const a of animated) animate(a.obj, a.kind, t, a.base);
+  if (shaft) shaft.scale.z = Math.max(0.01, shaft.userData.head.position.z - shaft.position.z);
+  if (bloomOn) composer.render(); else renderer.render(scene, camera);
+}
+renderer.setAnimationLoop(tick);
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
+});
+tick();
+window.__viewer = { done: true, result };
+</script>
+</body>
+</html>
