@@ -52,11 +52,29 @@ the same numbers and pacing as the browser build (§11), leaves, rejoins later a
 | Tool | Use |
 |---|---|
 | **Roblox Studio** | The place: hub + 8 space templates, lighting, testing (Test → Clients and Servers, 8 players). |
-| **Rojo** | Sync Luau source files from this repo into Studio, so the agent edits files, not the Studio UI. |
+| **Rojo** | Sync Luau source files from this repo into Studio, so the agent edits files, not the Studio UI. **Owns all code.** |
+| **Roblox Studio MCP** (built into Studio: Assistant → Manage MCP Servers) | Lets the agent work in the live Studio session: read the game tree, insert / place models, run code, start/stop playtests, read console output. **Used for world building and testing only.** |
 | **Luau** (`--!strict` where practical) | All game code. |
 | **Wally** (optional) | Packages, e.g. **ProfileStore** for session-locked saves. |
 | **Blender** | Models. This repo already builds 20 models procedurally: `tools/blender/` (`build_all.sh`). |
 | **selene / StyLua** (optional) | Lint / format. |
+
+### Workflow: Rojo for code, Studio MCP for the world
+
+The two tools do different jobs. Keep them apart so code and place edits never collide:
+
+1. **Rojo owns every script.** All Luau lives in `roblox/src/` and syncs into `ServerScriptService`,
+   `ReplicatedStorage` and `StarterPlayerScripts`. Every code change is a file diff in git.
+2. **The Studio MCP builds and tests the world:** lay out the hub and the 8 claim spaces, import and place the
+   Blender models, set up lighting, then start a playtest (8 players: Test → Clients and Servers), read the console
+   output and fix bugs in the **Rojo files**.
+3. **Rule: never write or edit game code through the MCP.** Its script edits live only inside the place file —
+   not in git, easy to lose or overwrite on the next Rojo sync. If the MCP reveals a code bug, fix it in
+   `roblox/src/`.
+4. **Back up the world:** save the place as text (`roblox/place/BedrockVault.rbxlx`) and commit it at the end of
+   each milestone, so the hub, spaces and placed models are versioned too.
+5. Check current MCP tool names in Roblox's docs before relying on them; the built-in server replaced Roblox's
+   older standalone `studio-rust-mcp-server`.
 
 Suggested repo layout (new top-level folder, does not touch the browser build):
 
@@ -86,6 +104,7 @@ roblox/
       Panels/ (Cards, Forge, Shop, Fuser, ChestReveal, Pad)
       Tutorial.luau              guide pages + one-time tips (text from src/ui/tutorial.js)
       AudioController.luau
+  place/BedrockVault.rbxlx      the world (hub, 8 spaces, placed models, lighting) — saved from Studio, committed per milestone
   assets/                       exported FBX / textures for import (see §8)
 tools/roblox/balance-to-luau.mjs  writes roblox/src/shared/Balance.luau from docs/roblox/balance.json
 ```
@@ -224,6 +243,7 @@ From a fresh save (numbers from the browser playtest, `tests/playtest.mjs`):
 ## 12. Working notes for the agent
 
 - Work milestone by milestone; keep each change small and testable in Studio.
+- Code only through Rojo files; the Studio MCP is for world building, placing models and running playtests (§3).
 - Read the JS source for each rule before writing its Luau port; keep function names recognizable
   (`swingImpact`, `applyDamage`, `rollChest`, `fuseCards`, …).
 - Never hand-edit numbers in Luau: change `src/core/data.js`, re-run `node scripts/export-balance.mjs`, regenerate.
