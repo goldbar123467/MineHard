@@ -8,6 +8,7 @@ import { LAYOUT } from '../core/data.js';
 import { M } from './mats.js';
 import { rng } from './tex.js';
 import { floorY, wallRadiusAt, ceilingAt } from './terrain.js';
+import { mouthFrames, groundY, nearMouth } from './rooms/mouths.js';
 
 const geoCache = new Map();
 function cg(key, fn) { if (!geoCache.has(key)) geoCache.set(key, fn()); return geoCache.get(key); }
@@ -149,8 +150,9 @@ export function makeMinecart() {
   return g;
 }
 
-/** Two steel rails + sleepers along a flat curve (array of Vector3, y ignored). */
-export function makeRails(curve, length) {
+/** Two steel rails + sleepers along a flat curve. heightAt(x, z) gives the ground under the track (default: the
+ *  mine floor with the tunnel corridors flattened). */
+export function makeRails(curve, length, heightAt = groundY) {
   const g = new THREE.Group(); g.name = 'rails';
   const N = Math.ceil(length / 0.25);
   const gauge = 0.45;
@@ -164,7 +166,7 @@ export function makeRails(curve, length) {
       const t = curve.getTangentAt(i / N);
       const n = new THREE.Vector3().crossVectors(up, t).normalize();
       const c = p.clone().addScaledVector(n, side * gauge);
-      const w = 0.035, h = 0.07, y0 = floorY(c.x, c.z) + 0.07;
+      const w = 0.035, h = 0.07, y0 = heightAt(c.x, c.z) + 0.07;
       for (const [ox, oy] of [[-w, 0], [-w, h], [w, h], [w, 0]]) { const q = c.clone().addScaledVector(n, ox); pos.push(q.x, y0 + oy, q.z); }
     }
     for (let i = 0; i < N; i++) {
@@ -184,7 +186,7 @@ export function makeRails(curve, length) {
   for (let i = 0; i < S; i++) {
     const u = (i + 0.5) / S;
     const p = curve.getPointAt(u), t = curve.getTangentAt(u);
-    m4.compose(new THREE.Vector3(p.x, floorY(p.x, p.z) + 0.035, p.z), new THREE.Quaternion().setFromAxisAngle(up, Math.atan2(t.x, t.z) + Math.PI / 2 + (i % 3 - 1) * 0.04), new THREE.Vector3(1, 1, 1));
+    m4.compose(new THREE.Vector3(p.x, heightAt(p.x, p.z) + 0.035, p.z), new THREE.Quaternion().setFromAxisAngle(up, Math.atan2(t.x, t.z) + Math.PI / 2 + (i % 3 - 1) * 0.04), new THREE.Vector3(1, 1, 1));
     sl.setMatrixAt(i, m4);
   }
   sl.receiveShadow = true;
@@ -233,8 +235,8 @@ export function placeProps(ctx, root) {
   const polar = (deg, r) => { const th = THREE.MathUtils.degToRad(deg); return new THREE.Vector3(Math.sin(th) * r, 0, Math.cos(th) * r); };
   const faceCenter = (obj) => { obj.rotation.y = Math.atan2(-obj.position.x, -obj.position.z); };
 
-  // ---- timber supports along the walls, each with a hanging lantern
-  const supportAngles = [0, 92, -92, 148, -148, 180];
+  // ---- timber supports along the walls, each with a hanging lantern (180° is The Deep's tunnel mouth now)
+  const supportAngles = [0, 92, -92, 148, -148];
   for (const a of supportAngles) {
     const th = THREE.MathUtils.degToRad(a);
     const r = Math.min(15.25, wallRadiusAt(1.8, th) - 0.45);
@@ -260,8 +262,9 @@ export function placeProps(ctx, root) {
     { a: -66, r: 13.7, kind: 'barrel' }, { a: -70, r: 14.3, kind: 'barrel' }, { a: -75, r: 13.9, kind: 'crate' }, { a: -75, r: 13.9, kind: 'crate', stack: true },
     { a: 64, r: 14.0, kind: 'crate' }, { a: 70, r: 13.6, kind: 'barrel' }, { a: 73, r: 14.4, kind: 'crate' },
     { a: 17, r: 14.2, kind: 'crate' }, { a: 20, r: 13.5, kind: 'barrel' }, { a: -17, r: 14.1, kind: 'crate' }, { a: -15, r: 14.4, kind: 'crate', stack: true },
-    { a: 122, r: 14.1, kind: 'barrel' }, { a: 126, r: 14.4, kind: 'crate' }, { a: -118, r: 14.0, kind: 'crate' }, { a: -122, r: 14.3, kind: 'barrel' },
-    { a: -112, r: 13.6, kind: 'barrel' },
+    // beside the tunnel mouths (112° Polishing Works, −112° Gem Market) — the mouths themselves stay clear
+    { a: 130, r: 14.3, kind: 'barrel' }, { a: 133, r: 14.5, kind: 'crate' }, { a: -131, r: 14.2, kind: 'crate' }, { a: -134, r: 14.5, kind: 'barrel' },
+    { a: -95.5, r: 14.6, kind: 'barrel' },
   ];
   let seed = 1;
   // graphics tier: keep a deterministic share of the decorative piles / wall crystals (fewer meshes + triangles)
@@ -280,15 +283,19 @@ export function placeProps(ctx, root) {
     obj.traverse((o) => { if (o.isMesh) o.castShadow = false; });
   }
 
-  // ---- rails + minecart at the back (behind the rock)
-  const railPts = [150, 165, 180, 195, 210, 222].map((a, i) => polar(a, 13.3 + (i === 5 ? 0.9 : 0) + Math.sin(i) * 0.15));
-  railPts.push(polar(228, 15.8));
+  // ---- rails + minecart at the back: the track comes out of The Deep's tunnel (180°), sweeps around behind the
+  // rock and runs into the wall at 230°; the cart waits off to the side so the mouth stays clear
+  const deep = mouthFrames().find((m) => m.t.to === 'arena');
+  const railPts = [];
+  if (deep) railPts.push(deep.frame.toWorld(0, 0, 0.25), deep.frame.toWorld(0, 0, 1.4));
+  for (const [a, r] of [[186, 13.55], [197, 13.2], [209, 13.15], [220, 13.5]]) railPts.push(polar(a, r));
+  railPts.push(polar(229, 15.8));
   const curve = new THREE.CatmullRomCurve3(railPts);
   const rails = makeRails(curve, curve.getLength());
   root.add(rails);
   const cart = makeMinecart();
   {
-    const u = 0.42;
+    const u = 0.66;
     const p = curve.getPointAt(u), t = curve.getTangentAt(u);
     cart.position.set(p.x, floorY(p.x, p.z) + 0.07, p.z);
     cart.rotation.y = Math.atan2(t.x, t.z);
@@ -304,7 +311,9 @@ export function placeProps(ctx, root) {
   ];
   for (let i = 0; i < crystalSpots.length; i++) {
     if (!keep(i + 3)) continue;
-    const [a, y] = crystalSpots[i];
+    let [a, y] = crystalSpots[i];
+    // slide clusters off the tunnel portals (they'd poke through the arch / sign)
+    for (let k = 0; k < 4 && y < 6 && nearMouth(a, 14); k++) a += a % 2 ? -8 : 8;
     const th = THREE.MathUtils.degToRad(a);
     const r = wallRadiusAt(y, th) - (y < 0.9 ? 0.6 : 0.25);
     const c = makeCrystalCluster(i + 1);
