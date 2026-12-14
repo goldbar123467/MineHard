@@ -42,7 +42,7 @@ export function freshState() {
       firstSellAt: null, tierCompleteAt: null,
     },
     flags: { tutorialDone: false },
-    settings: { sensitivity: 1, volume: 0.8, showFps: false },
+    settings: { sensitivity: 1, volume: 0.8, music: 0.6, showFps: false },
   };
 }
 

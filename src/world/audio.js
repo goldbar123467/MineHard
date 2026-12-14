@@ -11,12 +11,15 @@
 //                               'anvil' | 'coins' | 'clunk' | 'step' | 'rise' | 'fanfare' | 'ui'   (debug/other modules)
 
 import * as THREE from 'three';
-import { LAYOUT, CARDS } from '../core/data.js';
+import { LAYOUT, CARDS, layerDef } from '../core/data.js';
+import { createMusic } from './music.js';
 
 export function create(ctx) {
   const { state } = ctx;
   let ac = null, master, sfx, revIn, echoIn, amb, analyser = null;
   let noiseBuf = null, brownBuf = null;
+  let music = null, musicVol = null;
+  const musicLevel = () => { const v = Number(state.settings?.music); return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.6; };
   let voices = 0;
   const MAX_VOICES = 90;
   const loops = {};
@@ -67,6 +70,10 @@ export function create(ctx) {
     const elp = ac.createBiquadFilter(); elp.type = 'lowpass'; elp.frequency.value = 1900;
     const eOut = ac.createGain(); eOut.gain.value = 0.32;
     echoIn.connect(dl); dl.connect(elp); elp.connect(fb); fb.connect(dl); elp.connect(eOut); eOut.connect(master);
+    // cozy background music: its own volume, shares the cave reverb
+    musicVol = ac.createGain(); musicVol.gain.value = musicLevel() * 0.9; musicVol.connect(master);
+    music = createMusic(ac, musicVol, revIn);
+    setMusicMood(state.rock?.tier ?? 1, state.rock?.layer ?? 0);
     buildLoops();
     return true;
   }
@@ -159,19 +166,25 @@ export function create(ctx) {
     if (echo) { const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400; lp.connect(sfx); dest = lp; setTimeout(() => lp.disconnect(), 3500); }
     const c = chan({ gain: echo ? 0.55 : 1, rev: 0.14 + 0.38 * h + (echo ? 0.3 : 0), echo: echo ? 0.5 : 0.1 + 0.15 * h, dest, life: 3 });
     // crack transient
-    noise(t, 0.03 + 0.03 * h, { gain: 0.42 * (1 - 0.35 * h) * (crit ? 1.5 : 1), filters: [{ type: 'highpass', f: 1900 * pm, q: 0.7 }], dest: c });
+    noise(t, 0.03 + 0.03 * h, { gain: 0.2 * (1 - 0.35 * h) * (crit ? 1.5 : 1), filters: [{ type: 'bandpass', f: 1300 * pm, q: 0.7 }, { type: 'lowpass', f: 2600 }], dest: c });
     // stone body
     noise(t, 0.12 + 0.22 * h, { gain: 0.5, filters: [{ type: 'bandpass', f: 760 * pm, f2: 380 * pm, q: 1.3 }], dest: c });
     // low thump → heavier with damage
     tone(t, 0.14 + 0.3 * h, { f: 150 * pm, f2: 46 * pm, gain: 0.5 + 0.45 * h, dest: c });
     if (h > 0.25) tone(t, 0.3 + 0.8 * h, { f: 62 * pm, f2: 30, gain: 0.55 * h, a: 0.01, dest: c });
     // rumble tail
-    if (h > 0.35) noise(t + 0.02, 0.5 + 1.3 * h, { gain: 0.42 * h * h, a: 0.04, brown: true, filters: [{ type: 'lowpass', f: 160 + 80 * h, q: 0.6 }], dest: c });
+    if (h > 0.35) noise(t + 0.02, 0.5 + 1.3 * h, { gain: 0.3 * h * h, a: 0.04, brown: true, filters: [{ type: 'lowpass', f: 160 + 80 * h, q: 0.6 }], dest: c });
+    // cozy: a soft wooden 'tok' tuned to the music's current chord, so mining plays along with the soundtrack
+    if (!echo && music) {
+      const f = music.chordTone(source === 'machine' ? 0 : 1);
+      tone(t, 0.45, { f, gain: 0.07, a: 0.003, dest: c });
+      tone(t, 0.18, { f: f * 3.99, gain: 0.012, a: 0.002, dest: c });
+    }
     // stone ticks / debris patter
-    const ticks = 2 + Math.round(Math.random() * 3 + h * 4);
+    const ticks = 1 + Math.round(Math.random() * 2 + h * 2);
     for (let i = 0; i < ticks; i++) {
       const tt = t + rand(0.02, 0.14 + 0.35 * h);
-      noise(tt, rand(0.004, 0.012), { gain: rand(0.05, 0.14) * (1 - 0.3 * h), filters: [{ type: 'bandpass', f: rand(2200, 5200) * (1 - 0.25 * h), q: 2.5 }], dest: c });
+      noise(tt, rand(0.004, 0.012), { gain: rand(0.03, 0.07) * (1 - 0.3 * h), filters: [{ type: 'bandpass', f: rand(1200, 2800) * (1 - 0.25 * h), q: 2.5 }], dest: c });
     }
     // crystal core: glassy shimmer on every hit
     if (layer === 3) bell(t + 0.005, rand(1500, 1900), { ratios: [1, 1.51, 2.24, 3.1], gains: [0.5, 0.35, 0.25, 0.15], decay: 0.55, gain: 0.08, dest: c });
@@ -207,13 +220,15 @@ export function create(ctx) {
     tone(t, 2.0, { f: 78, f2: 26, gain: 0.95, a: 0.005, dest: c });
     tone(t, 1.2, { f: 160, f2: 50, gain: 0.4, dest: c });
     noise(t, 1.4, { gain: 0.65, filters: [{ type: 'lowpass', f: 1400, f2: 180, q: 0.5 }], dest: c });
-    noise(t, 0.06, { gain: 0.6, filters: [{ type: 'highpass', f: 1500 }], dest: c });
+    noise(t, 0.06, { gain: 0.25, filters: [{ type: 'bandpass', f: 1200, q: 0.6 }], dest: c });
     noise(t + 0.05, 3.2, { gain: 0.5, a: 0.1, brown: true, filters: [{ type: 'lowpass', f: 140, q: 0.7 }], dest: c });
-    for (let i = 0; i < 70; i++) {
+    for (let i = 0; i < 30; i++) {
       const tt = t + 0.05 + Math.pow(Math.random(), 1.8) * 2.4;
-      const big = Math.random() < 0.25;
-      noise(tt, big ? rand(0.04, 0.09) : rand(0.006, 0.03), { gain: big ? rand(0.12, 0.25) : rand(0.04, 0.12), filters: [{ type: 'bandpass', f: big ? rand(250, 900) : rand(1500, 5000), q: 1.4 }], dest: c });
+      const big = Math.random() < 0.3;
+      noise(tt, big ? rand(0.04, 0.09) : rand(0.006, 0.03), { gain: big ? rand(0.1, 0.2) : rand(0.03, 0.08), filters: [{ type: 'bandpass', f: big ? rand(250, 900) : rand(1000, 2600), q: 1.4 }], dest: c });
     }
+    // reward swell: a soft major chord blooming out of the rumble
+    if (music) [0, 4, 7, 11, 14].forEach((s, i) => tone(t + 0.35 + i * 0.09, 3.2, { type: 'triangle', f: music.chordTone(1) * Math.pow(2, s / 12) / 2, gain: 0.035, a: 0.6, lp: 1600, dest: c }));
     if (layer === 3) {
       for (let i = 0; i < 14; i++) bell(t + 0.05 + i * 0.045 + Math.random() * 0.04, rand(1200, 3800), { ratios: [1, 2.76], gains: [1, 0.4], decay: rand(0.6, 1.4), gain: 0.06, dest: c });
     }
@@ -441,9 +456,9 @@ export function create(ctx) {
 
   // ------------------------------------------------------------------------------------------ events
   const on = (name, fn) => ctx.events.on(name, (p) => { try { fn(p || {}); } catch (e) { if (!on.warned) { on.warned = true; console.warn('[audio] handler', name, e); } } });
-  on('game:start', () => { resume(); });
+  on('game:start', () => { resume(); music?.start(); });
   for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, () => { if (ac && ac.state !== 'running') ac.resume?.().catch?.(() => {}); }, { passive: true });
-  on('settings:changed', () => { if (master) master.gain.setTargetAtTime(vol() * 0.9, ac.currentTime, 0.05); });
+  on('settings:changed', () => { if (master) master.gain.setTargetAtTime(vol() * 0.9, ac.currentTime, 0.05); if (musicVol) musicVol.gain.setTargetAtTime(musicLevel() * 0.9, ac.currentTime, 0.2); });
   on('player:swing', (e) => play('swing', { index: e.swingIndex }));
   on('rock:hit', (e) => {
     if (e.source === 'machine') return; // machines have their own voices
@@ -477,7 +492,7 @@ export function create(ctx) {
   });
   on('machine:idle', (e) => { const L = loops[e.machine?.type]; if (L && e.idle) L.last = -10; });
   on('player:step', (e) => play('step', { sprint: !!e.sprint }));
-  on('rock:layerStart', (e) => { if (!e.fromLoad) play('rise', { layer: e.layerIndex ?? 0 }); });
+  on('rock:layerStart', (e) => { setMusicMood(e.tier ?? state.rock?.tier ?? 1, e.layerIndex ?? 0); if (!e.fromLoad) play('rise', { layer: e.layerIndex ?? 0 }); });
   on('tier:complete', () => setTimeout(() => play('fanfare'), 900));
   on('ui:panelOpen', () => play('ui', { open: true }));
   on('ui:panelClose', () => play('ui', { open: false }));
@@ -487,7 +502,19 @@ export function create(ctx) {
   // ------------------------------------------------------------------------------------------ update (loops, ambience)
   let nextDrip = 3, nextRumble = 25, crackle = 0;
   const forgePos = new THREE.Vector3(LAYOUT.forge.x, 0.8, LAYOUT.forge.z);
+  // each rock type gives the music its own key + colour; crystal cores add music-box sparkle
+  const TYPE_ROOT = { copper_shale: 57, iron_slate: 55, tin_basalt: 52, cobalt_granite: 54, emerald_basalt: 59, frost_shale: 61,
+    ruby_magma: 53, void_granite: 56, gold_lode: 60, amethyst_core: 58, sapphire_core: 54, ruby_core: 56, sunstone_core: 60 };
+  function setMusicMood(tier, layer) {
+    if (!music) return;
+    try {
+      const L = layerDef(tier, layer);
+      music.setMood({ root: TYPE_ROOT[L.typeKey] ?? 57, bright: L.rockRarity === 'common' ? 0 : L.rockRarity === 'rare' ? 0.4 : 1, crystal: L.style === 'crystal' });
+    } catch { /* optional */ }
+  }
+
   function update(dt) {
+    music?.update(dt);
     if (!running()) return;
     const t = ac.currentTime;
     const now = performance.now();
@@ -529,5 +556,5 @@ export function create(ctx) {
     return { peak, rms: Math.sqrt(sum / buf.length) };
   }
 
-  return { update, drip, play, resume, meter, get context() { return ac; } };
+  return { update, drip, play, resume, meter, get context() { return ac; }, get music() { return music; } };
 }

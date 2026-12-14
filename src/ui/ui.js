@@ -165,6 +165,8 @@ export function createUI(ctx) {
         el('div.bv-start', { onclick: resume }, 'Back to mining'),
         el('div.bv-row', 'Mouse sensitivity', sens),
         el('div.bv-row', 'Volume', vol),
+        el('div.bv-row', 'Music', el('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(st.music ?? 0.6),
+          oninput: (e) => { st.music = parseFloat(e.target.value); ctx.events.emit('settings:changed', {}); ctx.save.save(); } })),
         ...graphicsRows(),
         el('button.bv-linkbtn', { onclick: (e) => {
           e.stopPropagation();
