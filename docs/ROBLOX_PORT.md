@@ -56,12 +56,22 @@ the same numbers and pacing as the browser build (§11), leaves, rejoins later a
 | **Roblox Studio MCP** (built into Studio: Assistant → Manage MCP Servers) | Lets the agent work in the live Studio session: read the game tree, insert / place models, run code, start/stop playtests, read console output. **Used for world building and testing only.** |
 | **Luau** (`--!strict` where practical) | All game code. |
 | **Wally** (optional) | Packages, e.g. **ProfileStore** for session-locked saves. |
-| **Blender** | Models. This repo already builds 20 models procedurally: `tools/blender/` (`build_all.sh`). |
+| **Blender** + **Blender MCP** | Models. The agent drives Blender live through the Blender MCP (model, look at the viewport, export). This repo already builds 20 models from scripts: `tools/blender/` (`build_all.sh`). |
 | **selene / StyLua** (optional) | Lint / format. |
 
-### Workflow: Rojo for code, Studio MCP for the world
+### Workflow: Blender MCP for models, Rojo for code, Studio MCP for the world
 
-The two tools do different jobs. Keep them apart so code and place edits never collide:
+Three tools, three jobs. Keep them apart so models, code and place edits never collide:
+
+0. **The Blender MCP makes the models.** Use it to model and iterate with visual feedback (rock styles + split
+   halves, crack/vein meshes, any new station or machine). Rules:
+   - every model that ships must be **reproducible from a committed source**: either a Python script in
+     `tools/blender/models/` (preferred — same style as the existing 20) or a committed `.blend` in
+     `roblox/blender/`;
+   - follow `docs/MODELS.md` (pivots, front = +Z, sizes) and stay well under Roblox's per-mesh triangle limit;
+   - export **FBX (or GLB)** to `roblox/assets/models/` and commit the exports with the source.
+   Then import them into Studio (3D Importer). If the Studio MCP can't import local files, import by hand once
+   (or upload via Open Cloud) and let the MCP place and arrange them.
 
 1. **Rojo owns every script.** All Luau lives in `roblox/src/` and syncs into `ServerScriptService`,
    `ReplicatedStorage` and `StarterPlayerScripts`. Every code change is a file diff in git.
