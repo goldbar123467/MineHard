@@ -36,6 +36,7 @@ import { create as createShop } from './economy/shop.js';
 import { create as createMachines } from './economy/machines.js';
 
 const params = new URLSearchParams(location.search);
+const errorsSeen = new Set();
 
 // ---------------------------------------------------------------------------- renderer
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -59,7 +60,13 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  ctx.world?.resize?.(window.innerWidth, window.innerHeight);
 });
+/** world.render() (agent 5) owns post-processing; falls back to a plain render. */
+function render() {
+  if (ctx.world?.render) { try { ctx.world.render(); return; } catch (err) { if (!errorsSeen.has('render')) { errorsSeen.add('render'); console.error('[main] world.render threw', err); } } }
+  renderer.render(scene, camera);
+}
 
 // ---------------------------------------------------------------------------- shared context
 const events = createEvents();
@@ -129,8 +136,6 @@ events.emit('save:loaded', { fresh: !hadSave });
 // ---------------------------------------------------------------------------- loop
 let started = false;
 events.on('game:start', () => { started = true; });
-const errorsSeen = new Set();
-
 function tick(dt) {
   ctx.time.dt = dt;
   ctx.time.now += dt;
@@ -151,7 +156,7 @@ function frame(now) {
   // keep big time-scaled steps stable
   const steps = Math.max(1, Math.ceil(dt / 0.05));
   for (let i = 0; i < steps; i++) tick(dt / steps);
-  renderer.render(scene, camera);
+  render();
 }
 requestAnimationFrame(frame);
 
@@ -177,7 +182,7 @@ window.__bv = {
     swing() { return ctx.pickaxe.swing(); },
     interact() { return ctx.interact.trigger(); },
     /** Advance the simulation synchronously by `seconds` (fixed 1/60 steps). */
-    step(seconds) { const n = Math.round(seconds * 60); for (let i = 0; i < n; i++) tick(1 / 60); renderer.render(scene, camera); },
+    step(seconds) { const n = Math.round(seconds * 60); for (let i = 0; i < n; i++) tick(1 / 60); render(); },
     setTimeScale(s) { ctx.time.timeScale = s; },
     give({ gold = 0, shards = 0 } = {}) { ctx.actions.addGold(gold); ctx.actions.addShards(shards); },
     snapshot() { return JSON.parse(JSON.stringify(state)); },

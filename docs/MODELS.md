@@ -1,0 +1,35 @@
+# Model part spec (Blender GLBs ↔ procedural fallbacks)
+
+Every model exists twice: a procedural Three.js version (always works) and an optional GLB in
+`assets/models/<name>.glb` that replaces it through `ctx.assets.swapIn(name, group)`. For that swap to keep
+animations working, both versions follow this spec exactly.
+
+**Convention (Three.js / glTF space):** meters, +Y up, the model's FRONT faces **+Z**. Origin = pivot listed below.
+In Blender (Z up) model the front facing **−Y**; the glTF exporter (+Y up) turns Blender −Y into glTF +Z.
+Keep each part < 5k triangles. PBR materials only (base color / metallic / roughness / emissive); glowing
+surfaces use emission so bloom picks them up. Name glowing materials with an `Emissive_` prefix.
+
+| GLB name | Who swaps it in (group) | Origin / pivot | Approx size W×H×D (m) | Animation in game |
+|---|---|---|---|---|
+| `pickaxe` | agent 1 — viewmodel holder | grip point at the bottom of the handle | handle along +Y, 0.9 long; head crosses the top (y≈0.8) along Z: sharp pick point toward +Z, flat chisel toward −Z, head length 0.62 | whole group swings |
+| `chest_base` | agent 2 — `chest.base` | floor center of the chest | 1.3 × 0.75 × 0.9 | static |
+| `chest_lid` | agent 2 — `chest.lid`, placed at (0, 0.75, −0.45) | the hinge line (back-top edge of the base) | lid spans z 0 → +0.9, y 0 → 0.35, x ±0.65 | rotates about X (negative = opens) |
+| `forge` | agent 5 | floor center | 2.6 × 2.8 × 1.6 (furnace, chimney hood, anvil on the side) | static; coals use `Emissive_Coals` |
+| `shop_counter` | agent 5 | floor center | 2.8 × 2.6 × 1.3 (counter top at y≈1.05, sign/awning above) | static |
+| `pad` | agent 5 | floor center | radius 1.15, height 0.12 | static |
+| `piston_base` | agent 5 — machine root | floor center | 1.2 × 1.6 × 1.3 | static |
+| `piston_head` | agent 5 — head group at the end of a procedural shaft | back face center of the hammer head | 0.5 × 0.5 × 0.45, striking face toward +Z | slides along +Z to the rock |
+| `drill_base` | agent 5 — machine root | floor center | 1.2 × 1.5 × 1.3 | static |
+| `drill_bit` | agent 5 — bit group at the end of a procedural shaft | back of the bit (where it meets the shaft) | spiral cone along +Z, length 0.9, radius 0.28 | spins about Z |
+| `laser_base` | agent 5 — machine root | floor center | 1.0 × 1.0 × 1.0 | static |
+| `laser_head` | agent 5 — head group at (0, 1.25, 0) | the turret's pivot center | barrel along +Z, ~0.9 long | yaw/pitch to aim; beam is procedural |
+| `lantern` | agent 5 | the hanging hook at the top | 0.25 × 0.45 × 0.25 (hangs down −Y) | static; glass `Emissive_Glass` |
+| `crate` | agent 5 | floor center | 0.9 cube | static |
+| `barrel` | agent 5 | floor center | 0.6 diameter × 0.9 | static |
+| `support_beam` | agent 5 | floor center | timber frame: two posts + cross beam, 3.2 × 3.6 × 0.35 | static |
+| `minecart` | agent 5 | floor center | 1.0 × 0.9 × 1.4 | static |
+| `crystal_cluster` | agent 5 | base center | ~0.8 × 1.0 × 0.8, pale crystals with emission (tinted in game) | static |
+
+Machines: the procedural shaft between `*_base` and the tool head stretches so the tool reaches the rock
+(`target` from machines.js), because the rock shrinks layer by layer and the pads sit ~2.5–3.5 m from its surface.
+The giant rock itself is always procedural (damage shader + splitting).

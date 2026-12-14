@@ -1,55 +1,96 @@
-// BEDROCK VAULT — optional GLB model overrides. OWNER: lead.
+// BEDROCK VAULT — optional art assets: card pictures + GLB models. OWNER: lead.
 //
-// Every model in the game is procedural. If a file assets/models/<name>.glb exists AND is listed in
-// assets/models/manifest.json (e.g. ["pickaxe", "chest", "piston"]), ctx.assets.swapIn(name, group)
-// replaces the procedural children of `group` with the GLB, scaled to fit the procedural bounds.
-// Standard names: pickaxe, chest, forge, shop_counter, pad, piston, drill, laser.
-// Animated parts still work as long as the modules keep animating `group` itself.
+// Everything in the game has a procedural fallback, so the game runs with an empty assets/ folder.
+// Drop files in and they are picked up automatically:
+//   assets/cards/<cardId>.(png|webp|jpg)   card illustration (portrait, ~512×640), e.g. assets/cards/heavy_head.png
+//   assets/cards/_back.(png|webp|jpg)      card back
+//   assets/models/<name>.glb               model part, e.g. assets/models/piston_ram.glb (see docs/MODELS.md)
+//
+// Discovery: assets/manifest.json = { cards: [file...], models: [file...] }. The dev server (server.mjs)
+// generates it live; `npm run build` inlines every asset into the single-file build; `npm run manifest`
+// writes a static one for other hosts.
+//
+//   ctx.assets.ready                      Promise — manifest loaded
+//   ctx.assets.cardArtURL(id)             → URL string or null (sync; valid after `ready`)
+//   ctx.assets.cardArt(id)                → Promise<HTMLImageElement|null>
+//   ctx.assets.hasModel(name)             → bool (sync; valid after `ready`)
+//   ctx.assets.model(name)                → Promise<THREE.Object3D|null> (fresh clone)
+//   ctx.assets.swapIn(name, group, { fit = false })
+//        If <name>.glb exists, replace `group`'s children with it. fit:false (default) keeps the GLB's own
+//        origin/scale (models authored to docs/MODELS.md spec). fit:true scales/centers it into the
+//        procedural bounds (for third-party models). Returns Promise<boolean>.
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
+const IMG_EXT = ['webp', 'png', 'jpg', 'jpeg'];
+
 export function createAssets() {
   const loader = new GLTFLoader();
-  let manifestP = null;
-  const cache = new Map();
+  const inline = window.__BV_INLINE_ASSETS || null; // { cards: {file: dataURI}, models: {file: dataURI} }
+  let manifest = { cards: [], models: [] };
+  const modelCache = new Map();
+  const imgCache = new Map();
 
-  function manifest() {
-    if (!manifestP) {
-      manifestP = (location.protocol.startsWith('http')
-        ? fetch('assets/models/manifest.json').then((r) => (r.ok ? r.json() : [])).catch(() => [])
-        : Promise.resolve([]));
-    }
-    return manifestP;
+  const ready = (async () => {
+    if (inline) { manifest = { cards: Object.keys(inline.cards || {}), models: Object.keys(inline.models || {}) }; return; }
+    if (!location.protocol.startsWith('http')) return;
+    try {
+      const r = await fetch('assets/manifest.json', { cache: 'no-store' });
+      if (r.ok) { const m = await r.json(); manifest = { cards: m.cards || [], models: m.models || [] }; }
+    } catch { /* no assets */ }
+  })();
+
+  function url(kind, file) { return inline ? inline[kind][file] : `assets/${kind}/${file}`; }
+
+  function cardArtURL(id) {
+    for (const ext of IMG_EXT) { const f = `${id}.${ext}`; if (manifest.cards.includes(f)) return url('cards', f); }
+    return null;
   }
 
-  async function load(name) {
-    const list = await manifest();
-    if (!Array.isArray(list) || !list.includes(name)) return null;
-    if (!cache.has(name)) {
-      cache.set(name, new Promise((res) => loader.load(`assets/models/${name}.glb`, (g) => res(g.scene), undefined, () => res(null))));
+  function cardArt(id) {
+    if (!imgCache.has(id)) {
+      imgCache.set(id, ready.then(() => {
+        const u = cardArtURL(id);
+        if (!u) return null;
+        return new Promise((res) => { const img = new Image(); img.onload = () => res(img); img.onerror = () => res(null); img.src = u; });
+      }));
     }
-    const scene = await cache.get(name);
-    return scene ? scene.clone(true) : null;
+    return imgCache.get(id);
   }
 
-  /** If an override GLB exists, replace group's children with it (fit to the procedural bounding box). */
-  async function swapIn(name, group, { keep = [] } = {}) {
-    const model = await load(name);
-    if (!model) return false;
-    const box = new THREE.Box3().setFromObject(group);
-    const size = box.getSize(new THREE.Vector3());
-    const mbox = new THREE.Box3().setFromObject(model);
-    const msize = mbox.getSize(new THREE.Vector3());
-    const s = Math.min(size.x / msize.x || 1, size.y / msize.y || 1, size.z / msize.z || 1);
-    model.scale.setScalar(s);
-    const center = mbox.getCenter(new THREE.Vector3()).multiplyScalar(s);
-    model.position.set(-center.x, -mbox.min.y * s, -center.z);
-    model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  function hasModel(name) { return manifest.models.includes(`${name}.glb`); }
+
+  async function model(name) {
+    await ready;
+    if (!hasModel(name)) return null;
+    if (!modelCache.has(name)) {
+      modelCache.set(name, new Promise((res) => loader.load(url('models', `${name}.glb`), (g) => res(g.scene), undefined, (e) => { console.warn(`[assets] ${name}.glb failed`, e); res(null); })));
+    }
+    const scene = await modelCache.get(name);
+    if (!scene) return null;
+    const clone = scene.clone(true);
+    clone.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    return clone;
+  }
+
+  async function swapIn(name, group, { fit = false, keep = [] } = {}) {
+    const m = await model(name);
+    if (!m) return false;
+    if (fit) {
+      const box = new THREE.Box3().setFromObject(group);
+      const size = box.getSize(new THREE.Vector3());
+      const mbox = new THREE.Box3().setFromObject(m);
+      const msize = mbox.getSize(new THREE.Vector3());
+      const s = Math.min(size.x / msize.x || 1, size.y / msize.y || 1, size.z / msize.z || 1);
+      m.scale.setScalar(s);
+      const c = mbox.getCenter(new THREE.Vector3()).multiplyScalar(s);
+      m.position.set(-c.x, -mbox.min.y * s, -c.z);
+    }
     for (const c of [...group.children]) if (!keep.includes(c)) group.remove(c);
-    group.add(model);
+    group.add(m);
     return true;
   }
 
-  return { load, swapIn };
+  return { ready, cardArtURL, cardArt, hasModel, model, swapIn };
 }

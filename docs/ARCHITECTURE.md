@@ -80,3 +80,26 @@ Dark industrial cavern, warm amber light (#ffb347) as the UI accent. CSS lives i
 `injectStyle(id, css)`; use the CSS variables from `src/ui/ui.js` (`--bv-amber`, `--bv-panel`, `--bv-text`,
 `--bv-muted`, `--bv-good`, `--bv-bad`, `--bv-gold`, `--bv-shard`) and the `.bv-btn` button classes.
 All audio is synthesized with WebAudio and all models are procedural, so the build runs offline.
+
+## Rendering hook
+
+`main.js` calls `ctx.world.render()` each frame if it exists (agent 5 owns post-processing: EffectComposer,
+bloom, output pass), else `renderer.render(scene, camera)`. On resize it calls `ctx.world.resize(w, h)`.
+Vendored addons: loaders/GLTFLoader, utils/BufferGeometryUtils, geometries/{RoundedBox,Convex}Geometry,
+math/{ConvexHull,ImprovedNoise,SimplexNoise}, postprocessing/{EffectComposer,RenderPass,UnrealBloomPass,
+OutputPass,ShaderPass,Pass,MaskPass,SMAAPass}, shaders/{Copy,LuminosityHighPass,Output,SMAA,FXAA,Vignette}Shader,
+environments/RoomEnvironment.
+
+## Art assets
+
+Optional files in `assets/` replace procedural art (see `src/core/assets.js`, `docs/MODELS.md`,
+`assets/cards/README.md`). The dev server lists them live; `npm run build` inlines them.
+
+## Test hooks (`data-test` attributes)
+
+Agent 6's playtest clicks real UI. Put these attributes on the buttons:
+`chest-collect`, `chest-equip-<uid>`; inventory `equip-<uid>`, `unequip-<uid>`; forge `forge-select-<uid>`,
+`forge-upgrade` (upgrades the selected card; if the forge shows one button per card use `forge-upgrade-<uid>`);
+shop `sell-<uid>`, `sell-dupes`, `buy-<type>`, `machine-upgrade-<uid>`; pad panel `pad-buy-<type>`,
+`pad-place-<type>`, `machine-upgrade-<uid>`; any confirm dialog `confirm-yes`. Panel ids: `chest`, `cards`,
+`forge`, `shop`, `pad`.

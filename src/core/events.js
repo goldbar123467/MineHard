@@ -25,6 +25,9 @@
 //   machine:upgraded    { machine }
 //   machine:strike      { machine, point, normal, amount }   an auto-miner dealt damage
 //   tier:complete       { tier }                             crystal core breached
+//   interact:focus      { id }                               the aimed-at interactable changed (id null = none) — emitted by agent 1
+//   card:flip           { index, card }                      a revealed chest card flipped face-up (emitted by the chest reveal) — audio hook
+//   machine:idle        { machine, idle }                    an auto-miner started/stopped working (no damageable rock) — optional
 //   ui:panelOpen        { id }
 //   ui:panelClose       { id }
 //   save:loaded         { fresh }

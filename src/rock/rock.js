@@ -3,7 +3,8 @@
 // Interface used by other modules:
 //   rock.raycast(origin: Vector3, dir: Vector3, maxDist) → { point, normal, distance, weakSpot: index|null } | null
 //   rock.isDamageable()            false while broken / during the rise animation
-//   rock.surfacePointToward(pos)   → { point, normal } on the rock surface facing a world position (machines aim here)
+//   rock.surfacePointToward(pos)   → { point, normal }: first rock-surface point on the HORIZONTAL line from world point
+//                                  `pos` toward the rock's vertical axis (x=0,z=0) at height pos.y. Machines aim here.
 //   rock.relocateWeakSpot(i)       move weak spot i after it was hit
 //   rock.getRadius()               current collider radius
 //   rock.object3D
@@ -42,7 +43,7 @@ export function create(ctx) {
 
   function surfacePointToward(pos) {
     const L = layerDef(state.rock.tier, state.rock.layer);
-    const target = new THREE.Vector3(0, L.height * 0.4, 0);
+    const target = new THREE.Vector3(0, pos.y ?? L.height * 0.4, 0);
     const dir = new THREE.Vector3(pos.x, target.y, pos.z).sub(target).normalize();
     raycaster.set(target.clone().addScaledVector(dir, L.radius * 3), dir.clone().negate());
     const hit = mesh && raycaster.intersectObject(mesh, false)[0];

@@ -21,7 +21,7 @@ export function create(ctx) {
     model.object3D.position.copy(pos);
     model.object3D.rotation.y = Math.atan2(-pos.x, -pos.z); // face the rock (model front = -z)
     ctx.scene.add(model.object3D);
-    live.set(machine.uid, { machine, model, t: Math.random() });
+    live.set(machine.uid, { machine, model, t: Math.random(), target: null });
   }
 
   function syncAll() {
@@ -93,15 +93,19 @@ export function create(ctx) {
     for (const l of live.values()) {
       const st = machineStats(l.machine.type, l.machine.level);
       const cycle = st.cycle / mods.machineSpeed;
+      const from = l.model.object3D.position.clone();
+      from.y = l.model.toolHeight ?? 1.0;
+      const s = ctx.rock.surfacePointToward(from);
+      l.target = s.point;
       if (active) {
         l.t += dt / cycle;
         if (l.t >= 1) {
           l.t -= 1;
-          const s = ctx.rock.surfacePointToward(l.model.object3D.position);
           ctx.combat.machineHit(l.machine, st.damage, s.point, s.normal);
+          l.model.strike?.();
         }
       }
-      l.model.update(dt, { progress: l.t, active });
+      l.model.update(dt, { progress: l.t, active, target: s.point });
     }
   }
 

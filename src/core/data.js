@@ -17,11 +17,11 @@ export const LAYOUT = {
   chestPos: { x: 0, y: 0, z: 2.6 },     // where the chest sits once the rock splits
   forge: { x: 10.2, z: 8.6, facing: -2.27 },  // facing = rotation.y so the front faces the rock
   shop: { x: -10.2, z: 8.6, facing: 2.27 },
-  pads: [
-    { x: 6.4, z: 5.4 },
-    { x: 6.4, z: -5.4 },
-    { x: -6.4, z: -5.4 },
-    { x: -6.4, z: 5.4 },
+  pads: [                  // 4 machine pads around the rock, radius ~7.2 from its axis
+    { x: 5.5, z: 4.65 },
+    { x: 5.5, z: -4.65 },
+    { x: -5.5, z: -4.65 },
+    { x: -5.5, z: 4.65 },
   ],
   padRadius: 1.15,
 };
