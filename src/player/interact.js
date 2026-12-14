@@ -68,6 +68,7 @@ export function create(ctx) {
     let best = null, bestScore = -Infinity;
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
+      if ((it.zone ?? 'mine') !== (ctx.zones?.current ?? 'mine')) continue;
       let ok = true;
       try { ok = it.enabled ? !!it.enabled() : true; } catch { ok = false; }
       if (!ok || !it.position) continue;

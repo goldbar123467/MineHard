@@ -148,6 +148,8 @@ const GEAR_SVG = `<svg viewBox="0 0 24 24" class="spin"><path fill="#7fd4ff" d="
 function svg(html) { const d = document.createElement('span'); d.innerHTML = html; return d.firstChild; }
 
 export function create(ctx) {
+  // the rock bar / machine status belong to the mine; rooms show their own HUD
+  ctx.events.on('zone:enter', ({ id }) => { const r = document.getElementById('bv-rock'); if (r) r.style.display = id === 'mine' ? '' : 'none'; });
   /** Cards you own that could go into an empty slot (distinct kinds not already equipped). */
   function waitingCards() {
     const st = ctx.state;

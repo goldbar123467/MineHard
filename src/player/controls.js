@@ -95,9 +95,11 @@ export function create(ctx) {
   function resolve() {
     const R = PLAYER.radius;
     for (let pass = 0; pass < 2; pass++) {
+      const zone = ctx.zones?.current ?? 'mine';
       for (let i = 0; i < ctx.colliders.length; i++) {
         const c = ctx.colliders[i];
         if (!c || c.enabled === false || !(c.r > 0)) continue;
+        if ((c.zone ?? 'mine') !== zone) continue;
         const dx = position.x - c.x, dz = position.z - c.z;
         const min = c.r + R;
         const d2 = dx * dx + dz * dz;
@@ -115,6 +117,7 @@ export function create(ctx) {
         const vn = vel.x * nx + vel.z * nz; // slide: kill the velocity into the obstacle
         if (vn < 0) { vel.x -= vn * nx; vel.z -= vn * nz; }
       }
+      if (ctx.zones?.clamp) { ctx.zones.clamp(position, vel); continue; }
       const W = LAYOUT.walkRadius;
       const r2 = position.x * position.x + position.z * position.z;
       if (r2 > W * W) {

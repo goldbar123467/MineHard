@@ -4,6 +4,7 @@
 
 import {
   CARDS, MACHINES, EQUIP_SLOTS, MAX_CARD_LEVEL, LAYOUT, FUSE_COUNT, FUSE_NEXT, fusePool,
+  PICKAXES, WEAPONS, UNARMED, GEMS, POLISH, DEATH_PENALTY, gearSellValue,
   cardSellValue, cardUpgradeCost, machineUpgradeCost, machineUnlocked, machineUnlockText,
 } from './data.js';
 
@@ -148,6 +149,142 @@ export function createActions(ctx) {
       save();
       return { ok: true, gold };
     },
+    // ------------------------------------------------------------------ gear (pickaxes + weapons)
+    /** Add a pickaxe or weapon to the inventory. kind: 'pickaxe' | 'weapon'. Returns the item. */
+    grantGear(kind, id) {
+      const table = kind === 'pickaxe' ? PICKAXES : WEAPONS;
+      if (!table[id] || table[id].starter) return null;
+      const item = { uid: state.nextUid++, id };
+      state.gear[kind === 'pickaxe' ? 'pickaxes' : 'weapons'].push(item);
+      events.emit('gear:changed', { kind, item, granted: true });
+      save();
+      return item;
+    },
+    findGear(kind, uid) { return state.gear[kind === 'pickaxe' ? 'pickaxes' : 'weapons'].find((g) => g.uid === uid) || null; },
+    /** Equip a pickaxe / weapon by uid (null = starter pickaxe / unarmed). */
+    equipGear(kind, uid) {
+      if (uid != null && !api.findGear(kind, uid)) return { ok: false, reason: 'Not found' };
+      state.gear[kind] = uid;
+      events.emit('gear:changed', { kind, equipped: uid });
+      events.emit('cards:changed', {}); // pickaxe mods feed the modifier cache
+      save();
+      return { ok: true };
+    },
+    sellGear(kind, uid) {
+      const list = state.gear[kind === 'pickaxe' ? 'pickaxes' : 'weapons'];
+      const item = list.find((g) => g.uid === uid);
+      if (!item) return { ok: false, reason: 'Not found' };
+      if (state.gear[kind] === uid) state.gear[kind] = null;
+      list.splice(list.indexOf(item), 1);
+      const gold = gearSellValue(kind, item.id);
+      state.gold += gold;
+      events.emit('gold:changed', { gold: state.gold, delta: gold });
+      events.emit('gear:changed', { kind, sold: item, gold });
+      events.emit('cards:changed', {});
+      save();
+      return { ok: true, gold };
+    },
+    /** Current pickaxe / weapon definitions ({ id, ...def }). */
+    equippedPickaxe() { const g = state.gear.pickaxe != null ? api.findGear('pickaxe', state.gear.pickaxe) : null; const id = g?.id || 'iron_pick'; return { id, ...PICKAXES[id] }; },
+    equippedWeapon() { const g = state.gear.weapon != null ? api.findGear('weapon', state.gear.weapon) : null; return g ? { id: g.id, ...WEAPONS[g.id] } : { id: null, ...UNARMED }; },
+
+    // ------------------------------------------------------------------ gems
+    gemCount(id, polished = false) { return state.gems[polished ? 'polished' : 'raw'][id] || 0; },
+    grantGems(id, n = 1, polished = false) {
+      if (!GEMS[id] || !(n > 0)) return;
+      const bag = state.gems[polished ? 'polished' : 'raw'];
+      bag[id] = (bag[id] || 0) + n;
+      events.emit('gems:changed', { id, n, polished });
+      save();
+    },
+    /** Remove gems: list = [{ id, n, polished }]. All-or-nothing. */
+    takeGems(list) {
+      for (const g of list) if (api.gemCount(g.id, g.polished) < g.n) return { ok: false, reason: `Not enough ${GEMS[g.id]?.name || g.id}` };
+      for (const g of list) {
+        const bag = state.gems[g.polished ? 'polished' : 'raw'];
+        bag[g.id] -= g.n;
+        if (bag[g.id] <= 0) delete bag[g.id];
+      }
+      events.emit('gems:changed', { taken: list });
+      save();
+      return { ok: true };
+    },
+    /** Sell gems for an agreed price (the market module computes prices / combos). */
+    sellGems(list, gold, npc) {
+      const r = api.takeGems(list);
+      if (!r.ok) return r;
+      state.gold += Math.round(gold);
+      events.emit('gold:changed', { gold: state.gold, delta: gold });
+      events.emit('gems:sold', { list, gold, npc });
+      save();
+      return { ok: true, gold: Math.round(gold) };
+    },
+    // polishing bays
+    startPolish(bay, gemId) {
+      const P = state.polish;
+      if (bay < 0 || bay >= P.unlocked) return { ok: false, reason: 'That bay is locked' };
+      if (P.bays[bay]) return { ok: false, reason: 'Bay is busy' };
+      const def = GEMS[gemId];
+      if (!def) return { ok: false, reason: 'Unknown gem' };
+      if (api.gemCount(gemId) < 1) return { ok: false, reason: `No raw ${def.name}` };
+      if (state.shards < def.polishCost) return { ok: false, reason: `Need ${def.polishCost} ore shards` };
+      state.shards -= def.polishCost;
+      api.takeGems([{ id: gemId, n: 1, polished: false }]);
+      P.bays[bay] = { gem: gemId, left: def.polishTime, total: def.polishTime };
+      events.emit('shards:changed', { shards: state.shards, delta: -def.polishCost });
+      events.emit('polish:started', { bay, gem: gemId });
+      save();
+      return { ok: true };
+    },
+    /** Advance polishing timers (called every frame by the gems module, game time). */
+    tickPolish(dt) {
+      for (let i = 0; i < state.polish.bays.length; i++) {
+        const b = state.polish.bays[i];
+        if (b && b.left > 0) { b.left = Math.max(0, b.left - dt); if (b.left === 0) { events.emit('polish:done', { bay: i, gem: b.gem }); save(); } }
+      }
+    },
+    collectPolish(bay) {
+      const b = state.polish.bays[bay];
+      if (!b || b.left > 0) return { ok: false, reason: 'Not finished' };
+      state.polish.bays[bay] = null;
+      api.grantGems(b.gem, 1, true);
+      events.emit('polish:collected', { bay, gem: b.gem });
+      save();
+      return { ok: true, gem: b.gem };
+    },
+    unlockBay() {
+      const P = state.polish;
+      if (P.unlocked >= POLISH.bays) return { ok: false, reason: 'All bays open' };
+      if (state.gold < POLISH.bayCost) return { ok: false, reason: `Need ${POLISH.bayCost} gold` };
+      state.gold -= POLISH.bayCost;
+      P.unlocked++;
+      events.emit('gold:changed', { gold: state.gold, delta: -POLISH.bayCost });
+      events.emit('polish:unlocked', { bays: P.unlocked });
+      save();
+      return { ok: true };
+    },
+
+    // ------------------------------------------------------------------ The Deep
+    /** Loot from The Deep (kills, round bonuses). gems = [{ id, n }] raw. */
+    arenaReward({ gold = 0, shards = 0, gems = [] } = {}) {
+      if (gold) api.addGold(gold);
+      if (shards) api.addShards(shards);
+      for (const g of gems) api.grantGems(g.id, g.n || 1);
+    },
+    /** Died in The Deep: lose DEATH_PENALTY of gold + shards. Returns what was lost. */
+    arenaDeath() {
+      const gold = Math.floor(state.gold * DEATH_PENALTY.gold);
+      const shards = Math.floor(state.shards * DEATH_PENALTY.shards);
+      state.gold -= gold;
+      state.shards -= shards;
+      state.arena.deaths++;
+      events.emit('gold:changed', { gold: state.gold, delta: -gold });
+      events.emit('shards:changed', { shards: state.shards, delta: -shards });
+      events.emit('arena:penalty', { gold, shards });
+      save();
+      return { gold, shards };
+    },
+
     /** Card Fuser: FUSE_COUNT unequipped cards of one rarity → 1 random card of the next rarity. */
     fuseCards(uids) {
       const cards = [...new Set(uids)].map(findCard);

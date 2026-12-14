@@ -290,7 +290,7 @@ export function createUI(ctx) {
       return;
     }
     if (panel) {
-      if (e.code === 'Escape' || (e.code === 'KeyE' && panel._def.closeOnE !== false) || (e.code === 'Tab' && panel.id === 'cards') || (e.code === 'KeyH' && panel.id === 'guide')) {
+      if (e.code === 'Escape' || (e.code === 'KeyE' && panel._def.closeOnE !== false) || (e.code === 'Tab' && panel.id === 'cards') || (e.code === 'KeyH' && panel.id === 'guide') || (e.code === 'KeyG' && panel.id === 'gear')) {
         e.preventDefault();
         e.stopImmediatePropagation(); // the same key must not also trigger an interaction / reopen the panel
         closePanel();
@@ -300,6 +300,7 @@ export function createUI(ctx) {
     if (overlay && (e.code === 'Escape' || e.code === 'Enter')) { resume(); return; }
     if (e.code === 'Tab' || e.code === 'KeyI') { if (!e.repeat) ctx.cards?.openInventory?.(); }
     else if (e.code === 'KeyH' && !e.repeat) ctx.tutorial?.openGuide?.();
+    else if (e.code === 'KeyG' && !e.repeat) ctx.gear?.openGear?.();
   });
 
   // ------------------------------------------------------------------ feedback

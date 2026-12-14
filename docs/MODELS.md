@@ -35,3 +35,23 @@ surfaces use emission so bloom picks them up. Name glowing materials with an `Em
 Machines: the procedural shaft between `*_base` and the tool head stretches so the tool reaches the rock
 (`target` from machines.js), because the rock shrinks layer by layer and the pads sit ~2.5–3.5 m from its surface.
 The giant rock itself is always procedural (damage shader + splitting).
+
+## Expansion models (gear, gems, characters, rooms)
+
+Same conventions. Boxes/pivots are in `tools/blender/spec.py`. Notes per group:
+
+- **Pickaxes** `pickaxe_copper|cobalt|ember|sunforged` — exactly the `pickaxe` convention (grip origin, handle +Y,
+  head across the top along Z, pick tip +Z); the viewmodel swaps the model for the equipped pickaxe.
+- **Weapons** `weapon_<id>` (ids in `data.js WEAPONS`) — origin at the grip (where the hand holds), blade / head
+  along +Y, cutting edge facing +Z.
+- **Gems** `gem_raw` (rough crystal) and `gem_cut_round|oval|pear|emerald|marquise` (polished, table facing +Y) —
+  pale, the game tints them per gem; glowing faces use `Emissive_Gem`.
+- **Characters** `monster_crawler|brute|wraith`, `npc_jeweler|collector|trader` — floor origin, front +Z, built
+  from **separate child objects with these exact names, each with its origin at its joint** (the game rotates them):
+  crawler `body, head, leg_fl, leg_fr, leg_bl, leg_br` · brute `body, head, arm_l, arm_r, leg_l, leg_r` ·
+  wraith (floats) `body, head, arm_l, arm_r` · NPCs `body, head, arm_l, arm_r`. Eyes glow with `Emissive_Eyes`
+  (wraith body: `Emissive_Wraith`). No rigging / skinning needed.
+- **Rooms + props** `tunnel_arch` (opening faces +Z), `arena_pillar`, `arena_barricade`, `spawn_hole`
+  (`Emissive_Burrow` glow), `brazier` (`Emissive_Coals`), `gem_polisher` (child `wheel`: the polishing wheel, origin
+  on its axle, axle along X — the game spins it), `gem_workbench`, `gem_crate`, `market_stall` (counter top
+  y ≈ 1.05), `gem_display`.

@@ -111,3 +111,40 @@ shop `sell-<uid>`, `sell-dupes`, `buy-<type>`, `machine-upgrade-<uid>`; pad pane
 
 `machine:landed { machine }` (a placed machine touches down), `machine:idle { machine, idle }`, `card:flip { index, card }`,
 `interact:focus { id }`.
+
+## Expansion: rooms, gear, gems (swarm round 2)
+
+| Area | Owner | Files |
+|---|---|---|
+| Zones core (travel, bounds), data, state, actions, ui/hud/tutorial glue | **lead** | `src/core/zones.js`, `src/core/*`, `src/main.js`, `src/ui/*` |
+| Rooms + tunnels (mine tunnel mouths, room shells, lighting/mood per room, static decor, colliders, anchors) | rooms agent | `src/world/rooms.js` (+ `src/world/rooms/*`), `src/world/props.js`, `src/world/cavern.js` |
+| The Deep (monster rounds, AI, player HP, weapon hits, death, rewards, arena HUD) | arena agent | `src/arena/*` |
+| Gems (Polishing Works bays, Gem Market NPCs + sets + combos, gem bag UI) | gems agent | `src/gems/*` |
+| Gear (pickaxe + weapon rarities: Gear panel, viewmodels, chest reveal extras, selling gear) | gear agent | `src/gear/*`, `src/player/pickaxe.js`, `src/player/pickaxeModel.js`, `src/rock/chestReveal.js`, `src/economy/shop.js` |
+| Blender: characters (monsters + NPCs) | blender-characters agent | `tools/blender/models/{monster_*,npc_*}.py`, `assets/models/{monster_*,npc_*}.glb` |
+| Blender: items + props (pickaxes, weapons, gems, tunnel arch, arena/factory/market props) | blender-props agent | the other new `tools/blender/models/*.py` + their `.glb` |
+
+**Zones API** (`ctx.zones`): `current` ('mine' | 'arena' | 'factory' | 'market'), `travel(to)`, `is(id)`, `def(id)`,
+`clamp(pos, vel)`. Rooms are far from the mine (`ZONES` centers ±150 m); the camera far plane (90 m) means only the
+current zone is drawn. **Colliders and interactables take `zone`** (default `'mine'`); only the current zone's are
+active. Never change the scene's light count at runtime; rooms add no lights on the low tier.
+
+**Rooms API** (`ctx.rooms`): `root(zone)` → group to add room objects to, `anchor(zone, name)` → Vector3 for
+`spawn0..5` (arena), `bay0..2` (factory), `jeweler|collector|trader` (market).
+
+**Gear / gems actions** (`ctx.actions`): `grantGear(kind, id)`, `equipGear(kind, uid|null)`, `sellGear(kind, uid)`,
+`equippedPickaxe()`, `equippedWeapon()`, `findGear`, `gemCount(id, polished)`, `grantGems(id, n, polished)`,
+`takeGems(list)`, `sellGems(list, gold, npc)`, `startPolish(bay, gemId)`, `tickPolish(dt)`, `collectPolish(bay)`,
+`unlockBay()`, `arenaReward({ gold, shards, gems })`, `arenaDeath()`.
+
+**Combat routing:** the swing impact goes to `ctx.combat.swingImpact` in the mine and to
+`ctx.arena.playerAttack(eye, dir)` in The Deep; no swinging in the factory / market. The equipped pickaxe merges into
+the card modifiers (`effects.js`).
+
+**New events:** `zone:leave {id, to}`, `zone:enter {id, from}`, `gear:changed`, `gems:changed`, `gems:sold`,
+`polish:started|done|collected|unlocked`, `arena:penalty`, and (arena module) `arena:round {round}`,
+`arena:kill {monster}`, `arena:hurt {damage}`, `arena:death`, `arena:cleared {round}`.
+`chest:open` now also carries `gear: [{kind, item}]` and `gems: [{id, n}]`.
+
+**New test hooks:** `gear-equip-<uid>`, `gear-sell-<uid>`, `polish-start-<bay>-<gemId>`, `polish-collect-<bay>`,
+`polish-unlock`, `npc-sell-<npc>`, `collector-fill-<requestId>`, `trader-combo-<comboId>`, `arena-leave`.

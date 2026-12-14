@@ -363,3 +363,127 @@ export function machineUnlockText(type) {
   if (d === 0) return 'Available';
   return LAYERS[d % LAYERS.length].isCore ? 'Unlocks at the Crystal Core' : `Unlocks at layer ${d + 1}`;
 }
+
+// ===========================================================================================================
+// EXPANSION: rooms off the mine (The Deep monster rounds · Polishing Works · Gem Market), gear (pickaxes +
+// weapons with rarities), gems. OWNER: lead. Same rule as above: every number lives here.
+// ===========================================================================================================
+
+/** Zones. The mine is the cavern at the origin; each room is a separate area far away (fog + camera far plane
+ *  keep them from rendering together). Rooms are rectangles: center (x, z), half-width hw (x), half-depth hd (z).
+ *  Every room is entered at its +z side facing -z (yaw 0); its exit tunnel is behind the entry point. */
+export const ZONES = {
+  mine:    { name: 'The Mine', kind: 'mine', center: { x: 0, z: 0 } },
+  arena:   { name: 'The Deep', kind: 'room', center: { x: 0, z: -150 }, hw: 13, hd: 13, ceiling: 8, entry: { x: 0, z: -150 + 10.5, yaw: 0 }, exit: { x: 0, z: -150 + 12.6 } },
+  factory: { name: 'Polishing Works', kind: 'room', center: { x: 150, z: 0 }, hw: 10, hd: 8, ceiling: 6.5, entry: { x: 150, z: 6.0, yaw: 0 }, exit: { x: 150, z: 7.6 } },
+  market:  { name: 'Gem Market', kind: 'room', center: { x: -150, z: 0 }, hw: 11, hd: 8, ceiling: 7, entry: { x: -150, z: 6.0, yaw: 0 }, exit: { x: -150, z: 7.6 } },
+};
+/** Tunnel mouths in the mine's cavern wall (angle from +z, degrees; the mouth faces the cave center). */
+export const TUNNELS = [
+  { id: 'tunnel-arena', to: 'arena', angle: 180, label: 'The Deep', blurb: 'Monster rounds' },
+  { id: 'tunnel-factory', to: 'factory', angle: 112, label: 'Polishing Works', blurb: 'Polish raw gems' },
+  { id: 'tunnel-market', to: 'market', angle: -112, label: 'Gem Market', blurb: 'Sell gems to traders' },
+];
+export const TUNNEL_RADIUS = 14.9; // mouth position radius in the mine (just inside the walkable edge)
+export function tunnelPos(t) { const a = (t.angle * Math.PI) / 180; return { x: Math.sin(a) * TUNNEL_RADIUS, z: Math.cos(a) * TUNNEL_RADIUS }; }
+
+// ---------------------------------------------------------------- gear: pickaxes (mining) and weapons (The Deep)
+/** Pickaxes merge into the card modifiers like an always-on card (same keys as CARDS levels). iron_pick is the
+ *  starter everyone always has (it is not an item). */
+export const PICKAXES = {
+  iron_pick:      { name: 'Iron Pickaxe', rarity: 'common', starter: true, mods: {}, blurb: 'Your trusty starter.' },
+  copper_pick:    { name: 'Copper Pickaxe', rarity: 'common', mods: { damageMult: 1.25 }, blurb: 'A little heavier, a lot shinier.' },
+  cobalt_pick:    { name: 'Cobalt Pickaxe', rarity: 'rare', mods: { damageMult: 1.6, swingSpeed: 1.1 }, blurb: 'Light, blue and mean.' },
+  ember_pick:     { name: 'Ember Pickaxe', rarity: 'epic', mods: { damageMult: 2.1, critChance: 0.1, critMult: 2.5 }, blurb: 'The head never cools.' },
+  sunforged_pick: { name: 'Sunforged Pickaxe', rarity: 'legendary', mods: { damageMult: 2.8, swingSpeed: 1.2, shardMult: 1.25 }, blurb: 'Forged in the light of the Sunstone.' },
+};
+/** Weapons (used in The Deep). cooldown s · range m · arc degrees (hits every monster inside it) */
+export const WEAPONS = {
+  rusty_shortsword:     { name: 'Rusty Shortsword', rarity: 'common', damage: 12, cooldown: 0.6, range: 2.4, arc: 70, blurb: 'Better than a pickaxe. Barely.' },
+  miner_hatchet:        { name: "Miner's Hatchet", rarity: 'common', damage: 16, cooldown: 0.78, range: 2.2, arc: 60, blurb: 'Chops timber, chops crawlers.' },
+  cobalt_blade:         { name: 'Cobalt Blade', rarity: 'rare', damage: 24, cooldown: 0.55, range: 2.6, arc: 80, blurb: 'Quick, cold, precise.' },
+  ember_axe:            { name: 'Ember Axe', rarity: 'epic', damage: 42, cooldown: 0.85, range: 2.6, arc: 110, blurb: 'Wide burning arcs.' },
+  void_hammer:          { name: 'Void Hammer', rarity: 'epic', damage: 58, cooldown: 1.1, range: 2.4, arc: 90, knockback: 4, blurb: 'Sends brutes flying.' },
+  sunforged_greatsword: { name: 'Sunforged Greatsword', rarity: 'legendary', damage: 75, cooldown: 0.8, range: 3.2, arc: 120, blurb: 'The vault’s last secret.' },
+};
+/** Fighting with no weapon equipped: the pickaxe. */
+export const UNARMED = { name: 'Pickaxe', damage: 7, cooldown: 0.5, range: 2.2, arc: 60 };
+/** Gold when selling gear, by rarity. */
+export const GEAR_SELL = { common: 30, rare: 80, epic: 200, legendary: 500 };
+
+// ---------------------------------------------------------------- gems
+/** cut = polished shape (Blender model gem_cut_<cut>). polishTime s · polishCost ore shards. */
+export const GEMS = {
+  quartz:     { name: 'Quartz', rarity: 'common', color: '#e9e4dc', cut: 'round', raw: 6, polished: 22, polishTime: 20, polishCost: 20 },
+  amber:      { name: 'Amber', rarity: 'common', color: '#ffb02e', cut: 'oval', raw: 7, polished: 25, polishTime: 20, polishCost: 20 },
+  amethyst:   { name: 'Amethyst', rarity: 'rare', color: '#a45cff', cut: 'pear', raw: 18, polished: 65, polishTime: 40, polishCost: 50 },
+  topaz:      { name: 'Topaz', rarity: 'rare', color: '#ffcf3a', cut: 'emerald', raw: 18, polished: 65, polishTime: 40, polishCost: 50 },
+  aquamarine: { name: 'Aquamarine', rarity: 'rare', color: '#5ee0ff', cut: 'oval', raw: 20, polished: 70, polishTime: 40, polishCost: 50 },
+  ruby:       { name: 'Ruby', rarity: 'epic', color: '#ff2d4a', cut: 'round', raw: 45, polished: 170, polishTime: 75, polishCost: 120 },
+  sapphire:   { name: 'Sapphire', rarity: 'epic', color: '#2f6bff', cut: 'marquise', raw: 45, polished: 170, polishTime: 75, polishCost: 120 },
+  emerald:    { name: 'Emerald', rarity: 'epic', color: '#1fd17a', cut: 'emerald', raw: 45, polished: 170, polishTime: 75, polishCost: 120 },
+  diamond:    { name: 'Diamond', rarity: 'legendary', color: '#eafcff', cut: 'round', raw: 120, polished: 480, polishTime: 120, polishCost: 300 },
+  starstone:  { name: 'Starstone', rarity: 'legendary', color: '#ff9cf5', cut: 'pear', raw: 130, polished: 520, polishTime: 120, polishCost: 300 },
+};
+export const GEM_CUTS = ['round', 'oval', 'pear', 'emerald', 'marquise'];
+export function gemsOfRarity(r) { return Object.keys(GEMS).filter((id) => GEMS[id].rarity === r); }
+
+/** Polishing Works: 3 bays (2 open, the 3rd costs gold). Timers run on game time while you play anywhere. */
+export const POLISH = { bays: 3, freeBays: 2, bayCost: 250 };
+
+/** Gem Market NPC buyers. */
+export const MARKET = {
+  npcs: {
+    jeweler:   { name: 'Mara the Jeweler', role: 'Buys any gem at the posted price — raw or polished.' },
+    collector: { name: 'Old Brann the Collector', role: 'Wants specific gem SETS. Fill one for a big multiplier.' },
+    trader:    { name: 'Quill the Trader', role: 'Pays extra for RARITY COMBOS of polished gems.' },
+  },
+  // the collector always shows 3 set requests; a filled request is replaced by a new one
+  collectorRequests: 3,
+  collectorSetSize: [2, 4],        // gems per set (polished)
+  collectorMult: [2.2, 3.5],       // payout multiplier vs the gems' polished values (bigger sets → higher)
+  // the trader's standing rarity combos (polished gems)
+  traderCombos: [
+    { id: 'same3', name: 'Triple Match', desc: '3 polished gems of the same rarity', kind: 'sameRarity', count: 3, mult: 1.7 },
+    { id: 'pair', name: 'Twin Gems', desc: '2 of the same polished gem', kind: 'sameGem', count: 2, mult: 1.5 },
+    { id: 'rainbow', name: 'Full Spectrum', desc: 'One polished gem of each rarity (common, rare, epic, legendary)', kind: 'eachRarity', count: 4, mult: 3.2 },
+  ],
+};
+
+// ---------------------------------------------------------------- The Deep: monster rounds
+export const MONSTERS = {
+  crawler: { name: 'Cave Crawler', hp: 22, damage: 6, speed: 3.4, attackRange: 1.3, attackCooldown: 0.9, radius: 0.45, gold: 3, shards: 4, fromRound: 1 },
+  brute:   { name: 'Rock Brute', hp: 90, damage: 16, speed: 1.7, attackRange: 1.9, attackCooldown: 1.6, radius: 0.8, gold: 10, shards: 12, fromRound: 3 },
+  wraith:  { name: 'Shaft Wraith', hp: 45, damage: 10, speed: 2.6, attackRange: 1.6, attackCooldown: 1.1, radius: 0.55, gold: 7, shards: 8, fromRound: 5, floats: true },
+};
+export const ARENA = {
+  playerHp: 100,
+  regenDelay: 4, regenPerSec: 4,
+  roundBreak: 6,                         // seconds between rounds
+  count: (round) => 4 + round * 2,       // monsters per round
+  maxAlive: { low: 8, medium: 12, high: 16 },
+  hpScale: (round) => 1 + 0.12 * (round - 1),
+  damageScale: (round) => 1 + 0.06 * (round - 1),
+  mix: (round) => ({ crawler: 1, brute: round >= 3 ? 0.25 + 0.03 * round : 0, wraith: round >= 5 ? 0.2 + 0.02 * round : 0 }),
+  roundBonusGold: (round) => 15 * round,
+  gemDropChance: 0.08,                   // per kill; rarity weights below
+  gemRarity: (round) => ({ common: 70, rare: 24 + round, epic: 5 + round * 0.6, legendary: 0.6 + round * 0.12 }),
+  weaponDropEvery: 5,                    // every 5th round cleared drops a weapon (rarity improves with rounds)
+  spawnHoles: [[-11, -8], [11, -8], [-11, 4], [11, 4], [-6, -11.5], [6, -11.5]], // relative to the arena center
+};
+/** Dying in The Deep: respawn in the mine and lose this share of gold and ore shards. */
+export const DEATH_PENALTY = { gold: 0.2, shards: 0.2 };
+
+// ---------------------------------------------------------------- chest additions (gems + gear)
+/** Extra chest contents on top of the 3 cards. Rarer rocks (ROCK_RARITY luck) improve item odds + gem rarity. */
+export const CHEST_EXTRAS = {
+  gems: { count: [1, 2], bonusPerLuck: 1 },          // raw gems per chest (+1 per rock luck level)
+  pickaxeChance: 0.16, weaponChance: 0.22,           // per chest (+0.06 each per luck level)
+  itemRarity: { common: 62, rare: 28, epic: 8.5, legendary: 1.5 },
+};
+/** First chest extras: a weapon so The Deep is playable early, and two raw gems to try the Polishing Works. */
+FIRST_CHEST.weapons = ['rusty_shortsword'];
+FIRST_CHEST.gems = [{ id: 'quartz', n: 1 }, { id: 'amber', n: 1 }];
+
+export function gearDef(kind, id) { return kind === 'pickaxe' ? PICKAXES[id] : WEAPONS[id]; }
+export function gearSellValue(kind, id) { return GEAR_SELL[gearDef(kind, id)?.rarity] ?? 0; }

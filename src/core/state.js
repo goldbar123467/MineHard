@@ -35,6 +35,12 @@ export function freshState() {
     nextUid: 1,
     rock: { tier: 1, layer: 0, hp: L.hp, maxHp: L.hp, phase: 'intact' },
     chest: null,
+    // expansion: gear, gems, rooms
+    gear: { pickaxes: [], weapons: [], pickaxe: null, weapon: null }, // pickaxe/weapon = equipped uid (null = iron starter / unarmed)
+    gems: { raw: {}, polished: {} },                                 // gemId → count
+    polish: { unlocked: 2, bays: [null, null, null] },               // bay = { gem, left, total } | null
+    market: { requests: [], seed: 1 },                               // collector set requests (filled by the gems module)
+    arena: { bestRound: 0, kills: 0, deaths: 0 },
     stats: {
       swings: 0, hits: 0, damageDealt: 0, machineDamage: 0, layersBroken: 0, chestsOpened: 0,
       cardsSold: 0, upgrades: 0, playTime: 0,

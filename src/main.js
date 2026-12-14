@@ -20,6 +20,11 @@ import { createHoloCardMesh } from './cards/cardArt.js';
 import { createUI } from './ui/ui.js';
 import { createObjectives } from './ui/objectives.js';
 import { createTutorial } from './ui/tutorial.js';
+import { createZones } from './core/zones.js';
+import { create as createRooms } from './world/rooms.js';
+import { create as createArena } from './arena/arena.js';
+import { create as createGems } from './gems/gems.js';
+import { create as createGear } from './gear/gear.js';
 
 import { create as createWorld } from './world/cavern.js';
 import { create as createAudio } from './world/audio.js';
@@ -96,7 +101,8 @@ renderer.domElement.addEventListener('webglcontextlost', (e) => {
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#07060a');
 scene.fog = new THREE.FogExp2('#0b0910', 0.028);
-const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.05, 200);
+// far plane 90 m: the rooms sit 150 m from the mine, so only the current zone is ever drawn
+const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.05, 90);
 scene.add(camera); // the pickaxe viewmodel is a child of the camera
 
 window.addEventListener('resize', () => {
@@ -134,6 +140,7 @@ ctx.combat = createCombat(ctx);
 ctx.progression = createProgression(ctx);
 ctx.assets = createAssets({ models: Q.models !== false });
 ctx.ui = createUI(ctx);
+ctx.zones = createZones(ctx);
 
 const MODULES = [
   ['interact', createInteract],
@@ -151,6 +158,10 @@ const MODULES = [
   ['rock', createRock],
   ['chest', createChest],
   ['shop', createShop],
+  ['rooms', createRooms],
+  ['arena', createArena],
+  ['gems', createGems],
+  ['gear', createGear],
   ['machines', createMachines],
   ['hud', createHud],
 ];
@@ -172,7 +183,7 @@ for (const [name] of MODULES) {
 }
 
 // update order matters a little: input → combat → machines → visuals → HUD
-const ORDER = ['player', 'pickaxe', 'interact', 'combat', 'machines', 'rock', 'chest', 'world', 'machineModels', 'fx', 'floaters', 'audio', 'cards', 'forge', 'fuser', 'shop', 'drops', 'hud', 'objectives', 'ui'];
+const ORDER = ['player', 'pickaxe', 'interact', 'combat', 'machines', 'rock', 'chest', 'world', 'machineModels', 'fx', 'floaters', 'audio', 'cards', 'forge', 'fuser', 'shop', 'drops', 'rooms', 'arena', 'gems', 'gear', 'hud', 'objectives', 'ui'];
 for (const name of ORDER) {
   const m = ctx[name];
   if (m && typeof m.update === 'function') updaters.push([name, m]);

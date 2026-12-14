@@ -10,7 +10,7 @@
 //
 // combat.js (lead) consumes exactly the keys in DEFAULT_MODS — do not invent new keys without the lead.
 
-import { CARDS, MAX_CARD_LEVEL, ordinal } from '../core/data.js';
+import { CARDS, MAX_CARD_LEVEL, ordinal, PICKAXES } from '../core/data.js';
 
 export const DEFAULT_MODS = Object.freeze({
   damageMult: 1, swingSpeed: 1, critChance: 0, critMult: 2, weakSpots: 0, weakMult: 1, veinShatter: false,
@@ -23,6 +23,14 @@ const MAX = ['critMult', 'weakMult', 'echoMult'];
 
 export function computeModifiers(state) {
   const m = { ...DEFAULT_MODS };
+  // the equipped pickaxe acts like an always-on card (expansion: PICKAXES in data.js)
+  const pg = state.gear?.pickaxe != null ? state.gear.pickaxes?.find((g) => g.uid === state.gear.pickaxe) : null;
+  const pmods = (pg && PICKAXES[pg.id]?.mods) || {};
+  for (const [k, val] of Object.entries(pmods)) {
+    if (MULT.includes(k)) m[k] *= val;
+    else if (ADD.includes(k)) m[k] += val;
+    else if (MAX.includes(k)) m[k] = Math.max(m[k], val);
+  }
   for (const uid of state.equipped || []) {
     if (uid == null) continue;
     const card = state.cards.find((c) => c.uid === uid);

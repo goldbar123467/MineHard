@@ -21,7 +21,7 @@ export function createProgression(ctx) {
     rock.phase = 'broken';
     const isFirst = state.stats.layersBroken === 0;
     state.chest = isFirst
-      ? { cards: FIRST_CHEST.cards.map((c) => ({ ...c })), gold: FIRST_CHEST.gold }
+      ? { cards: FIRST_CHEST.cards.map((c) => ({ ...c })), gold: FIRST_CHEST.gold, weapons: [...(FIRST_CHEST.weapons || [])], pickaxes: [], gems: (FIRST_CHEST.gems || []).map((g) => ({ ...g })) }
       : ctx.drops.rollChest({ tier: rock.tier, layer: rock.layer, depth: depthOf(rock.tier, rock.layer), isCore: !!L.isCore });
     state.stats.layersBroken++;
     ctx.actions.addShards(L.breakShards);
@@ -46,14 +46,20 @@ export function createProgression(ctx) {
       const names = auto.map((c) => CARDS[c.id]?.name).join(' + ');
       setTimeout(() => ctx.ui?.toast?.(`Equipped ${names} — press Tab to swap cards`, 'good', 4200), 2300);
     }
+    // expansion extras: gear + raw gems (granted now, shown by the chest reveal)
+    const gear = [
+      ...(chest.pickaxes || []).map((id) => ({ kind: 'pickaxe', item: ctx.actions.grantGear('pickaxe', id) })),
+      ...(chest.weapons || []).map((id) => ({ kind: 'weapon', item: ctx.actions.grantGear('weapon', id) })),
+    ].filter((g) => g.item);
+    for (const g of chest.gems || []) ctx.actions.grantGems(g.id, g.n || 1);
     ctx.actions.addGold(gold);
     rock.phase = 'opened';
     state.stats.chestsOpened++;
     if (state.stats.firstChestAt == null) state.stats.firstChestAt = Math.round(state.stats.playTime * 10) / 10;
     const opened = { ...chest, gold };
-    events.emit('chest:open', { chest: opened, cards });
+    events.emit('chest:open', { chest: opened, cards, gear, gems: chest.gems || [] });
     ctx.save.saveNow();
-    return { chest: opened, cards };
+    return { chest: opened, cards, gear, gems: chest.gems || [] };
   }
 
   function closeChest() {

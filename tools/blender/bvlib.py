@@ -362,6 +362,13 @@ PALETTE = {
     'Emissive_Pad':       ('#ffcf80', 0.0, 0.3, None, '#ffb347', 1.5),
     'Emissive_Slot':      ('#e6eeff', 0.0, 0.3, None, '#c4d8ff', 1.3),
     'Emissive_Rune':      ('#ffe2a8', 0.6, 0.3, None, '#ffc35a', 0.9),
+    'Emissive_Gem':       ('#f4f8ff', 0.0, 0.08, None, '#ffffff', 0.6),
+    'Emissive_Eyes':      ('#ffd060', 0.0, 0.3, None, '#ff8a20', 3.0),
+    'Emissive_Wraith':    ('#9ad8ff', 0.0, 0.3, None, '#7fd4ff', 1.6),
+    'Emissive_Burrow':    ('#ff6a2a', 0.0, 0.8, None, '#ff4a1a', 1.4),
+    'Emissive_Blade':     ('#bfe8ff', 0.6, 0.2, None, '#5ab8ff', 1.2),
+    'Emissive_Ember':     ('#ff8a3c', 0.4, 0.4, None, '#ff5a1a', 1.8),
+    'Emissive_Sun':       ('#ffe7a0', 0.7, 0.3, None, '#ffc040', 1.6),
 }
 
 

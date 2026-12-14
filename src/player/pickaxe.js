@@ -208,6 +208,8 @@ export function create(ctx) {
   function interval() { return PLAYER.swingInterval / Math.max(0.1, mods().swingSpeed || 1); }
 
   function swing() {
+    const zz = ctx.zones?.current ?? 'mine';
+    if (zz !== 'mine' && zz !== 'arena') return false; // no swinging in the factory / market
     if (cooldown > 0) return false;
     const total = interval();
     cooldown = total;
@@ -233,7 +235,11 @@ export function create(ctx) {
     p.getEyePosition(eye);
     p.getLookDirection(dir);
     let r;
-    try { r = ctx.combat.swingImpact(eye, dir) || { hit: false }; } catch (err) { console.error('[pickaxe] swingImpact threw', err); r = { hit: false }; }
+    const zone = ctx.zones?.current ?? 'mine';
+    try {
+      if (zone === 'arena') r = ctx.arena?.playerAttack?.(eye, dir) || { hit: false };
+      else r = ctx.combat.swingImpact(eye, dir) || { hit: false };
+    } catch (err) { console.error('[pickaxe] impact threw', err); r = { hit: false }; }
     sw.hit = !!r.hit;
     if (!r.hit) {
       p.kick?.(-0.012, 0.006, 0.01);
