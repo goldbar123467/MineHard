@@ -47,14 +47,15 @@ const CSS = `
 .bv-gcmp .side .h { font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--bv-muted); margin-bottom: 4px; }
 
 #bv-tip { position: absolute; left: 50%; top: 96px; transform: translate(-50%, -8px); width: min(460px, 92vw); padding: 12px 16px 10px; border-radius: 10px;
-  background: rgba(18,15,12,0.94); border: 1px solid rgba(255,179,71,0.45); box-shadow: 0 10px 30px rgba(0,0,0,0.55); pointer-events: auto;
+  background: rgba(18,15,12,0.94); border: 1px solid rgba(255,179,71,0.45); box-shadow: 0 10px 30px rgba(0,0,0,0.55); pointer-events: none;
   opacity: 0; transition: opacity 0.35s, transform 0.35s; font-family: var(--bv-font); color: var(--bv-text); }
 #bv-tip.show { opacity: 1; transform: translate(-50%, 0); }
+#bv-tip.low { top: auto; bottom: 14px; } /* a panel is open: stay out of its way */
 #bv-tip .tt { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 16px; color: var(--bv-amber); }
 #bv-tip .tt .ic { width: 26px; height: 26px; border-radius: 50%; background: rgba(255,179,71,0.16); display: inline-flex; align-items: center; justify-content: center; font-size: 14px; }
 #bv-tip .tx { margin-top: 6px; font-size: 14.5px; line-height: 1.45; color: #e2d7c6; }
 #bv-tip .tf { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 12px; color: var(--bv-muted); }
-#bv-tip .tf button { all: unset; cursor: pointer; color: var(--bv-amber); font-weight: 700; padding: 2px 4px; }
+#bv-tip .tf button { all: unset; cursor: pointer; color: var(--bv-amber); font-weight: 700; padding: 2px 4px; pointer-events: auto; }
 @media (max-width: 760px) { .bv-guide { grid-template-columns: 1fr; } .bv-guide-nav { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--bv-line); padding: 0 0 8px; } .bv-guide-nav button .l { display: none; } }
 `;
 
@@ -144,6 +145,8 @@ export function createTutorial(ctx) {
         el('div.bv-guide-fig', el('div.bv-gflow',
           el('span.box', 'Open chest'), el('span.ar', '→'), el('span.box', kbd('Tab'), ' Your Cards'), el('span.ar', '→'), el('span.box', 'Equip into slot 1 or 2'), el('span.ar', '→'), el('span.box', 'Mine with the bonus'))),
         el('ul',
+          el('li', 'New cards from a chest go ', el('b', 'straight into empty slots'), ' automatically.'),
+          el('li', 'In the cards panel, ', el('b', 'click any card'), ' to equip it, or press ', el('b', '⚡ Equip best'), ' to fill both slots.'),
           el('li', 'You can also hit ', el('b', 'Equip'), ' right on the chest screen.'),
           el('li', 'The same card can’t fill both slots — combine different effects.'),
           el('li', 'The panel shows your total bonus, e.g. how much damage each swing does now.')),
@@ -236,7 +239,7 @@ export function createTutorial(ctx) {
   const TIPS = {
     welcome: { icon: '⛏', title: 'Swing at the giant rock', text: 'Click or hold to swing. Every hit mines ore shards. Press H any time for the full guide.' },
     chest: { icon: '◈', title: 'The rock split open!', text: 'Walk into the gap and press E on the vault chest to see your three cards.' },
-    cards: { icon: '🂠', title: 'Cards change how you mine', text: 'Equip up to two (Tab, or Equip right here). Keep spares or sell them at the counter for gold.' },
+    cards: { icon: '🂠', title: 'Cards change how you mine', text: 'New cards jump straight into empty slots. Press Tab any time to swap them — or hit ⚡ Equip best.' },
     forge: { icon: '⚒', title: 'The Forge', text: 'Spend ore shards to raise a card one level. The exact upgrade is shown before you pay.' },
     shop: { icon: '◎', title: 'The Sell Counter', text: 'See what each card is worth, sell spares and duplicates, and spend gold on auto-miners.' },
     machine: { icon: '⚙', title: 'Place your machine', text: 'Walk to a glowing pad around the rock and press E. It mines while you do — even while you shop.' },
@@ -260,19 +263,24 @@ export function createTutorial(ctx) {
     clearTimeout(hideT);
     hideT = setTimeout(hide, 11000);
   }
+  // a tip only makes sense while its moment lasts — the newest tip replaces the current one
+  const STILL_TRUE = { chest: () => state.rock.phase === 'broken', welcome: () => state.stats.layersBroken === 0 };
   function hide() {
     box.classList.remove('show');
     clearTimeout(hideT);
-    if (queue.length) setTimeout(() => show(queue.shift()), 450);
+    while (queue.length) { const next = queue.shift(); if (!STILL_TRUE[next] || STILL_TRUE[next]()) { setTimeout(() => show(next), 450); break; } }
   }
   function tip(id) {
     if (!TIPS[id] || state.flags.tips[id]) return;
+    if (STILL_TRUE[id] && !STILL_TRUE[id]()) return;
     state.flags.tips[id] = true;
     ctx.save.save();
-    if (box.classList.contains('show')) queue.push(id); else show(id);
+    show(id);
   }
 
   const ev = ctx.events;
+  ev.on('ui:panelOpen', () => box.classList.add('low'));
+  ev.on('ui:panelClose', () => box.classList.remove('low'));
   ev.on('game:start', () => { if (state.stats.layersBroken === 0) setTimeout(() => tip('welcome'), 1200); });
   ev.on('rock:break', () => tip('chest'));
   ev.on('chest:open', () => tip('cards'));

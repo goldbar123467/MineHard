@@ -19,6 +19,9 @@ const RARITY_RANK = { common: 0, rare: 1, epic: 2, legendary: 3 };
 const TONE_ICON = { player: '⚒', machine: '⚙', loot: '◆' };
 
 const CSS = `
+.bv-inv-best { font-weight: 800; padding: 8px 16px; animation: bv-best-glow 1.8s ease-in-out infinite; }
+.bv-inv-best:disabled { animation: none; }
+@keyframes bv-best-glow { 50% { box-shadow: 0 0 16px rgba(255,210,94,0.55); } }
 .bv-inv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; height: min(560px, calc(88vh - 140px)); min-height: 430px; }
 .bv-inv-left { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow-y: auto; padding: 8px 10px; border-radius: 10px;
   border: 1px solid rgba(255,179,71,0.14); background: radial-gradient(ellipse at 50% 0%, rgba(255,179,71,0.1), transparent 65%), rgba(0,0,0,0.28); }
@@ -336,13 +339,26 @@ export function create(ctx) {
       seg.appendChild(el(`button${sortBy === k ? '.on' : ''}`, { 'data-test': `sort-${k}`, onclick: () => { sortBy = k; rerender(); } }, label));
     }
     const right = el('div.bv-inv-right');
+    // one click: the strongest pair goes into the slots
+    const best = ctx.actions.bestLoadout?.() || [];
+    const alreadyBest = best.length > 0 && best.every((c) => ctx.actions.isEquipped(c.uid));
+    const bestBtn = el('button.bv-btn.gold.bv-inv-best', {
+      'data-test': 'equip-best', disabled: !best.length || alreadyBest,
+      title: best.length ? `Equips ${best.map((c) => CARDS[c.id].name).join(' + ')}` : '',
+      onclick: () => {
+        const r = ctx.actions.equipBest();
+        if (r.ok) { note = { kind: 'ok', text: `Equipped ${r.cards.map((c) => CARDS[c.id].name).join(' + ')}`, t: performance.now() }; ctx.ui.toast(note.text, 'good'); }
+        rerender();
+      },
+    }, alreadyBest ? '✓ Best cards equipped' : '⚡ Equip best');
     right.appendChild(el('div.bv-inv-bar',
       el('div.bv-inv-h', `Collection · ${ctx.state.cards.length} card${ctx.state.cards.length === 1 ? '' : 's'} · ${groups.length} kind${groups.length === 1 ? '' : 's'}`),
+      bestBtn,
       el('span', { style: { fontSize: '12px', color: 'var(--bv-muted)' } }, 'Sort'), seg));
     const fresh = note && performance.now() - note.t < 3000;
     right.appendChild(fresh
       ? el(`div.bv-inv-note.${note.kind}`, note.text)
-      : el('div.bv-inv-note.idle', 'Click a card or press Equip · drag a card onto a slot · each card shows its next level'));
+      : el('div.bv-inv-note.idle', el('b', { style: { color: 'var(--bv-amber)' } }, 'Click any card to equip it'), ' · or press ⚡ Equip best to fill both slots · drag a card onto a slot to choose'));
     if (!groups.length) {
       right.appendChild(el('div.bv-inv-empty', 'No cards yet. Break the rock, open the vault chest, and your cards land here.'));
     } else {

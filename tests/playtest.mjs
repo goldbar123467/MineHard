@@ -706,7 +706,8 @@ async function openAndCollectChest({ screenshotName = null, equipFromChest = nul
   if (screenshotName) await shot(screenshotName, { fastToo: true });
   if (equipFromChest) {
     for (const uid of equipFromChest) {
-      if (await hookExists(`chest-equip-${uid}`)) {
+      if (await page.evaluate((u) => window.__bv.ctx.actions.isEquipped(u), uid)) { hookSeen('chest-equip-<uid>', 'chest: equip card (auto-equipped)', true); }
+      else if (await hookExists(`chest-equip-${uid}`)) {
         const c = s1.state.cards.find((x) => x.uid === uid);
         await uiAction({ hook: `chest-equip-${uid}`, pattern: 'chest-equip-<uid>', label: `equip ${cardName(c?.id)} from the chest`, verify: { type: 'equipped', uid }, fallback: ['equipCard', [uid]] });
       } else hookSeen('chest-equip-<uid>', 'chest: equip card', false);

@@ -68,6 +68,43 @@ export function createActions(ctx) {
       save();
       return { ok: true, slot };
     },
+    /** How good a card is to have equipped right now (rarity, level, and whether its effect applies yet). */
+    cardScore(card) {
+      const rank = { common: 1, rare: 2, epic: 3, legendary: 4 }[CARDS[card.id]?.rarity] || 0;
+      const bonus = { heavy_head: 3, fault_finder: 3, shockwave: 3, heart_of_vault: 5, lucky_strike: 2, echo_strike: 2, quick_grip: 1, motherlode: 0, prospector: -1 }[card.id] ?? 0;
+      const machineCard = card.id === 'overclock' || card.id === 'foreman';
+      const machines = state.machines.length + state.machineStock.length;
+      return rank * 10 + card.level * 4 + bonus + (machineCard ? (machines ? 2 : -30) : 0);
+    },
+    /** The strongest loadout: up to EQUIP_SLOTS cards, never two copies of the same card. */
+    bestLoadout() {
+      const best = new Map();
+      for (const c of state.cards) { const b = best.get(c.id); if (!b || api.cardScore(c) > api.cardScore(b)) best.set(c.id, c); }
+      return [...best.values()].sort((a, b) => api.cardScore(b) - api.cardScore(a)).slice(0, EQUIP_SLOTS);
+    },
+    /** One click: equip the strongest loadout. Returns { ok, cards }. */
+    equipBest() {
+      const pick = api.bestLoadout();
+      if (!pick.length) return { ok: false, reason: 'No cards yet — open a vault chest' };
+      const keep = new Set(pick.map((c) => c.uid));
+      for (let s = 0; s < EQUIP_SLOTS; s++) { const u = state.equipped[s]; if (u != null && !keep.has(u)) { state.equipped[s] = null; events.emit('card:unequipped', { uid: u, slot: s }); } }
+      for (const c of pick) if (slotOf(c.uid) === -1) api.equipCard(c.uid);
+      events.emit('cards:changed', {});
+      save();
+      return { ok: true, cards: pick };
+    },
+    /** New cards go straight into empty slots (best first). Returns the cards that were equipped. */
+    autoEquip(cards) {
+      const done = [];
+      const sorted = [...cards].sort((a, b) => api.cardScore(b) - api.cardScore(a));
+      for (const c of sorted) {
+        if (state.equipped.indexOf(null) === -1) break;
+        if (api.cardScore(c) < 0) continue; // e.g. Overclock before you own a machine
+        if (state.equipped.some((u) => u != null && findCard(u)?.id === c.id)) continue;
+        if (api.equipCard(c.uid).ok) done.push(c);
+      }
+      return done;
+    },
     unequipCard(uid) {
       const slot = slotOf(uid);
       if (slot === -1) return { ok: false, reason: 'Not equipped' };

@@ -187,6 +187,8 @@ function tick(dt) {
   ctx.time.now += dt;
   if (started) state.stats.playTime += dt;
   for (const [name, m] of updaters) {
+    // nothing mines while the title screen is up (machines / echo hits start with the game, not with the page)
+    if (!started && (name === 'machines' || name === 'combat')) continue;
     try { m.update(dt, ctx.time.now); } catch (err) {
       if (!errorsSeen.has(name)) { errorsSeen.add(name); console.error(`[main] ${name}.update threw`, err); }
     }

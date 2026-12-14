@@ -113,6 +113,8 @@ const CSS = `
 .bv-mc .pip { width: 7px; height: 7px; transform: rotate(45deg); border: 1px solid var(--rc); }
 .bv-mc .pip.on { background: var(--rc); box-shadow: 0 0 5px var(--rc); }
 .bv-mc .rl { margin-left: 4px; opacity: 0.85; }
+.bv-mc.empty.waiting { border-color: var(--bv-amber) !important; color: var(--bv-text); animation: bv-mc-wait 1.4s ease-in-out infinite; }
+@keyframes bv-mc-wait { 50% { box-shadow: 0 0 14px rgba(255,179,71,0.55); background: rgba(255,179,71,0.12); } }
 .bv-mc.empty { --rc: rgba(255,255,255,0.35); background: rgba(12,10,9,0.5); border: 1px dashed rgba(255,255,255,0.22); border-left: 1px dashed rgba(255,255,255,0.22);
   justify-content: center; color: var(--bv-muted); font-size: 12px; letter-spacing: 0.06em; box-shadow: none; }
 .bv-mc.new { animation: bv-mc-in 0.5s cubic-bezier(.2,.9,.3,1.3); }
@@ -146,6 +148,13 @@ const GEAR_SVG = `<svg viewBox="0 0 24 24" class="spin"><path fill="#7fd4ff" d="
 function svg(html) { const d = document.createElement('span'); d.innerHTML = html; return d.firstChild; }
 
 export function create(ctx) {
+  /** Cards you own that could go into an empty slot (distinct kinds not already equipped). */
+  function waitingCards() {
+    const st = ctx.state;
+    if (!st.equipped.includes(null)) return 0;
+    const eqIds = new Set(st.equipped.filter((u) => u != null).map((u) => st.cards.find((c) => c.uid === u)?.id));
+    return new Set(st.cards.filter((c) => !eqIds.has(c.id)).map((c) => c.id)).size;
+  }
   injectStyle('hud', CSS);
   const { state, events } = ctx;
   const L = ctx.ui.layer('hud', 2);
@@ -282,13 +291,19 @@ export function create(ctx) {
   let eqKey = '';
   function renderCards(force) {
     const cards = ctx.cards?.equippedCards?.() || [];
-    const key = cards.map((c) => (c ? `${c.uid}:${c.id}:${c.level}` : '-')).join('|');
+    const key = cards.map((c) => (c ? `${c.uid}:${c.id}:${c.level}` : '-')).join('|') + `#${waitingCards()}`;
     if (key === eqKey && !force) return;
     const prev = eqKey.split('|');
     eqKey = key;
     eq.innerHTML = '';
     cards.forEach((c, i) => {
-      if (!c || !CARDS[c.id]) { eq.appendChild(el('div.bv-mc.empty', el('span', '', 'Empty — ', el('b', { style: { color: 'var(--bv-amber)' } }, 'Tab'), ' to equip'))); return; }
+      if (!c || !CARDS[c.id]) {
+        const waiting = waitingCards();
+        eq.appendChild(waiting
+          ? el('div.bv-mc.empty.waiting', el('span', '', el('b', { style: { color: 'var(--bv-amber)' } }, 'Tab'), ` — ${waiting} card${waiting > 1 ? 's' : ''} to equip`))
+          : el('div.bv-mc.empty', el('span', '', 'Empty — ', el('b', { style: { color: 'var(--bv-amber)' } }, 'Tab'), ' to equip')));
+        return;
+      }
       const def = CARDS[c.id];
       const rar = RARITIES[def.rarity];
       const pips = el('div.pips');

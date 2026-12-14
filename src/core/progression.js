@@ -6,7 +6,7 @@
 //   closeChest()   chest panel dismissed → advanceLayer().
 //   advanceLayer() exposes the next (tougher) layer; after the Crystal Core the next tier begins.
 
-import { LAYERS, layerDef, depthOf, FIRST_CHEST } from './data.js';
+import { LAYERS, layerDef, depthOf, FIRST_CHEST, CARDS } from './data.js';
 
 export function createProgression(ctx) {
   const { state, events } = ctx;
@@ -40,6 +40,12 @@ export function createProgression(ctx) {
     const mods = ctx.cards.getModifiers();
     const gold = Math.round(chest.gold * (mods.goldMult || 1));
     const cards = chest.cards.map((c) => ctx.actions.grantCard(c.id, c.level || 1));
+    // new cards go straight into any empty equip slots, so they work right away
+    const auto = ctx.actions.autoEquip(cards);
+    if (auto.length) {
+      const names = auto.map((c) => CARDS[c.id]?.name).join(' + ');
+      setTimeout(() => ctx.ui?.toast?.(`Equipped ${names} — press Tab to swap cards`, 'good', 4200), 2300);
+    }
     ctx.actions.addGold(gold);
     rock.phase = 'opened';
     state.stats.chestsOpened++;
