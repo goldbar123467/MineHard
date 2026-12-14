@@ -381,6 +381,69 @@ export function create(ctx) {
   };
   S.focus = () => { const t = ac.currentTime; const c = chan({ gain: 1, rev: 0.03 }); tone(t, 0.03, { f: 2400, gain: 0.012, dest: c }); };
 
+  // ---- The Deep (monster rounds), gems, tunnels
+  S.slash = ({ heavy = false, pos = null } = {}) => {
+    const t = ac.currentTime; const c = chan({ gain: 1, rev: 0.12 });
+    const p = heavy ? 0.6 : rand(0.9, 1.15);
+    noise(t, heavy ? 0.34 : 0.2, { gain: heavy ? 0.3 : 0.24, a: 0.03, filters: [{ type: 'bandpass', f: 900 * p, f2: 3600 * p, q: 1.4 }], dest: c });
+    if (!heavy) tone(t + 0.05, 0.25, { type: 'triangle', f: 2600 * p, f2: 2400 * p, gain: 0.012, dest: c });
+    void pos;
+  };
+  S.monsterHit = ({ pos = null, big = false } = {}) => {
+    const t = ac.currentTime; const sp = spatial(pos, 0.08); const c = chan({ gain: sp.gain, pan: sp.pan, rev: 0.15 });
+    tone(t, 0.18, { f: big ? 120 : 190, f2: big ? 55 : 80, gain: 0.5, dest: c });
+    noise(t, 0.09, { gain: 0.35, filters: [{ type: 'bandpass', f: big ? 600 : 1100, q: 0.9 }, { type: 'lowpass', f: 2400 }], dest: c });
+    noise(t, 0.012, { gain: 0.2, filters: [{ type: 'highpass', f: 2500 }], dest: c });
+  };
+  S.monsterDie = ({ pos = null, big = false } = {}) => {
+    const t = ac.currentTime; const sp = spatial(pos, 0.07); const c = chan({ gain: sp.gain, pan: sp.pan, rev: 0.35, life: 4 });
+    tone(t, 0.7, { type: 'sawtooth', f: big ? 150 : 260, f2: big ? 45 : 70, gain: 0.07, lp: 900, dest: c });
+    noise(t + 0.05, big ? 1.0 : 0.6, { gain: 0.3, brown: true, filters: [{ type: 'lowpass', f: 500, f2: 120 }], dest: c });
+    for (let i = 0; i < (big ? 7 : 4); i++) noise(t + 0.15 + rand(0, 0.5), rand(0.01, 0.03), { gain: rand(0.05, 0.12), filters: [{ type: 'bandpass', f: rand(900, 2600), q: 1.5 }], dest: c });
+  };
+  S.growl = ({ pos = null, kind = 'crawler' } = {}) => {
+    const t = ac.currentTime; const sp = spatial(pos, 0.1); if (sp.gain < 0.1) return;
+    const c = chan({ gain: sp.gain, pan: sp.pan, rev: 0.3 });
+    const f = kind === 'brute' ? 70 : kind === 'wraith' ? 420 : 160;
+    if (kind === 'wraith') { tone(t, 0.6, { type: 'sine', f, f2: f * 0.7, gain: 0.05, a: 0.15, dest: c }); tone(t, 0.6, { type: 'sine', f: f * 1.5, f2: f * 1.02, gain: 0.03, a: 0.2, dest: c }); return; }
+    tone(t, 0.45, { type: 'sawtooth', f, f2: f * 1.3, gain: 0.06, a: 0.08, lp: 700, dest: c });
+    noise(t, 0.45, { gain: 0.14, a: 0.08, brown: true, filters: [{ type: 'bandpass', f: f * 3, q: 2 }], dest: c });
+  };
+  S.hurt = () => {
+    const t = ac.currentTime; const c = chan({ gain: 1, rev: 0.05 });
+    tone(t, 0.25, { f: 110, f2: 50, gain: 0.55, dest: c });
+    noise(t, 0.16, { gain: 0.3, filters: [{ type: 'lowpass', f: 700 }], dest: c });
+  };
+  S.roundStart = ({ round = 1 } = {}) => {
+    const t = ac.currentTime; const c = chan({ gain: 1, rev: 0.7, echo: 0.25, life: 6 });
+    tone(t, 2.6, { f: 55, f2: 52, gain: 0.5, a: 0.02, dest: c });
+    bell(t, 98, { ratios: [1, 2.4, 3.9, 5.2], gains: [1, 0.5, 0.3, 0.15], decay: 2.6, gain: 0.12, dest: c });
+    if (round % 5 === 0) bell(t + 0.4, 147, { ratios: [1, 2.4, 3.9], gains: [1, 0.4, 0.2], decay: 2, gain: 0.08, dest: c });
+  };
+  S.roundClear = () => {
+    const t = ac.currentTime; const c = chan({ gain: 1, rev: 0.5 });
+    [523, 659, 784, 1047].forEach((f, i) => bell(t + i * 0.11, f, { ratios: [1, 2, 3], gains: [1, 0.3, 0.12], decay: 1.1, gain: 0.07, dest: c }));
+  };
+  S.death = () => {
+    const t = ac.currentTime; const c = chan({ gain: 1, rev: 0.8, life: 6 });
+    tone(t, 2.4, { f: 196, f2: 49, gain: 0.12, type: 'triangle', dest: c });
+    tone(t, 2.8, { f: 65, f2: 30, gain: 0.5, dest: c });
+    noise(t, 2.5, { gain: 0.3, a: 0.3, brown: true, filters: [{ type: 'lowpass', f: 200 }], dest: c });
+  };
+  S.polishDone = ({ pos = null } = {}) => {
+    const t = ac.currentTime; const sp = spatial(pos, 0.05); const c = chan({ gain: Math.max(0.5, sp.gain), pan: sp.pan, rev: 0.5 });
+    [1319, 1568, 2093].forEach((f, i) => bell(t + i * 0.08, f, { ratios: [1, 2.01, 3.2], gains: [1, 0.3, 0.15], decay: 1.4, gain: 0.05, dest: c }));
+  };
+  S.polishStart = ({ pos = null } = {}) => {
+    const t = ac.currentTime; const sp = spatial(pos, 0.08); const c = chan({ gain: sp.gain, pan: sp.pan, rev: 0.2 });
+    tone(t, 0.6, { type: 'sawtooth', f: 180, f2: 620, gain: 0.04, lp: 1500, dest: c });
+    noise(t + 0.1, 0.5, { gain: 0.08, filters: [{ type: 'bandpass', f: 3000, q: 1.5 }], dest: c });
+  };
+  S.travel = () => {
+    const t = ac.currentTime; const c = chan({ gain: 1, rev: 0.6, echo: 0.3, life: 4 });
+    noise(t, 0.9, { gain: 0.16, a: 0.25, filters: [{ type: 'bandpass', f: 300, f2: 900, q: 0.8 }], dest: c });
+  };
+
   function drip(pos) {
     if (!running()) return;
     const t = ac.currentTime;
@@ -492,7 +555,26 @@ export function create(ctx) {
   });
   on('machine:idle', (e) => { const L = loops[e.machine?.type]; if (L && e.idle) L.last = -10; });
   on('player:step', (e) => play('step', { sprint: !!e.sprint }));
-  on('rock:layerStart', (e) => { setMusicMood(e.tier ?? state.rock?.tier ?? 1, e.layerIndex ?? 0); if (!e.fromLoad) play('rise', { layer: e.layerIndex ?? 0 }); });
+  on('rock:layerStart', (e) => {
+    if ((ctx.zones?.current ?? 'mine') !== 'mine') return; // the rock is far away: no mood change, no rumble
+    setMusicMood(e.tier ?? state.rock?.tier ?? 1, e.layerIndex ?? 0); if (!e.fromLoad) play('rise', { layer: e.layerIndex ?? 0 });
+  });
+  // every room has its own music colour; The Deep gets a minor key and a soft drum pulse
+  const ZONE_MOOD = { arena: { root: 50, bright: 0, crystal: false, dark: true }, factory: { root: 57, bright: 0.4, crystal: false, dark: false }, market: { root: 60, bright: 1, crystal: true, dark: false } };
+  on('zone:leave', () => play('travel'));
+  on('zone:enter', (e) => {
+    if (!music) return;
+    if (ZONE_MOOD[e.id]) music.setMood(ZONE_MOOD[e.id]);
+    else { music.setMood({ dark: false }); setMusicMood(state.rock?.tier ?? 1, state.rock?.layer ?? 0); }
+  });
+  on('arena:round', (e) => play('roundStart', { round: e.round ?? 1 }));
+  on('arena:cleared', () => play('roundClear'));
+  on('arena:hurt', () => play('hurt'));
+  on('arena:death', () => play('death'));
+  const bayPos = (bay) => { try { const a = ctx.rooms?.anchor?.('factory', `bay${bay}`); return a ? new THREE.Vector3(a.x, 1, a.z) : null; } catch { return null; } };
+  // polishing finishes anywhere: near the bay it rings in place, elsewhere it is a soft chime
+  on('polish:done', (e) => play('polishDone', { pos: ctx.zones?.current === 'factory' ? bayPos(e.bay) : null }));
+  on('polish:started', (e) => play('polishStart', { pos: bayPos(e.bay) }));
   on('tier:complete', () => setTimeout(() => play('fanfare'), 900));
   on('ui:panelOpen', () => play('ui', { open: true }));
   on('ui:panelClose', () => play('ui', { open: false }));
@@ -538,7 +620,11 @@ export function create(ctx) {
     }
     // random ambience
     nextDrip -= dt;
-    if (nextDrip <= 0) { nextDrip = rand(4, 11); const a = Math.random() * 6.28; drip(new THREE.Vector3(Math.cos(a) * 14, 6, Math.sin(a) * 14)); }
+    if (nextDrip <= 0) {
+      nextDrip = rand(4, 11); const a = Math.random() * 6.28;
+      const inMine = (ctx.zones?.current ?? 'mine') === 'mine', cp = ctx.camera.position, r = inMine ? 14 : rand(4, 9);
+      drip(new THREE.Vector3((inMine ? 0 : cp.x) + Math.cos(a) * r, inMine ? 6 : 4.5, (inMine ? 0 : cp.z) + Math.sin(a) * r));
+    }
     nextRumble -= dt;
     if (nextRumble <= 0) {
       nextRumble = rand(28, 55);

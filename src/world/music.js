@@ -18,6 +18,13 @@ const PROGRESSIONS = [
   [[0, 4, 7, 14, 16], [4, 7, 11, 14, 16], [5, 9, 12, 16, 19], [5, 8, 12, 15, 19]],   // I  iii  IV  iv (bittersweet)
 ];
 const PENTA = [0, 2, 4, 7, 9]; // major pentatonic: no wrong notes over these chords
+// The Deep: minor, a little tense but still soft (i  VI  iv  v / i  VII  VI  v)
+const MINOR_PROGRESSIONS = [
+  [[0, 3, 7, 10, 14], [-4, 0, 3, 7, 10], [5, 8, 12, 15, 19], [7, 10, 14, 17, 19]],
+  [[0, 3, 7, 10, 14], [-2, 2, 5, 9, 12], [-4, 0, 3, 7, 10], [7, 10, 14, 15, 19]],
+  [[0, 3, 7, 12, 14], [5, 8, 12, 15, 17], [0, 3, 7, 10, 14], [-5, -1, 2, 5, 7]],
+];
+const PENTA_MINOR = [0, 3, 5, 7, 10];
 
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -36,7 +43,7 @@ export function createMusic(ac, out, reverbSend) {
   warm.connect(dL); dL.connect(dG); dG.connect(out);
 
   let playing = false;
-  let mood = { root: 57, bright: 0, crystal: false }; // A3-ish root: warm
+  let mood = { root: 57, bright: 0, crystal: false, dark: false }; // A3-ish root: warm
   let piece = null;          // { prog, root, chordDur, bars, startAt }
   let nextPieceAt = 0;       // ac time
   let scheduledUntil = 0;
@@ -91,6 +98,15 @@ export function createMusic(ac, out, reverbSend) {
     o.connect(g); o.start(t); o.stop(t + dur + 0.5);
   }
 
+  /** Soft low drum (The Deep): a felt-mallet tom, more heartbeat than war drum. */
+  function drum(t, accent) {
+    const o = ac.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(accent ? 82 : 68, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.25);
+    const g = ac.createGain(); g.connect(bus);
+    env(g, t, 0.004, accent ? 0.16 : 0.09, 0.02, 0.35);
+    o.connect(g); o.start(t); o.stop(t + 0.5);
+  }
+
   /** High music-box sparkle (crystal layers). */
   function sparkle(t, midi) {
     const o = ac.createOscillator(); o.type = 'sine'; o.frequency.value = mtof(midi);
@@ -101,7 +117,8 @@ export function createMusic(ac, out, reverbSend) {
 
   function newPiece(t) {
     piece = {
-      prog: pick(PROGRESSIONS),
+      prog: pick(mood.dark ? MINOR_PROGRESSIONS : PROGRESSIONS),
+      dark: !!mood.dark,
       root: mood.root + pick([0, 0, 2, -3, 5]),
       chordDur: rand(5.5, 7.2),
       cycles: 2 + Math.floor(Math.random() * 2),
@@ -121,12 +138,14 @@ export function createMusic(ac, out, reverbSend) {
     // melody: a few pentatonic notes on a slow eighth-note grid, random-walk contour, plenty of rests
     const step = 60 / 72 / 2; // 72 bpm eighths
     const slots = Math.floor(dur / step);
-    const density = 0.18 + 0.1 * Math.random();
+    const density = (p.dark ? 0.12 : 0.18) + 0.1 * Math.random();
+    const scale = p.dark ? PENTA_MINOR : PENTA;
+    if (p.dark) for (let b = 0; b < slots; b += 2) if (b % 8 === 0 || b % 8 === 3 * 2 || Math.random() < 0.12) drum(t + b * step, b % 8 === 0);
     for (let i = 1; i < slots - 1; i++) {
       if (Math.random() > density) continue;
       lastMel = Math.max(0, Math.min(9, lastMel + pick([-2, -1, -1, 1, 1, 2, 0])));
       const oct = Math.floor(lastMel / 5), deg = lastMel % 5;
-      const midi = p.root + 12 + oct * 12 + PENTA[deg] + (mood.bright > 0.5 ? 12 : 0);
+      const midi = p.root + 12 + oct * 12 + scale[deg] + (mood.bright > 0.5 ? 12 : 0);
       piano(t + i * step + rand(-0.02, 0.03), midi, rand(0.55, 1));
       if (Math.random() < 0.15) piano(t + i * step + step * 0.5, midi + pick([-5, -3, 4, 7]), rand(0.35, 0.6));
     }
@@ -148,7 +167,7 @@ export function createMusic(ac, out, reverbSend) {
       const total = piece.prog.length * piece.cycles;
       if (chordIdx >= total) {
         // the piece rests: a quiet gap, then a new piece (sparse, like a calm sandbox soundtrack)
-        nextPieceAt = scheduledUntil + rand(22, 55);
+        nextPieceAt = scheduledUntil + (piece.dark ? rand(3, 8) : rand(22, 55));
         piece = null;
         continue;
       }
@@ -175,7 +194,15 @@ export function createMusic(ac, out, reverbSend) {
       bus.gain.setValueAtTime(bus.gain.value, t);
       bus.gain.linearRampToValueAtTime(0, t + 2);
     },
-    setMood(m) { mood = { ...mood, ...m }; },
+    setMood(m) {
+      const wasDark = !!mood.dark;
+      mood = { ...mood, ...m };
+      // switching into / out of The Deep: end the current piece and start the new mood soon
+      if (playing && !!mood.dark !== wasDark) {
+        const t = ac.currentTime;
+        piece = null; nextPieceAt = t + 1.2; scheduledUntil = Math.max(t, Math.min(scheduledUntil, t + 1.2));
+      }
+    },
     chordTone(octave = 1) {
       const root = piece?.root ?? mood.root;
       const c = chord || [0, 4, 7];

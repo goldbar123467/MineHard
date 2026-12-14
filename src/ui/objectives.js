@@ -18,6 +18,12 @@ export function createObjectives(ctx) {
   injectStyle('objectives', CSS);
   const box = el('div', { id: 'bv-objective' }, el('div.k', 'Objective'), el('div.t'), el('div.h'));
   ctx.ui.layer('hud', 2).appendChild(box);
+  ctx.events.on('zone:enter', ({ id }) => {
+    const f = ctx.state.flags;
+    if (!f.visited) f.visited = {};
+    if (!f.visited[id]) { f.visited[id] = true; ctx.save?.save?.(); }
+    acc = 1; // refresh now
+  });
   const tEl = box.querySelector('.t');
   const hEl = box.querySelector('.h');
   let lastKey = '';
@@ -27,6 +33,19 @@ export function createObjectives(ctx) {
     const s = ctx.state;
     const st = s.stats;
     const depth = depthOf(s.rock.tier, s.rock.layer);
+    const zone = ctx.zones?.current ?? 'mine';
+    if (zone === 'arena') {
+      const a = ctx.arena?.state?.();
+      return { key: 'zone-arena', t: a?.round ? `Survive The Deep — round ${a.round}` : 'Survive The Deep', h: 'Leave any time through the tunnel behind you. Falling costs some gold and ore shards.' };
+    }
+    if (zone === 'factory') {
+      const raw = Object.values(s.gems?.raw || {}).reduce((a, n) => a + n, 0);
+      return { key: 'zone-factory', t: 'Polish your raw gems', h: raw ? `You have ${raw} raw gem${raw === 1 ? '' : 's'}. Press E on a polishing bay.` : 'No raw gems yet — chests and The Deep drop them.' };
+    }
+    if (zone === 'market') {
+      const pol = Object.values(s.gems?.polished || {}).reduce((a, n) => a + n, 0);
+      return { key: 'zone-market', t: 'Sell gems to the traders', h: pol ? `You have ${pol} polished gem${pol === 1 ? '' : 's'}. Sets and combos pay the most.` : 'Polished gems pay the most — raw gems sell to Mara too.' };
+    }
     if (st.layersBroken === 0) return { key: 'mine', t: 'Swing at the giant rock', h: 'Click or hold the left mouse button while aiming at the rock.' };
     if (s.rock.phase === 'broken') return { key: 'chest', t: 'Open the vault chest', h: 'Walk up to the chest inside the split rock and press E.' };
     if (st.firstEquipAt == null && s.cards.length) return { key: 'equip', t: 'Equip a card', h: 'Press Tab to open your cards and put one in an equip slot.' };
@@ -37,6 +56,9 @@ export function createObjectives(ctx) {
     }
     if (s.machines.length === 0) return { key: 'place', t: 'Place your machine on a pad', h: 'Walk to a glowing pad around the rock and press E.' };
     if (depth < 2) return { key: 'layer2', t: 'Break the next layer together', h: 'Your machine works while you mine — and while you shop.' };
+    const seen = s.flags.visited || {};
+    if (!seen.factory && Object.values(s.gems?.raw || {}).some((n) => n > 0)) return { key: 'visit-factory', t: 'Polish your raw gems', h: 'Take the lantern-lit tunnel past the Forge to the Polishing Works (press E).' };
+    if (!seen.arena) return { key: 'visit-arena', t: 'Explore The Deep', h: 'The tunnel behind the rock leads to monster rounds — gold, gems and weapons. Leave any time.' };
     if (st.tierCompleteAt == null) {
       const coreIdx = LAYERS.length - 1;
       return { key: `core-${depth}`, t: 'Breach the Crystal Core', h: `Layer ${s.rock.layer + 1} of ${coreIdx + 1}. Upgrade cards, add machines, dig deeper.` };

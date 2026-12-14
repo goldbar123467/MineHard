@@ -8,15 +8,16 @@ import { el, injectStyle } from './dom.js';
 import {
   PLAYER, LAYERS, CARDS, RARITIES, MACHINES, MACHINE_ORDER, ROCK_RARITY, EQUIP_SLOTS, MAX_CARD_LEVEL, VEINS_PER_LAYER,
   cardText, cardUpgradeCost, machineStats, machineUnlockText, LEVEL_VALUE_MULT, layerDef, FUSE_COUNT, FUSE_NEXT,
+  PICKAXES, WEAPONS, GEMS, MONSTERS, ARENA, DEATH_PENALTY, POLISH, MARKET,
 } from '../core/data.js';
 import { cardElement } from '../cards/cardArt.js';
 import { kbd } from './ui.js';
 
 const CSS = `
 .bv-guide { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 18px; min-height: 430px; }
-.bv-guide-nav { display: flex; flex-direction: column; gap: 4px; border-right: 1px solid var(--bv-line); padding-right: 12px; }
-.bv-guide-nav button { all: unset; cursor: pointer; padding: 8px 10px; border-radius: 6px; color: var(--bv-muted); font-size: 14px; display: flex; gap: 10px; align-items: center; }
-.bv-guide-nav button .n { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800;
+.bv-guide-nav { display: flex; flex-direction: column; gap: 1px; border-right: 1px solid var(--bv-line); padding-right: 12px; max-height: calc(100vh - 190px); overflow-y: auto; scrollbar-width: thin; }
+.bv-guide-nav button { all: unset; cursor: pointer; padding: 5px 10px; border-radius: 6px; color: var(--bv-muted); font-size: 13.5px; display: flex; gap: 10px; align-items: center; flex: none; }
+.bv-guide-nav button .n { width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800;
   background: rgba(255,255,255,0.06); color: var(--bv-muted); flex: none; }
 .bv-guide-nav button:hover { background: rgba(255,179,71,0.08); color: var(--bv-text); }
 .bv-guide-nav button.on { background: rgba(255,179,71,0.16); color: var(--bv-amber); }
@@ -51,6 +52,7 @@ const CSS = `
   opacity: 0; transition: opacity 0.35s, transform 0.35s; font-family: var(--bv-font); color: var(--bv-text); }
 #bv-tip.show { opacity: 1; transform: translate(-50%, 0); }
 #bv-tip.low { top: auto; bottom: 14px; } /* a panel is open: stay out of its way */
+#bv-tip.away { visibility: hidden; } /* the guide itself is open: the tip would only cover it */
 #bv-tip .tt { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 16px; color: var(--bv-amber); }
 #bv-tip .tt .ic { width: 26px; height: 26px; border-radius: 50%; background: rgba(255,179,71,0.16); display: inline-flex; align-items: center; justify-content: center; font-size: 14px; }
 #bv-tip .tx { margin-top: 6px; font-size: 14.5px; line-height: 1.45; color: #e2d7c6; }
@@ -80,8 +82,9 @@ export function createTutorial(ctx) {
           el('span.k', kbd('W'), kbd('A'), kbd('S'), kbd('D')), el('span', 'Walk · hold Shift to sprint · Space to hop'),
           el('span.k', 'Mouse'), el('span', 'Look around (click the game to capture the mouse)'),
           el('span.k', 'Click / hold'), el('span', 'Swing the pickaxe — hold to keep swinging'),
-          el('span.k', kbd('E')), el('span', 'Use things: the chest, the Forge, the Sell Counter, machine pads'),
+          el('span.k', kbd('E')), el('span', 'Use things: the chest, the Forge, the Sell Counter, machine pads, tunnels'),
           el('span.k', kbd('Tab')), el('span', 'Your cards and the two equip slots'),
+          el('span.k', kbd('G')), el('span', 'Your gear: pickaxes, weapons and gems'),
           el('span.k', kbd('H')), el('span', 'This guide, any time'),
           el('span.k', kbd('Esc')), el('span', 'Back to mining · pause menu (volume, music, graphics)'),
         )),
@@ -208,6 +211,64 @@ export function createTutorial(ctx) {
       ],
     },
     {
+      key: 'rooms', label: 'Tunnels & rooms',
+      render: () => [
+        el('h3', 'Three tunnels lead out of the mine'),
+        el('p.lead', 'Look for the lantern-lit tunnel mouths in the cave wall. Walk up and press E to go through — and press E at the tunnel behind you to come back.'),
+        el('div.bv-guide-fig',
+          stat('The Deep', 'Behind the rock', 'Monster rounds. Earn gold, shards, gems and weapons.', '#ff6a3d'),
+          stat('Polishing Works', 'Past the Forge', 'Polish raw gems into valuable cut gems.', '#ffb347'),
+          stat('Gem Market', 'Past the Sell Counter', 'Three traders buy your gems, each in their own way.', '#5ee0ff')),
+        el('ul',
+          el('li', 'Your ', el('b', 'machines keep mining'), ' and your gems keep polishing while you are away.'),
+          el('li', 'A good loop: ', el('b', 'mine'), ' → ', el('b', 'polish the gems from your chests'), ' → ', el('b', 'sell them at the market'), ' → ', el('b', 'fight in The Deep'), ' for better gear.')),
+      ],
+    },
+    {
+      key: 'gear', label: 'Pickaxes & weapons',
+      render: () => {
+        const pm = (m) => [m.damageMult ? `×${m.damageMult} damage` : null, m.swingSpeed ? `${Math.round((m.swingSpeed - 1) * 100)}% faster` : null,
+          m.critChance ? `${Math.round(m.critChance * 100)}% crits` : null, m.shardMult ? `×${m.shardMult} shards` : null].filter(Boolean).join(' · ') || 'The starter';
+        return [
+          el('h3', 'Gear: pickaxes and weapons'),
+          el('p.lead', 'Chests can also drop pickaxes and weapons. Press G to see your gear and equip it. Rarer gear is much stronger.'),
+          el('div.bv-guide-fig', ...Object.values(PICKAXES).map((p) => stat(p.name, RARITIES[p.rarity].name, pm(p.mods), RARITIES[p.rarity].color))),
+          el('div.bv-guide-fig', ...Object.values(WEAPONS).map((w) => stat(w.name, `${w.damage} dmg`, `${(1 / w.cooldown).toFixed(1)} hits/s · ${w.range} m reach · ${w.arc}° swing`, RARITIES[w.rarity].color))),
+          el('ul',
+            el('li', 'Your ', el('b', 'pickaxe'), ' works like an extra card that is always on — it stacks with your cards.'),
+            el('li', 'Your ', el('b', 'weapon'), ' is what you swing in The Deep. A wide swing hits every monster in front of you.'),
+            el('li', 'Sell spare gear at the Sell Counter or right in the gear panel.')),
+        ];
+      },
+    },
+    {
+      key: 'deep', label: 'The Deep',
+      render: () => [
+        el('h3', 'The Deep: survive the rounds'),
+        el('p.lead', `Monsters crawl out of the burrows in waves. Every round has more of them. Clear a round for bonus gold, and every ${ARENA.weaponDropEvery} rounds you earn a new weapon.`),
+        el('div.bv-guide-fig', ...Object.values(MONSTERS).map((m) => stat(m.name, `${m.hp} HP`, `from round ${m.fromRound} · ${m.speed >= 3 ? 'fast' : m.speed >= 2.2 ? 'quick' : 'slow but hits hard'}${m.floats ? ' · floats' : ''}`))),
+        el('ul',
+          el('li', 'You have ', el('b', `${ARENA.playerHp} HP`), '. Stay out of reach for a few seconds and it slowly comes back.'),
+          el('li', 'Monsters ', el('b', 'wind up'), ' before they hit — step back when you see it.'),
+          el('li', 'Kills drop gold, ore shards and sometimes a raw gem.'),
+          el('li', el('b', 'Leave any time'), ' through the tunnel you came in by — you keep everything you earned.'),
+          el('li', `If you fall, you wake up back in the mine and lose ${Math.round(DEATH_PENALTY.gold * 100)}% of your gold and ${Math.round(DEATH_PENALTY.shards * 100)}% of your ore shards.`)),
+      ],
+    },
+    {
+      key: 'gems', label: 'Gems: polish & sell',
+      render: () => [
+        el('h3', 'Raw gems → polished gems → gold'),
+        el('p.lead', 'Chests and The Deep drop raw gems. Raw gems sell for a little. Polish them first and they are worth about 3–4 times as much.'),
+        el('div.bv-guide-fig', ...['quartz', 'amethyst', 'ruby', 'diamond'].map((id) => { const g = GEMS[id]; return stat(g.name, `${g.raw}g → ${g.polished}g`, `${RARITIES[g.rarity].name} · polish ${g.polishTime}s · ${g.polishCost} shards`, g.color); })),
+        el('ul',
+          el('li', el('b', 'Polishing Works'), `: put a raw gem in a polishing bay. ${POLISH.freeBays} bays are free, the ${POLISH.bays === 3 ? 'third' : 'last'} costs ${POLISH.bayCost}g. Gems keep polishing while you mine.`),
+          el('li', el('b', MARKET.npcs.jeweler.name), ' — ', MARKET.npcs.jeweler.role),
+          el('li', el('b', MARKET.npcs.collector.name), ' — ', MARKET.npcs.collector.role),
+          el('li', el('b', MARKET.npcs.trader.name), ' — ', MARKET.npcs.trader.role, ' ', MARKET.traderCombos.map((c) => `${c.name} ×${c.mult}`).join(' · '), '.')),
+      ],
+    },
+    {
       key: 'deeper', label: 'Digging deeper',
       render: () => [
         el('h3', 'Down to the Crystal Core'),
@@ -260,6 +321,12 @@ export function createTutorial(ctx) {
     weak: { icon: '✦', title: 'Weak spots', text: 'Fault Finder shows glowing gold spots on the rock. Hit them for big bonus damage.' },
     rarity: { icon: '★', title: 'A rare rock!', text: 'Rarer rocks show up less often, and their chests hold more gold, more shards and better cards.' },
     core: { icon: '❖', title: 'The Crystal Core', text: 'The heart of this tier. Breach it for a big reward — then the vault goes deeper.' },
+    tunnels: { icon: '⛬', title: 'Tunnels in the cave wall', text: 'Three lantern-lit tunnels lead to The Deep, the Polishing Works and the Gem Market. Walk up and press E.' },
+    gear: { icon: '⚔', title: 'New gear!', text: 'Chests can drop pickaxes and weapons. Press G to see and equip your gear.' },
+    gems: { icon: '◆', title: 'Raw gems', text: 'Polish raw gems at the Polishing Works, then sell them at the Gem Market for much more gold.' },
+    arena: { icon: '☠', title: 'The Deep', text: 'Monsters come in rounds. Swing to fight, step back when they wind up. Leave any time through the tunnel behind you.' },
+    factory: { icon: '⚙', title: 'Polishing Works', text: 'Press E on a polishing bay and pick a raw gem. It keeps polishing while you mine.' },
+    market: { icon: '⚖', title: 'Gem Market', text: 'Mara buys anything, Brann pays big for gem sets, Quill pays extra for rarity combos.' },
   };
   const box = el('div', { id: 'bv-tip' });
   ctx.ui.layer('feedback', 30).appendChild(box);
@@ -293,11 +360,16 @@ export function createTutorial(ctx) {
   }
 
   const ev = ctx.events;
-  ev.on('ui:panelOpen', () => box.classList.add('low'));
-  ev.on('ui:panelClose', () => box.classList.remove('low'));
+  ev.on('ui:panelOpen', ({ id }) => { box.classList.add('low'); box.classList.toggle('away', id === 'guide'); });
+  ev.on('ui:panelClose', () => box.classList.remove('low', 'away'));
   ev.on('game:start', () => { if (state.stats.layersBroken === 0) setTimeout(() => tip('welcome'), 1200); });
   ev.on('rock:break', () => tip('chest'));
-  ev.on('chest:open', () => tip('cards'));
+  ev.on('chest:open', ({ gear, gems }) => {
+    if (state.stats.chestsOpened <= 1) { tip('cards'); return; }
+    if (gear?.length) tip('gear'); else if (gems?.length && !state.flags.tips.gems) tip('gems');
+  });
+  ev.on('ui:panelClose', ({ id }) => { if (id === 'chest' && state.stats.layersBroken >= 2 && ctx.zones?.current === 'mine') setTimeout(() => tip('tunnels'), 600); });
+  ev.on('zone:enter', ({ id }) => { if (id === 'arena' || id === 'factory' || id === 'market') setTimeout(() => tip(id), 900); });
   ev.on('ui:panelOpen', ({ id }) => { if (id === 'forge') tip('forge'); if (id === 'shop') tip('shop'); if (id === 'fuser') tip('fuser'); });
   ev.on('machine:bought', () => tip('machine'));
   ev.on('card:equipped', ({ uid }) => { if (state.cards.find((c) => c.uid === uid)?.id === 'fault_finder') tip('weak'); });
