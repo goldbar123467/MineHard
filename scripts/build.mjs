@@ -34,6 +34,12 @@ for (const [kind, files] of Object.entries(found)) {
 const assetTag = `<script>window.__BV_INLINE_ASSETS = ${JSON.stringify(inline)};</script>\n`;
 html = html.replace(/<script type="module" src="\.\/src\/main\.js"><\/script>/, () => `${assetTag}<script type="module">\n${js}\n</script>`);
 console.log(`inlined ${found.cards.length} card images + ${found.models.length} models (${(assetBytes / 1024).toFixed(0)} KB)`);
+// keep third-party license notices (three.js MIT, holo foil MIT) in the minified single file
+const notices = [path.join(root, 'vendor/three/LICENSE'), path.join(root, 'src/cards/THIRD_PARTY_NOTICES.md')]
+  .filter((f) => fs.existsSync(f))
+  .map((f) => `=== ${path.relative(root, f)} ===\n${fs.readFileSync(f, 'utf8').replace(/--/g, '- -')}`)
+  .join('\n\n');
+html = html.replace('<!DOCTYPE html>', () => `<!DOCTYPE html>\n<!--\nBEDROCK VAULT — third-party notices\n\n${notices}\n-->`);
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
 const out = path.join(root, 'dist/bedrock-vault.html');
 fs.writeFileSync(out, html);
