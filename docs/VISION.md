@@ -16,7 +16,7 @@ out to **8 mine rooms** — one per player. Each mine room is the game we have n
 Players unlock an **auto-chess-style claim feature** that lets them claim and unlock **up to 5 more rooms**
 branching off their own mine room, with **more mining machines, larger machines and more upgrades**. The
 **Forge, Sell Counter and Card Fuser move into the hub**, shared by everyone. Off the hub is a **monster open
-world**. Everyone's **progress saves over time**.
+world**, and **monsters** plus a **battle area** come later too. Everyone's **progress saves over time**.
 
 ## Map structure (from the sketch)
 
@@ -27,6 +27,7 @@ world**. Everyone's **progress saves over time**.
 | **Mine room** (one per player) | The current game: the giant rock with random rarity types, vault chests, cards, machine pads. | **Built** — this is the whole current game. |
 | **Extra mine rooms** (up to 5 per player) | Rooms that branch off a player's mine room, unlocked with the claim feature, adding more machines, larger machines, more upgrades and longer play. | Not built. |
 | **Monster open world** | A separate open area connected to the hub (south in the sketch). | Not built. |
+| **Battle area** | A dedicated place to fight — monsters and/or other players (rules to be decided). Planned for later. | Not built. |
 
 ## Systems to add later
 
@@ -37,7 +38,8 @@ world**. Everyone's **progress saves over time**.
    classes beyond Piston / Drill / Laser.
 4. **Hub stations:** Forge, Sell Counter and Card Fuser relocated to the hub and shared.
 5. **Monster open world:** a separate zone reached from the hub.
-6. **Persistent progress over time:** saves that survive across sessions (and, with multiplayer, on a server
+6. **Monsters + battle area (later):** creatures to fight and a dedicated arena for battles.
+7. **Persistent progress over time:** saves that survive across sessions (and, with multiplayer, on a server
    rather than only in the browser).
 
 ## How today's code maps onto this
@@ -62,5 +64,7 @@ The current build already separates most of what will need to move:
 - Are the 5 extra rooms **the same as the current mine room**, or different room types?
 - What do players do **together** in the hub — trade cards, shared events, PvP, co-op?
 - What lives in the **monster open world**, and how does it connect to mining progress?
+- **Monsters and the battle area:** who fights whom (players vs monsters, PvP, or both), what you fight with
+  (cards? machines? the pickaxe?), and what battles reward.
 - Where do multiplayer saves live (server), and what happens to progress while a player is offline
   ("progress over time")?
