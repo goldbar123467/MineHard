@@ -1,0 +1,375 @@
+// BEDROCK VAULT — chest card reveal: three 3D cards burst out of the chest and fly to exactly where the
+// panel's card slots are, then hand off to DOM cards that flip face-up one by one (emitting card:flip).
+// OWNER: agent 2 (rock & rewards).
+//
+// Timeline (seconds after E): 0 panel opens (mouse released, translucent) + cards launch · 0.5 hand-off ·
+// flips at 0.7 / 1.12 / 1.54 (0.5 s each) → all three face-up by ~2.05 s · info + equip buttons fade in.
+// E / Enter / Space during the reveal skips to the end; afterwards they collect.
+
+import * as THREE from 'three';
+import * as cardArt from '../cards/cardArt.js';
+import { el, injectStyle } from '../ui/dom.js';
+import { CARDS, RARITIES, cardSellValue, cardText } from '../core/data.js';
+
+const T_FLIGHT = 0.5;
+const T_FLIP0 = 0.7;
+const T_FLIP_GAP = 0.42;
+const FLIP_DUR = 0.5;
+const RARITY_ORDER = ['common', 'rare', 'epic', 'legendary'];
+
+const CSS = `
+.bv-panel-wrap.bv-cr-wrap { background: radial-gradient(ellipse at 50% 42%, rgba(0,0,0,0) 0%, rgba(0,0,0,0.3) 55%, rgba(0,0,0,0.78) 100%); }
+.bv-panel.bv-cr-panel { width: min(1080px, 96vw); max-height: 94vh; border: 1px solid rgba(255,210,94,0.32); border-top: 3px solid var(--bv-gold);
+  background: linear-gradient(180deg, rgba(26,19,11,0.82), rgba(12,10,8,0.78)); transition: background 0.5s ease, box-shadow 0.5s ease;
+  box-shadow: 0 30px 120px rgba(0,0,0,0.7), inset 0 0 80px rgba(255,180,60,0.06); }
+.bv-panel.bv-cr-panel.intro { background: linear-gradient(180deg, rgba(26,19,11,0.18), rgba(12,10,8,0.1)); box-shadow: none; }
+.bv-panel.bv-cr-panel .bv-panel-body { overflow: visible; padding: 10px 18px 16px; }
+.bv-cr { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.bv-cr-gold { display: flex; align-items: center; gap: 10px; font-size: 26px; font-weight: 800; letter-spacing: 0.06em; color: var(--bv-gold);
+  text-shadow: 0 0 18px rgba(255,200,80,0.45); opacity: 0; transform: translateY(-6px); transition: opacity 0.35s, transform 0.35s; }
+.bv-cr-gold.show { opacity: 1; transform: none; }
+.bv-cr-gold .coin { width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff3c4, #ffc93c 45%, #b07a14 100%);
+  box-shadow: 0 0 12px rgba(255,200,80,0.7), inset 0 -2px 0 rgba(0,0,0,0.25); }
+.bv-cr-gold .lbl { font-size: 13px; font-weight: 600; letter-spacing: 0.24em; text-transform: uppercase; color: var(--bv-muted); }
+.bv-cr-row { display: flex; justify-content: center; align-items: flex-start; gap: 26px; flex-wrap: wrap; }
+.bv-cr-col { width: 250px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.bv-cr-stage { position: relative; perspective: 1100px; display: flex; justify-content: center; }
+.bv-cr-flip { position: relative; transform-style: preserve-3d; visibility: hidden; transform: rotateY(0deg);
+  transition: transform ${FLIP_DUR}s cubic-bezier(.33,1.45,.5,1); }
+.bv-cr-flip.dealt { visibility: visible; animation: bv-cr-deal 0.28s ease-out; }
+.bv-cr-flip.up { transform: rotateY(180deg); }
+@keyframes bv-cr-deal { from { transform: scale(1.06); filter: brightness(1.8); } }
+.bv-cr-flip .face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; border-radius: 10px; }
+.bv-cr-flip .face.back { box-shadow: 0 0 26px rgba(255,190,80,0.35), 0 8px 22px rgba(0,0,0,0.6); overflow: hidden; }
+.bv-cr-flip .face.back canvas, .bv-cr-flip .face.back img { width: 100%; height: 100%; display: block; border-radius: 10px; }
+.bv-cr-flip .face.front { transform: rotateY(180deg); }
+.bv-cr-flip .face.front > * { margin: 0 !important; }
+.bv-cr-burst { position: absolute; left: 50%; top: 50%; width: 340px; height: 340px; margin: -170px 0 0 -170px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, var(--rc) 0%, transparent 62%); opacity: 0; transform: scale(0.3); }
+.bv-cr-burst.go { animation: bv-cr-burst 0.9s ease-out forwards; }
+@keyframes bv-cr-burst { 0% { opacity: 0.95; transform: scale(0.35); } 100% { opacity: 0; transform: scale(1.35); } }
+.bv-cr-rays { position: absolute; left: 50%; top: 50%; width: 560px; height: 560px; margin: -280px 0 0 -280px; pointer-events: none; opacity: 0;
+  background: repeating-conic-gradient(from 0deg, var(--rc) 0deg 4deg, transparent 4deg 18deg); border-radius: 50%;
+  -webkit-mask-image: radial-gradient(circle, rgba(0,0,0,0.9) 22%, rgba(0,0,0,0.5) 38%, transparent 62%); mask-image: radial-gradient(circle, rgba(0,0,0,0.9) 22%, rgba(0,0,0,0.5) 38%, transparent 62%);
+  animation: bv-cr-spin 16s linear infinite; transition: opacity 0.8s; }
+.bv-cr-rays.on { opacity: 0.55; }
+.bv-cr-col.legendary .bv-cr-rays.on { opacity: 0.8; }
+.bv-cr-col.epic .bv-cr-flip.up .face.front, .bv-cr-col.legendary .bv-cr-flip.up .face.front { box-shadow: 0 0 22px var(--rc), 0 0 60px color-mix(in srgb, var(--rc) 45%, transparent); animation: bv-cr-pulse 1.8s ease-in-out infinite; }
+@keyframes bv-cr-pulse { 50% { box-shadow: 0 0 34px var(--rc), 0 0 90px color-mix(in srgb, var(--rc) 55%, transparent); } }
+@keyframes bv-cr-spin { to { transform: rotate(360deg); } }
+.bv-cr-info { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 7px; text-align: center; opacity: 0; transform: translateY(8px);
+  transition: opacity 0.35s ease, transform 0.35s ease; }
+.bv-cr-info.show { opacity: 1; transform: none; }
+.bv-cr-tags { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.bv-cr-tag { font-size: 11px; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; padding: 3px 9px; border-radius: 3px; }
+.bv-cr-tag.new { background: var(--bv-good); color: #0c2416; box-shadow: 0 0 14px rgba(110,227,154,0.45); }
+.bv-cr-tag.dup { background: rgba(255,179,71,0.16); color: var(--bv-amber); border: 1px solid rgba(255,179,71,0.5); }
+.bv-cr-tag.rar { color: var(--rc); border: 1px solid var(--rc); background: rgba(0,0,0,0.3); }
+.bv-cr-tag.lvl { color: #fff; background: rgba(255,255,255,0.12); }
+.bv-cr-what { font-size: 14.5px; line-height: 1.38; color: var(--bv-text); min-height: 40px; }
+.bv-cr-sell { font-size: 12.5px; color: var(--bv-muted); }
+.bv-cr-sell b { color: var(--bv-gold); font-weight: 700; }
+.bv-cr-btns { display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.bv-cr-btns .bv-btn { min-width: 150px; }
+.bv-cr-btns .bv-btn.small { font-size: 12px; padding: 5px 10px; min-width: 0; }
+.bv-cr-foot { display: flex; align-items: center; gap: 16px; margin-top: 4px; }
+.bv-cr-foot .bv-btn { font-size: 17px; padding: 11px 26px; letter-spacing: 0.12em; text-transform: uppercase; }
+.bv-cr-foot .hint { font-size: 12px; color: var(--bv-muted); }
+.bv-cr-fallback { width: 200px; height: 280px; border-radius: 10px; border: 2px solid var(--rc); background: linear-gradient(160deg, #2a2622, #15120f);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--bv-text); padding: 12px; box-sizing: border-box; text-align: center; }
+.bv-cr-fallback .g { font-size: 56px; color: var(--rc); text-shadow: 0 0 18px var(--rc); }
+`;
+
+function frontElement(card) {
+  try {
+    if (typeof cardArt.cardElement === 'function') return cardArt.cardElement(card, { size: 'lg' });
+  } catch (err) { console.warn('[chest] cardElement failed', err); }
+  const def = CARDS[card.id];
+  const r = RARITIES[def.rarity];
+  return el('div.bv-cr-fallback', { style: { '--rc': r.color } }, el('div', r.name), el('div.g', def.glyph), el('b', def.name), el('div', cardText(card.id, card.level)));
+}
+
+function backCanvas(card, w = 256, h = 384) {
+  try {
+    if (typeof cardArt.cardBackCanvas === 'function') return cardArt.cardBackCanvas({ width: w, height: h });
+    if (typeof cardArt.drawCardCanvas === 'function') return cardArt.drawCardCanvas(card, { width: w, height: h, faceDown: true });
+  } catch (err) { console.warn('[chest] card back failed', err); }
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, w, h);
+  gr.addColorStop(0, '#3a2412'); gr.addColorStop(1, '#140c06');
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#d99a3a'; g.lineWidth = 10; g.strokeRect(8, 8, w - 16, h - 16);
+  g.fillStyle = '#ffb347'; g.font = `bold ${w * 0.4}px serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('◈', w / 2, h / 2);
+  return c;
+}
+
+export function createReveal(ctx) {
+  injectStyle('chest-reveal', CSS);
+  const cardGeo = new THREE.PlaneGeometry(1, 1);
+  const glowTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d');
+    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.3, 'rgba(255,255,255,0.4)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+
+  let run = null; // current reveal
+
+  function open({ cards, chest, origin, onCollect }) {
+    close(true);
+    const ordered = cards.map((c, i) => ({ card: c, i }))
+      .sort((a, b) => RARITY_ORDER.indexOf(CARDS[a.card.id]?.rarity) - RARITY_ORDER.indexOf(CARDS[b.card.id]?.rarity) || a.card.level - b.card.level || a.i - b.i)
+      .map((x) => x.card);
+    const prevOwned = ctx.state.cards.filter((c) => !cards.some((n) => n.uid === c.uid));
+    const isDup = ordered.map((c, i) => prevOwned.some((p) => p.id === c.id) || ordered.slice(0, i).some((p) => p.id === c.id));
+
+    const r = { t: 0, cards: ordered, isDup, chest, origin: origin.clone(), cols: [], meshes: [], flipped: 0, done: false, openedAt: performance.now(), onCollect, panel: null, offs: [] };
+    run = r;
+
+    // ---------------------------------------------------------------- DOM
+    const goldNum = el('span.num', '0');
+    const goldRow = el('div.bv-cr-gold', el('span.coin'), el('span', '+', goldNum), el('span.lbl', 'gold'));
+    const row = el('div.bv-cr-row');
+    const measure = el('div', { style: { position: 'absolute', visibility: 'hidden', left: '-9999px', top: '0' } });
+    document.body.appendChild(measure);
+    ordered.forEach((card, i) => {
+      const def = CARDS[card.id];
+      const rc = RARITIES[def.rarity].color;
+      const front = frontElement(card);
+      measure.appendChild(front);
+      let w = front.offsetWidth, h = front.offsetHeight;
+      if (!(w > 40 && h > 60)) { w = 210; h = 294; }
+      const back = el('div.face.back', backCanvas(card));
+      const frontFace = el('div.face.front', front);
+      const flip = el('div.bv-cr-flip', { style: { width: `${w}px`, height: `${h}px` } }, back, frontFace);
+      const burst = el('div.bv-cr-burst', { style: { '--rc': rc } });
+      const rays = el('div.bv-cr-rays', { style: { '--rc': rc } });
+      const stage = el('div.bv-cr-stage', rays, burst, flip);
+      const tags = el('div.bv-cr-tags',
+        isDup[i] ? el('span.bv-cr-tag.dup', 'Duplicate') : el('span.bv-cr-tag.new', 'New'),
+        el('span.bv-cr-tag.rar', { style: { '--rc': rc } }, RARITIES[def.rarity].name),
+        card.level > 1 ? el('span.bv-cr-tag.lvl', `Level ${card.level}`) : null);
+      const btns = el('div.bv-cr-btns');
+      const info = el('div.bv-cr-info',
+        tags,
+        el('div.bv-cr-what', cardText(card.id, card.level)),
+        el('div.bv-cr-sell', isDup[i] ? 'Spare copy — sells for ' : 'Sell value ', el('b', `${cardSellValue(card)}g`)),
+        btns);
+      const col = el(`div.bv-cr-col.${def.rarity}`, { dataset: { uid: String(card.uid) }, style: { '--rc': rc } }, stage, info);
+      row.appendChild(col);
+      r.cols.push({ card, col, flip, burst, rays, info, btns, front, w, h, rarity: def.rarity });
+    });
+    measure.remove();
+    const collect = el('button.bv-btn.gold', { 'data-test': 'chest-collect', onclick: () => doCollect() }, 'Collect & dig deeper');
+    const foot = el('div.bv-cr-foot', collect, el('span.hint', 'E / Enter'));
+    const body = el('div.bv-cr', goldRow, row, foot);
+    r.goldNum = goldNum; r.goldRow = goldRow;
+
+    const L = ctx.progression?.currentLayer?.();
+    r.panel = ctx.ui.openPanel({
+      id: 'chest', title: L?.isCore ? 'Crystal Core Vault' : 'Vault Chest', accent: '#ffd25e', closeOnE: false,
+      subtitle: `${L ? `${L.displayName} · ` : ''}${ordered.length} cards inside`,
+      render(b) { if (!b.contains(body)) b.appendChild(body); },
+      onClose: () => { finishCleanup(); try { ctx.progression.closeChest(); } catch (err) { console.error(err); } },
+    });
+    if (r.panel?.el) {
+      r.panel.el.classList.add('bv-cr-panel', 'intro');
+      r.panel.el.parentElement?.classList.add('bv-cr-wrap');
+    }
+    r.offs.push(ctx.events.on('cards:changed', () => refreshButtons()));
+    refreshButtons();
+
+    // ---------------------------------------------------------------- 3D cards
+    const cam = ctx.camera;
+    ordered.forEach((card, i) => {
+      const g = new THREE.Group();
+      const backTex = new THREE.CanvasTexture(backCanvas(card));
+      backTex.colorSpace = THREE.SRGBColorSpace;
+      backTex.anisotropy = 4;
+      const faceTex = backTex;
+      const mBack = new THREE.Mesh(cardGeo, new THREE.MeshBasicMaterial({ map: backTex, toneMapped: false, transparent: true }));
+      // during the flight both sides show the back: the face is only revealed by the flip
+      const mFace = new THREE.Mesh(cardGeo, new THREE.MeshBasicMaterial({ map: backTex, toneMapped: false, transparent: true }));
+      mFace.rotation.y = Math.PI;
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: new THREE.Color('#ffc65a').multiplyScalar(1.6), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false }));
+      halo.scale.set(2.2, 2.2, 1);
+      halo.position.z = -0.02;
+      g.add(halo, mBack, mFace);
+      g.renderOrder = 20;
+      for (const m of [mBack, mFace, halo]) m.renderOrder = 20;
+      g.visible = false;
+      ctx.scene.add(g);
+      const col = r.cols[i];
+      r.meshes.push({ g, mBack, mFace, halo, backTex, faceTex, aspect: col.w / col.h, start: i * 0.06, side: i - 1 });
+    });
+    r.camQ = cam.quaternion.clone();
+    return r;
+  }
+
+  function slotTarget(col) {
+    const cam = ctx.camera;
+    const rect = col.flip.getBoundingClientRect();
+    const W = window.innerWidth || 1, H = window.innerHeight || 1;
+    const nx = ((rect.left + rect.width / 2) / W) * 2 - 1;
+    const ny = -(((rect.top + rect.height / 2) / H) * 2 - 1);
+    const d = 1.5;
+    const halfH = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * d;
+    const halfW = halfH * cam.aspect;
+    cam.updateMatrixWorld();
+    const pos = cam.localToWorld(new THREE.Vector3(nx * halfW, ny * halfH, -d));
+    const hgt = (rect.height / H) * 2 * halfH;
+    return { pos, h: hgt > 0.01 ? hgt : 0.4 };
+  }
+
+  function refreshButtons() {
+    const r = run;
+    if (!r) return;
+    const st = ctx.state;
+    for (const col of r.cols) {
+      const { card, btns } = col;
+      btns.innerHTML = '';
+      const owned = st.cards.find((c) => c.uid === card.uid);
+      if (!owned) { btns.appendChild(el('div.bv-cr-sell', 'Sold')); continue; }
+      const equipped = ctx.actions.isEquipped(card.uid);
+      if (equipped) {
+        btns.appendChild(el('button.bv-btn.good', { disabled: true, 'data-test': `chest-equip-${card.uid}` }, 'Equipped ✓'));
+        continue;
+      }
+      const btn = el('button.bv-btn.good', { 'data-test': `chest-equip-${card.uid}`, onclick: () => equip(col) }, 'Equip');
+      btns.appendChild(btn);
+      if (col.showReplace) {
+        st.equipped.forEach((uid, slot) => {
+          const other = uid != null ? st.cards.find((c) => c.uid === uid) : null;
+          if (!other) return;
+          btns.appendChild(el('button.bv-btn.small', { 'data-test': `chest-replace-${card.uid}-${slot}`, onclick: () => equip(col, slot) }, `Replace ${CARDS[other.id].name}`));
+        });
+      }
+    }
+  }
+
+  function equip(col, slot) {
+    const st = ctx.state;
+    const uid = col.card.uid;
+    let res = ctx.actions.equipCard(uid, slot);
+    if (!res.ok && slot == null) {
+      // same card already equipped → swap this copy into its slot
+      const same = st.equipped.findIndex((u) => u != null && u !== uid && st.cards.find((c) => c.uid === u)?.id === col.card.id);
+      if (same !== -1) res = ctx.actions.equipCard(uid, same);
+      else if (st.equipped.every((u) => u != null)) { col.showReplace = true; refreshButtons(); ctx.ui.toast('Both slots are full — pick a card to replace', 'info'); return; }
+    }
+    if (res.ok) { col.showReplace = false; ctx.ui.toast(`Equipped ${CARDS[col.card.id].name}`, 'good'); }
+    else ctx.ui.toast(res.reason || 'Cannot equip', 'bad');
+    refreshButtons();
+  }
+
+  function flipCol(r, i) {
+    const col = r.cols[i];
+    if (!col || col.flipped) return;
+    col.flipped = true;
+    col.flip.classList.add('dealt', 'up');
+    col.burst.classList.remove('go'); void col.burst.offsetWidth; col.burst.classList.add('go');
+    if (col.rarity === 'epic' || col.rarity === 'legendary') col.rays.classList.add('on');
+    setTimeout(() => col.info.classList.add('show'), FLIP_DUR * 1000 * 0.8);
+    r.flipped++;
+    ctx.events.emit('card:flip', { index: i, card: col.card });
+  }
+
+  function finishReveal() {
+    const r = run;
+    if (!r) return;
+    r.t = Math.max(r.t, T_FLIP0 + T_FLIP_GAP * (r.cols.length - 1) + FLIP_DUR + 0.01);
+    handoff(r);
+    r.cols.forEach((_, i) => flipCol(r, i));
+    r.cols.forEach((c) => c.info.classList.add('show'));
+    r.goldNum.textContent = String(r.chest.gold);
+    r.goldRow.classList.add('show');
+    r.done = true;
+  }
+
+  function handoff(r) {
+    if (r.handed) return;
+    r.handed = true;
+    for (const m of r.meshes) m.g.visible = false;
+    for (const c of r.cols) c.flip.classList.add('dealt');
+    r.panel?.el?.classList.remove('intro');
+  }
+
+  function doCollect() {
+    if (!run) return;
+    ctx.ui.closePanel(); // → onClose → finishCleanup + progression.closeChest()
+  }
+
+  function finishCleanup() {
+    const r = run;
+    if (!r) return;
+    run = null;
+    r.offs.forEach((off) => off());
+    for (const m of r.meshes) {
+      m.g.removeFromParent();
+      m.backTex.dispose();
+      m.mBack.material.dispose(); m.mFace.material.dispose(); m.halo.material.dispose();
+    }
+  }
+
+  function close(silent) {
+    if (!run) return;
+    if (silent) finishCleanup();
+    else doCollect();
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if (!run || e.repeat || !ctx.ui.isPanelOpen('chest')) return;
+    if (!['KeyE', 'Enter', 'NumpadEnter', 'Space'].includes(e.code)) return;
+    if (performance.now() - run.openedAt < 350) return;
+    if (e.target && /INPUT|TEXTAREA|BUTTON/.test(e.target.tagName) && e.code !== 'KeyE') return;
+    e.preventDefault();
+    if (!run.done) finishReveal(); else doCollect();
+  });
+
+  const easeInOut = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+  const tmpQ = new THREE.Quaternion();
+  const spinQ = new THREE.Quaternion();
+  const yAxis = new THREE.Vector3(0, 1, 0);
+
+  function update(dt) {
+    const r = run;
+    if (!r) return;
+    r.t += dt;
+    // 3D flight
+    if (!r.handed) {
+      r.meshes.forEach((m, i) => {
+        const lt = (r.t - m.start) / (T_FLIGHT - m.start * 0.5);
+        if (lt <= 0) { m.g.visible = false; return; }
+        m.g.visible = true;
+        const k = easeInOut(Math.min(1, lt));
+        const tgt = slotTarget(r.cols[i]);
+        const p0 = r.origin;
+        const p1 = r.origin.clone().add(new THREE.Vector3(m.side * 0.7, 2.1, 0.4));
+        const a = p0.clone().lerp(p1, k), b = p1.clone().lerp(tgt.pos, k);
+        m.g.position.copy(a.lerp(b, k));
+        const s = THREE.MathUtils.lerp(0.18, tgt.h, Math.pow(k, 0.7));
+        m.g.scale.set(s * m.aspect, s, 1);
+        spinQ.setFromAxisAngle(yAxis, (1 - k) * Math.PI * 4 * (m.side >= 0 ? 1 : -1));
+        tmpQ.copy(r.camQ).multiply(spinQ);
+        m.g.quaternion.copy(tmpQ);
+        m.halo.material.opacity = 0.85 * (1 - k * 0.7);
+      });
+      if (r.t >= T_FLIGHT + 0.06) handoff(r);
+    }
+    // gold
+    if (r.t > 0.55) {
+      r.goldRow.classList.add('show');
+      const k = Math.min(1, (r.t - 0.55) / 0.9);
+      r.goldNum.textContent = String(Math.round(r.chest.gold * (1 - Math.pow(1 - k, 3))));
+    }
+    // flips
+    for (let i = 0; i < r.cols.length; i++) if (r.t >= T_FLIP0 + T_FLIP_GAP * i) flipCol(r, i);
+    if (!r.done && r.flipped === r.cols.length && r.t >= T_FLIP0 + T_FLIP_GAP * (r.cols.length - 1) + FLIP_DUR) r.done = true;
+  }
+
+  return { open, update, finishReveal, close, isOpen: () => !!run, isDone: () => !!run?.done };
+}
