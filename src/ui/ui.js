@@ -122,7 +122,9 @@ export function createUI(ctx) {
 
   function clearOverlay() { if (overlay) { overlay.remove(); overlay = null; } }
 
-  function showTitle(hasSave) {
+  let lastHasSave = false;
+  function showTitle(hasSave = lastHasSave) {
+    lastHasSave = hasSave;
     clearOverlay();
     const keys = el('div.bv-keys',
       el('b', '', kbd('W'), kbd('A'), kbd('S'), kbd('D')), el('span', 'Move  (Shift to sprint)'),
@@ -130,6 +132,7 @@ export function createUI(ctx) {
       el('b', 'Click / hold'), el('span', 'Swing the pickaxe'),
       el('b', '', kbd('E')), el('span', 'Interact — chest, forge, counter, pads'),
       el('b', '', kbd('Tab')), el('span', 'Your cards & equip slots'),
+      el('b', '', kbd('H')), el('span', 'How to play (the full guide)'),
       el('b', '', kbd('Esc')), el('span', 'Back to mining / pause'),
     );
     overlay = el('div.bv-overlay.bv-titlescreen',
@@ -137,6 +140,7 @@ export function createUI(ctx) {
         el('h1', 'BEDROCK VAULT'),
         el('div.bv-sub', 'Break the rock · Open the vault · Build the machine'),
         el('div.bv-start', { onclick: start }, hasSave ? 'Continue digging' : 'Enter the vault'),
+        el('div', { style: { marginTop: '14px' } }, el('button.bv-btn', { 'data-test': 'title-guide', onclick: (e) => { e.stopPropagation(); ctx.tutorial?.openGuide?.(); } }, 'How to play')),
         keys,
         el('div.bv-pause.bv-title-gfx', ...graphicsRows().slice(0, 2)),
       ),
@@ -165,6 +169,7 @@ export function createUI(ctx) {
         el('h1', { style: { fontSize: '56px' } }, 'PAUSED'),
         el('div.bv-sub', msg),
         el('div.bv-start', { onclick: resume }, 'Back to mining'),
+        el('div', { style: { marginTop: '12px' } }, el('button.bv-btn', { onclick: (e) => { e.stopPropagation(); clearOverlay(); ctx.tutorial?.openGuide?.(); } }, 'How to play')),
         el('div.bv-row', 'Mouse sensitivity', sens),
         el('div.bv-row', 'Volume', vol),
         el('div.bv-row', 'Music', el('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(st.music ?? 0.6),
@@ -276,9 +281,13 @@ export function createUI(ctx) {
 
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Tab') e.preventDefault();
-    if (!started) { if (e.code === 'Enter' || e.code === 'Space') start(); return; }
+    if (!started && !panel) {
+      if (e.code === 'Enter' || e.code === 'Space') start();
+      else if (e.code === 'KeyH' && !e.repeat) ctx.tutorial?.openGuide?.();
+      return;
+    }
     if (panel) {
-      if (e.code === 'Escape' || (e.code === 'KeyE' && panel._def.closeOnE !== false) || (e.code === 'Tab' && panel.id === 'cards')) {
+      if (e.code === 'Escape' || (e.code === 'KeyE' && panel._def.closeOnE !== false) || (e.code === 'Tab' && panel.id === 'cards') || (e.code === 'KeyH' && panel.id === 'guide')) {
         e.preventDefault();
         e.stopImmediatePropagation(); // the same key must not also trigger an interaction / reopen the panel
         closePanel();
@@ -287,6 +296,7 @@ export function createUI(ctx) {
     }
     if (overlay && (e.code === 'Escape' || e.code === 'Enter')) { resume(); return; }
     if (e.code === 'Tab' || e.code === 'KeyI') { if (!e.repeat) ctx.cards?.openInventory?.(); }
+    else if (e.code === 'KeyH' && !e.repeat) ctx.tutorial?.openGuide?.();
   });
 
   // ------------------------------------------------------------------ feedback

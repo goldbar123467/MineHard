@@ -19,6 +19,7 @@ import { createQuality } from './core/quality.js';
 import { createHoloCardMesh } from './cards/cardArt.js';
 import { createUI } from './ui/ui.js';
 import { createObjectives } from './ui/objectives.js';
+import { createTutorial } from './ui/tutorial.js';
 
 import { create as createWorld } from './world/cavern.js';
 import { create as createAudio } from './world/audio.js';
@@ -162,6 +163,7 @@ for (const [name, create] of MODULES) {
   }
 }
 ctx.objectives = createObjectives(ctx);
+try { ctx.tutorial = createTutorial(ctx); } catch (err) { console.error('[main] tutorial failed', err); }
 
 for (const [name] of MODULES) {
   try { ctx[name].start?.(); } catch (err) { console.error(`[main] module "${name}" failed to start`, err); }
