@@ -41,6 +41,9 @@ const notices = [path.join(root, 'vendor/three/LICENSE'), path.join(root, 'src/c
   .join('\n\n');
 html = html.replace('<!DOCTYPE html>', () => `<!DOCTYPE html>\n<!--\nBEDROCK VAULT — third-party notices\n\n${notices}\n-->`);
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
-const out = path.join(root, 'dist/bedrock-vault.html');
-fs.writeFileSync(out, html);
-console.log(`built ${path.relative(root, out)} (${(html.length / 1024).toFixed(0)} KB)`);
+// dist/index.html is what Vercel (or any static host) serves; dist/bedrock-vault.html is the same file for double-click play
+for (const name of ['index.html', 'bedrock-vault.html']) {
+  const out = path.join(root, 'dist', name);
+  fs.writeFileSync(out, html);
+  console.log(`built ${path.relative(root, out)} (${(html.length / 1024).toFixed(0)} KB)`);
+}
