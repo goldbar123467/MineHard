@@ -1,31 +1,533 @@
 // BEDROCK VAULT — synthesized audio (WebAudio, no files). OWNER: agent 5.
-// Purely event-driven: listens to rock:hit (heavier as hpFrac → 0), rock:miss, rock:break, chest:open,
-// card:upgraded, card:sold, gold:changed, machine:strike, player:step, etc. AudioContext resumes on game:start.
+// Purely event-driven. Graph: voices → sfx bus ┬→ master → compressor → limiter → speakers
+//                                              ├→ cave reverb (generated impulse) ┘
+//                                              └→ slap echo (delay + lowpass feedback) ┘
+// Rock hits get HEAVIER as the layer's hp → 0: lower pitch, more sub-bass, longer tail, rumble, more reverb.
+// Continuous loops (drill grind, laser hum, forge roar, cave drone) fade with activity / distance.
+// The context resumes on game:start (and any first gesture); master volume = state.settings.volume.
+//
+//   ctx.audio.drip(position?)   water drip plink (the cavern calls this when a visual drip lands)
+//   ctx.audio.play(name, opts)  'swing' | 'hit' | 'weak' | 'crit' | 'vein' | 'break' | 'chest' | 'flip' | 'equip' |
+//                               'anvil' | 'coins' | 'clunk' | 'step' | 'rise' | 'fanfare' | 'ui'   (debug/other modules)
+
+import * as THREE from 'three';
+import { LAYOUT, CARDS } from '../core/data.js';
 
 export function create(ctx) {
-  let ac = null, master = null;
+  const { state } = ctx;
+  let ac = null, master, sfx, revIn, echoIn, amb, analyser = null;
+  let noiseBuf = null, brownBuf = null;
+  let voices = 0;
+  const MAX_VOICES = 90;
+  const loops = {};
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const vol = () => { const v = Number(state.settings?.volume); return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.8; };
+
   function ensure() {
-    if (ac) return;
+    if (ac) return true;
     const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    ac = new AC();
-    master = ac.createGain();
-    master.gain.value = ctx.state.settings.volume;
-    master.connect(ac.destination);
+    if (!AC) return false;
+    try { ac = new AC({ latencyHint: 'interactive' }); } catch { try { ac = new AC(); } catch { return false; } }
+    master = ac.createGain(); master.gain.value = vol() * 0.9;
+    const comp = ac.createDynamicsCompressor();
+    comp.threshold.value = -18; comp.knee.value = 14; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.25;
+    const lim = ac.createDynamicsCompressor();
+    lim.threshold.value = -2.5; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.08;
+    master.connect(comp); comp.connect(lim); lim.connect(ac.destination);
+    analyser = ac.createAnalyser(); analyser.fftSize = 2048; lim.connect(analyser);
+    sfx = ac.createGain(); sfx.gain.value = 1; sfx.connect(master);
+    amb = ac.createGain(); amb.gain.value = 1; amb.connect(master);
+    // buffers
+    const sr = ac.sampleRate;
+    noiseBuf = ac.createBuffer(1, sr * 2, sr);
+    { const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    brownBuf = ac.createBuffer(1, sr * 4, sr);
+    { const d = brownBuf.getChannelData(0); let last = 0; for (let i = 0; i < d.length; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = last * 3.5; } }
+    // cave reverb: stereo decaying noise, darker tail
+    const len = Math.floor(sr * 3.2);
+    const ir = ac.createBuffer(2, len, sr);
+    for (let c = 0; c < 2; c++) {
+      const d = ir.getChannelData(c); let lp = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / sr;
+        const env = Math.pow(1 - i / len, 2.2) * Math.exp(-t * 1.6);
+        lp += 0.35 * ((Math.random() * 2 - 1) - lp);
+        d[i] = (i < sr * 0.012 ? 0 : 1) * lp * env * (t < 0.08 ? 0.6 + Math.random() * 0.6 : 1);
+      }
+    }
+    const conv = ac.createConvolver(); conv.buffer = ir;
+    revIn = ac.createGain(); revIn.gain.value = 1;
+    const revOut = ac.createGain(); revOut.gain.value = 0.55;
+    const revHP = ac.createBiquadFilter(); revHP.type = 'highpass'; revHP.frequency.value = 90;
+    revIn.connect(revHP); revHP.connect(conv); conv.connect(revOut); revOut.connect(master);
+    // slap echo off the far wall
+    echoIn = ac.createGain(); echoIn.gain.value = 1;
+    const dl = ac.createDelay(1.5); dl.delayTime.value = 0.29;
+    const fb = ac.createGain(); fb.gain.value = 0.3;
+    const elp = ac.createBiquadFilter(); elp.type = 'lowpass'; elp.frequency.value = 1900;
+    const eOut = ac.createGain(); eOut.gain.value = 0.32;
+    echoIn.connect(dl); dl.connect(elp); elp.connect(fb); fb.connect(dl); elp.connect(eOut); eOut.connect(master);
+    buildLoops();
+    return true;
   }
-  function thump(freq, dur, vol) {
-    if (!ac) return;
-    const o = ac.createOscillator(), g = ac.createGain();
-    o.type = 'triangle'; o.frequency.setValueAtTime(freq, ac.currentTime); o.frequency.exponentialRampToValueAtTime(freq * 0.4, ac.currentTime + dur);
-    g.gain.setValueAtTime(vol, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dur);
-    o.connect(g); g.connect(master); o.start(); o.stop(ac.currentTime + dur);
+  const running = () => ac && ac.state === 'running';
+  function resume() { if (!ensure()) return; if (ac.state !== 'running') ac.resume?.().catch?.(() => {}); }
+
+  // ------------------------------------------------------------------------------------------ primitives
+  /** A channel into the sfx bus with optional pan and reverb/echo sends. Returns the input node. */
+  function chan({ gain = 1, pan = 0, rev = 0.15, echo = 0, dest = null, life = 3 } = {}) {
+    const g = ac.createGain(); g.gain.value = gain;
+    let tail = g;
+    if (pan && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p); tail = p; }
+    tail.connect(dest || sfx);
+    if (rev > 0) { const s = ac.createGain(); s.gain.value = rev; tail.connect(s); s.connect(revIn); }
+    if (echo > 0) { const s = ac.createGain(); s.gain.value = echo; tail.connect(s); s.connect(echoIn); }
+    setTimeout(() => { try { g.disconnect(); tail.disconnect(); } catch { /* gone */ } }, (life + 0.5) * 1000);
+    return g;
   }
-  ctx.events.on('game:start', () => { ensure(); ac?.resume(); });
-  ctx.events.on('settings:changed', () => { if (master) master.gain.value = ctx.state.settings.volume; });
-  ctx.events.on('rock:hit', ({ hpFrac, source }) => thump(source === 'machine' ? 120 : 220 - (1 - hpFrac) * 150, 0.2 + (1 - hpFrac) * 0.25, 0.5));
-  ctx.events.on('rock:break', () => thump(60, 1.2, 0.9));
-  ctx.events.on('chest:open', () => thump(440, 0.5, 0.3));
-  ctx.events.on('card:upgraded', () => thump(660, 0.4, 0.3));
-  ctx.events.on('card:sold', () => thump(880, 0.2, 0.2));
-  return {};
+  function track(src, dur) { voices++; src.onended = () => { voices--; try { src.disconnect(); } catch { /* gone */ } }; void dur; }
+  function envGain(t0, a, peak, d, dest, curve = 'exp') {
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(peak, t0 + a);
+    if (curve === 'exp') g.gain.exponentialRampToValueAtTime(0.0001, t0 + a + d);
+    else g.gain.linearRampToValueAtTime(0.0001, t0 + a + d);
+    g.connect(dest);
+    return g;
+  }
+  /** Filtered noise burst. filters: [{ type, f, f2?, q }] */
+  function noise(t0, dur, { gain = 0.3, a = 0.002, filters = [], dest, brown = false, rate = 1 } = {}) {
+    if (voices > MAX_VOICES) return;
+    const src = ac.createBufferSource(); src.buffer = brown ? brownBuf : noiseBuf; src.playbackRate.value = rate;
+    let node = src;
+    for (const f of filters) {
+      const b = ac.createBiquadFilter(); b.type = f.type; b.Q.value = f.q ?? 0.8;
+      b.frequency.setValueAtTime(f.f, t0);
+      if (f.f2) b.frequency.exponentialRampToValueAtTime(Math.max(20, f.f2), t0 + dur);
+      node.connect(b); node = b;
+    }
+    node.connect(envGain(t0, a, gain, Math.max(0.005, dur - a), dest));
+    const off = Math.random() * ((brown ? 4 : 2) - dur - 0.1);
+    src.start(t0, Math.max(0, off), dur + 0.05);
+    track(src, dur);
+  }
+  /** Oscillator with pitch glide. */
+  function tone(t0, dur, { type = 'sine', f = 440, f2 = null, gain = 0.2, a = 0.004, dest, detune = 0, curve = 'exp', lp = null } = {}) {
+    if (voices > MAX_VOICES) return;
+    const o = ac.createOscillator(); o.type = type; o.detune.value = detune;
+    o.frequency.setValueAtTime(f, t0);
+    if (f2) o.frequency.exponentialRampToValueAtTime(Math.max(10, f2), t0 + dur);
+    let node = o;
+    if (lp) { const b = ac.createBiquadFilter(); b.type = 'lowpass'; b.frequency.value = lp; o.connect(b); node = b; }
+    node.connect(envGain(t0, a, gain, Math.max(0.005, dur - a), dest, curve));
+    o.start(t0); o.stop(t0 + dur + 0.05);
+    track(o, dur);
+  }
+  /** Bell / metal: inharmonic partials with individual decays. */
+  function bell(t0, f0, { ratios = [1, 2.76, 5.4, 8.93], gains = [1, 0.5, 0.25, 0.12], decay = 1.2, gain = 0.15, dest, type = 'sine' } = {}) {
+    ratios.forEach((r, i) => tone(t0, decay * (1 - i * 0.12), { type, f: f0 * r, gain: gain * (gains[i] ?? 0.1), a: 0.002, dest }));
+  }
+
+  // spatial helper: pan + distance attenuation relative to the camera
+  const camRight = new THREE.Vector3(), tmp = new THREE.Vector3();
+  function spatial(pos, falloff = 0.12) {
+    if (!pos) return { pan: 0, gain: 1 };
+    const cam = ctx.camera;
+    tmp.copy(pos).sub(cam.position);
+    const d = tmp.length();
+    camRight.set(1, 0, 0).applyQuaternion(cam.quaternion);
+    const pan = d > 0.01 ? THREE.MathUtils.clamp(tmp.normalize().dot(camRight) * 0.85, -0.85, 0.85) : 0;
+    return { pan, gain: 1 / (1 + d * falloff), d };
+  }
+
+  // ------------------------------------------------------------------------------------------ sounds
+  const S = {};
+  S.swing = ({ index = 0 } = {}) => {
+    const t = ac.currentTime, p = rand(0.9, 1.1);
+    const c = chan({ gain: 0.9, pan: 0.15, rev: 0.06 });
+    noise(t, 0.24, { gain: 0.16, a: 0.06, filters: [{ type: 'bandpass', f: 500 * p, f2: 2600 * p, q: 1.6 }], dest: c });
+    noise(t + 0.02, 0.18, { gain: 0.1, a: 0.04, filters: [{ type: 'lowpass', f: 380 }], dest: c });
+    void index;
+  };
+
+  S.hit = ({ hpFrac = 1, layer = 0, source = 'player', weak = false, crit = false } = {}) => {
+    const t = ac.currentTime;
+    const h = THREE.MathUtils.clamp(1 - hpFrac, 0, 1);
+    const echo = source === 'echo';
+    const pm = (1 - 0.42 * h) * (1 - 0.06 * layer) * rand(0.94, 1.06) * (echo ? 1.08 : 1);
+    let dest = sfx;
+    if (echo) { const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400; lp.connect(sfx); dest = lp; setTimeout(() => lp.disconnect(), 3500); }
+    const c = chan({ gain: echo ? 0.55 : 1, rev: 0.14 + 0.38 * h + (echo ? 0.3 : 0), echo: echo ? 0.5 : 0.1 + 0.15 * h, dest, life: 3 });
+    // crack transient
+    noise(t, 0.03 + 0.03 * h, { gain: 0.42 * (1 - 0.35 * h) * (crit ? 1.5 : 1), filters: [{ type: 'highpass', f: 1900 * pm, q: 0.7 }], dest: c });
+    // stone body
+    noise(t, 0.12 + 0.22 * h, { gain: 0.5, filters: [{ type: 'bandpass', f: 760 * pm, f2: 380 * pm, q: 1.3 }], dest: c });
+    // low thump → heavier with damage
+    tone(t, 0.14 + 0.3 * h, { f: 150 * pm, f2: 46 * pm, gain: 0.5 + 0.45 * h, dest: c });
+    if (h > 0.25) tone(t, 0.3 + 0.8 * h, { f: 62 * pm, f2: 30, gain: 0.55 * h, a: 0.01, dest: c });
+    // rumble tail
+    if (h > 0.35) noise(t + 0.02, 0.5 + 1.3 * h, { gain: 0.42 * h * h, a: 0.04, brown: true, filters: [{ type: 'lowpass', f: 160 + 80 * h, q: 0.6 }], dest: c });
+    // stone ticks / debris patter
+    const ticks = 2 + Math.round(Math.random() * 3 + h * 4);
+    for (let i = 0; i < ticks; i++) {
+      const tt = t + rand(0.02, 0.14 + 0.35 * h);
+      noise(tt, rand(0.004, 0.012), { gain: rand(0.05, 0.14) * (1 - 0.3 * h), filters: [{ type: 'bandpass', f: rand(2200, 5200) * (1 - 0.25 * h), q: 2.5 }], dest: c });
+    }
+    // crystal core: glassy shimmer on every hit
+    if (layer === 3) bell(t + 0.005, rand(1500, 1900), { ratios: [1, 1.51, 2.24, 3.1], gains: [0.5, 0.35, 0.25, 0.15], decay: 0.55, gain: 0.08, dest: c });
+    if (crit) { tone(t, 0.09, { type: 'square', f: 1100, f2: 120, gain: 0.08, dest: c, lp: 3000 }); noise(t, 0.02, { gain: 0.5, filters: [{ type: 'highpass', f: 3500 }], dest: c }); }
+    if (weak) S.weak();
+  };
+
+  S.weak = () => {
+    const t = ac.currentTime;
+    const c = chan({ gain: 0.9, rev: 0.4, echo: 0.35 });
+    const f0 = rand(1720, 1800);
+    bell(t, f0, { ratios: [1, 2.01, 2.76, 4.07, 5.4], gains: [1, 0.45, 0.35, 0.2, 0.1], decay: 1.1, gain: 0.16, dest: c });
+    bell(t + 0.11, f0 * 1.5, { ratios: [1, 2.76], gains: [1, 0.3], decay: 0.7, gain: 0.08, dest: c });
+  };
+
+  S.vein = ({ layer = 0 } = {}) => {
+    const t = ac.currentTime;
+    const c = chan({ gain: 1, rev: 0.45, echo: 0.2, life: 4 });
+    for (let i = 0; i < 16; i++) {
+      const tt = t + Math.pow(i / 16, 1.6) * 0.5;
+      noise(tt, rand(0.008, 0.03), { gain: rand(0.12, 0.3), filters: [{ type: 'bandpass', f: rand(1200, 4200), q: 1.8 }], dest: c });
+    }
+    tone(t, 0.7, { type: 'sawtooth', f: 74, f2: 42, gain: 0.22, lp: 280, dest: c });
+    tone(t, 0.5, { f: 120, f2: 40, gain: 0.6, dest: c });
+    noise(t, 0.9, { gain: 0.25, brown: true, filters: [{ type: 'lowpass', f: 220 }], dest: c });
+    const f = [440, 392, 349, 523][layer % 4];
+    bell(t + 0.05, f * 2, { ratios: [1, 1.5, 2, 3.01], gains: [0.7, 0.4, 0.3, 0.15], decay: 1.4, gain: 0.09, dest: c });
+  };
+
+  S.break = ({ layer = 0 } = {}) => {
+    const t = ac.currentTime;
+    const c = chan({ gain: 1, rev: 0.6, echo: 0.25, life: 6 });
+    tone(t, 2.0, { f: 78, f2: 26, gain: 0.95, a: 0.005, dest: c });
+    tone(t, 1.2, { f: 160, f2: 50, gain: 0.4, dest: c });
+    noise(t, 1.4, { gain: 0.65, filters: [{ type: 'lowpass', f: 1400, f2: 180, q: 0.5 }], dest: c });
+    noise(t, 0.06, { gain: 0.6, filters: [{ type: 'highpass', f: 1500 }], dest: c });
+    noise(t + 0.05, 3.2, { gain: 0.5, a: 0.1, brown: true, filters: [{ type: 'lowpass', f: 140, q: 0.7 }], dest: c });
+    for (let i = 0; i < 70; i++) {
+      const tt = t + 0.05 + Math.pow(Math.random(), 1.8) * 2.4;
+      const big = Math.random() < 0.25;
+      noise(tt, big ? rand(0.04, 0.09) : rand(0.006, 0.03), { gain: big ? rand(0.12, 0.25) : rand(0.04, 0.12), filters: [{ type: 'bandpass', f: big ? rand(250, 900) : rand(1500, 5000), q: 1.4 }], dest: c });
+    }
+    if (layer === 3) {
+      for (let i = 0; i < 14; i++) bell(t + 0.05 + i * 0.045 + Math.random() * 0.04, rand(1200, 3800), { ratios: [1, 2.76], gains: [1, 0.4], decay: rand(0.6, 1.4), gain: 0.06, dest: c });
+    }
+  };
+
+  S.chest = () => {
+    const t = ac.currentTime;
+    const c = chan({ gain: 1, rev: 0.3 });
+    // latch + creak
+    noise(t, 0.05, { gain: 0.3, filters: [{ type: 'lowpass', f: 900 }], dest: c });
+    if (voices < MAX_VOICES) {
+      const o = ac.createOscillator(); o.type = 'sawtooth';
+      const lfo = ac.createOscillator(); lfo.frequency.value = 11; const lg = ac.createGain(); lg.gain.value = 22;
+      lfo.connect(lg); lg.connect(o.frequency);
+      o.frequency.setValueAtTime(120, t + 0.05); o.frequency.linearRampToValueAtTime(85, t + 0.75);
+      const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1100; bp.Q.value = 5;
+      o.connect(bp); bp.connect(envGain(t + 0.05, 0.08, 0.1, 0.7, c, 'lin'));
+      o.start(t + 0.05); o.stop(t + 0.9); lfo.start(t + 0.05); lfo.stop(t + 0.9);
+      track(o, 0.9); track(lfo, 0.9);
+    }
+    // chime arpeggio
+    [1046.5, 1318.5, 1568, 2093].forEach((f, i) => bell(t + 0.38 + i * 0.085, f, { ratios: [1, 2, 3.01], gains: [1, 0.3, 0.12], decay: 1.4, gain: 0.11, dest: c }));
+    for (let i = 0; i < 8; i++) tone(t + 0.6 + i * 0.05, 0.25, { f: rand(3000, 5200), gain: 0.025, dest: c });
+  };
+
+  S.flip = ({ index = 0, rarity = 'common' } = {}) => {
+    const t = ac.currentTime, p = 1 + index * 0.09;
+    const c = chan({ gain: 1, pan: (index - 1) * 0.4, rev: 0.15 });
+    noise(t, 0.16, { gain: 0.16, a: 0.03, filters: [{ type: 'bandpass', f: 900 * p, f2: 4200 * p, q: 1.2 }], dest: c });
+    noise(t + 0.14, 0.012, { gain: 0.12, filters: [{ type: 'highpass', f: 2500 }], dest: c });
+    const r = { rare: [784, 988], epic: [784, 988, 1175], legendary: [784, 988, 1175, 1568] }[rarity];
+    if (r) r.forEach((f, i) => bell(t + 0.16 + i * 0.07, f * 2, { ratios: [1, 2.01], gains: [1, 0.3], decay: 0.9, gain: rarity === 'legendary' ? 0.1 : 0.07, dest: c }));
+  };
+
+  S.equip = ({ up = true } = {}) => {
+    const t = ac.currentTime;
+    const c = chan({ gain: 1, rev: 0.08 });
+    tone(t, 0.03, { type: 'square', f: up ? 1700 : 1200, gain: 0.05, lp: 4000, dest: c });
+    tone(t + 0.045, 0.03, { type: 'square', f: up ? 2300 : 900, gain: 0.05, lp: 4000, dest: c });
+    noise(t, 0.04, { gain: 0.15, filters: [{ type: 'bandpass', f: 600, q: 2 }], dest: c });
+  };
+
+  S.anvil = ({ level = 2, pos = null } = {}) => {
+    const t = ac.currentTime;
+    const sp = spatial(pos, 0.05);
+    const c = chan({ gain: Math.max(0.55, sp.gain), pan: sp.pan, rev: 0.4, echo: 0.25, life: 4 });
+    const f0 = 540 * rand(0.98, 1.02);
+    noise(t, 0.02, { gain: 0.5, filters: [{ type: 'highpass', f: 3000 }], dest: c });
+    bell(t, f0, { ratios: [1, 2.32, 3.86, 5.1, 6.7, 8.3], gains: [1, 0.7, 0.5, 0.35, 0.25, 0.15], decay: 1.8, gain: 0.16, dest: c, type: 'sine' });
+    bell(t + 0.2, f0, { ratios: [1, 2.32, 3.86], gains: [1, 0.6, 0.4], decay: 1.0, gain: 0.08, dest: c });
+    // shimmer
+    const top = 1200 + level * 300;
+    for (let i = 0; i < 9; i++) tone(t + 0.3 + i * 0.055, 0.5, { f: top * Math.pow(1.122, i), gain: 0.04, dest: c });
+  };
+
+  let lastCoin = 0;
+  S.coins = ({ n = 6, pos = null } = {}) => {
+    const now = performance.now(); if (now - lastCoin < 90) return; lastCoin = now;
+    const t = ac.currentTime;
+    const sp = spatial(pos, 0.04);
+    const c = chan({ gain: Math.max(0.6, sp.gain), pan: sp.pan, rev: 0.2 });
+    for (let i = 0; i < n; i++) {
+      const tt = t + rand(0, 0.26), f = rand(2300, 4200);
+      tone(tt, rand(0.12, 0.28), { f, gain: rand(0.04, 0.08), dest: c });
+      tone(tt, rand(0.08, 0.16), { f: f * 2.7, gain: 0.025, dest: c });
+    }
+  };
+  S.spend = () => {
+    const t = ac.currentTime; const c = chan({ gain: 1, rev: 0.15 });
+    tone(t, 0.18, { type: 'triangle', f: 1400, gain: 0.06, dest: c }); tone(t + 0.07, 0.22, { type: 'triangle', f: 1050, gain: 0.06, dest: c });
+    noise(t, 0.05, { gain: 0.1, filters: [{ type: 'bandpass', f: 2500, q: 2 }], dest: c });
+  };
+
+  S.clunk = ({ pos = null, steam = false } = {}) => {
+    const t = ac.currentTime;
+    const sp = spatial(pos, 0.06);
+    const c = chan({ gain: Math.max(0.5, sp.gain), pan: sp.pan, rev: 0.3 });
+    tone(t, 0.3, { f: 95, f2: 45, gain: 0.6, dest: c });
+    noise(t, 0.1, { gain: 0.4, filters: [{ type: 'lowpass', f: 600 }], dest: c });
+    bell(t + 0.01, 320, { ratios: [1, 2.7, 4.2], gains: [1, 0.5, 0.3], decay: 0.5, gain: 0.12, dest: c });
+    if (steam) noise(t + 0.15, 0.6, { gain: 0.12, a: 0.03, filters: [{ type: 'highpass', f: 2800 }], dest: c });
+  };
+  S.upgradeMachine = ({ pos = null } = {}) => {
+    const t = ac.currentTime; const sp = spatial(pos, 0.05);
+    const c = chan({ gain: Math.max(0.55, sp.gain), pan: sp.pan, rev: 0.25 });
+    for (let i = 0; i < 6; i++) noise(t + i * 0.05, 0.012, { gain: 0.18, filters: [{ type: 'bandpass', f: 2200, q: 3 }], dest: c });
+    tone(t + 0.25, 0.45, { type: 'sawtooth', f: 180, f2: 720, gain: 0.06, lp: 2000, dest: c });
+    bell(t + 0.62, 880, { ratios: [1, 2, 3], gains: [1, 0.4, 0.2], decay: 0.8, gain: 0.08, dest: c });
+  };
+
+  S.piston = ({ pos = null } = {}) => {
+    const t = ac.currentTime;
+    const sp = spatial(pos, 0.09);
+    const c = chan({ gain: sp.gain * 0.9, pan: sp.pan, rev: 0.3, echo: 0.12 });
+    tone(t, 0.32, { f: 110, f2: 40, gain: 0.55, dest: c });
+    noise(t, 0.08, { gain: 0.35, filters: [{ type: 'bandpass', f: 900, q: 1.2 }], dest: c });
+    bell(t, 220, { ratios: [1, 2.4, 3.9], gains: [1, 0.4, 0.2], decay: 0.35, gain: 0.08, dest: c });
+    noise(t + 0.03, 0.45, { gain: 0.11, a: 0.02, filters: [{ type: 'highpass', f: 3200 }], dest: c });
+    for (let i = 0; i < 3; i++) noise(t + rand(0.03, 0.2), 0.008, { gain: 0.08, filters: [{ type: 'bandpass', f: rand(2500, 4500), q: 2 }], dest: c });
+  };
+
+  S.step = ({ sprint = false } = {}) => {
+    const t = ac.currentTime;
+    stepSide = -stepSide;
+    const c = chan({ gain: sprint ? 1.2 : 0.9, pan: stepSide * 0.12, rev: 0.05 });
+    noise(t, 0.05, { gain: 0.12, filters: [{ type: 'lowpass', f: 260 }], dest: c });
+    const n = 4 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < n; i++) noise(t + rand(0, 0.07), rand(0.006, 0.02), { gain: rand(0.03, 0.08), filters: [{ type: 'bandpass', f: rand(1400, 4800), q: 1.5 }], dest: c });
+  };
+  let stepSide = 1;
+
+  S.rise = ({ layer = 0 } = {}) => {
+    const t = ac.currentTime;
+    const c = chan({ gain: 1, rev: 0.45, life: 5 });
+    noise(t, 2.6, { gain: 0.55, a: 0.4, brown: true, filters: [{ type: 'lowpass', f: 90, f2: 220, q: 0.8 }], dest: c });
+    noise(t, 2.2, { gain: 0.12, a: 0.3, filters: [{ type: 'bandpass', f: 350, f2: 180, q: 2 }], dest: c });
+    tone(t, 2.4, { f: 42, f2: 55, gain: 0.35, a: 0.5, dest: c });
+    for (let i = 0; i < 18; i++) noise(t + rand(0.2, 2.2), rand(0.01, 0.03), { gain: rand(0.04, 0.1), filters: [{ type: 'bandpass', f: rand(800, 3000), q: 1.5 }], dest: c });
+    const chord = [[220, 277, 330], [196, 247, 294], [174.6, 220, 262], [233, 294, 349, 466]][layer % 4];
+    chord.forEach((f, i) => tone(t + 1.9 + i * 0.06, 1.6, { type: 'triangle', f: f * 2, gain: 0.04, a: 0.15, dest: c }));
+  };
+
+  S.fanfare = () => {
+    const t = ac.currentTime;
+    const c = chan({ gain: 1, rev: 0.4, echo: 0.15, life: 6 });
+    const seq = [[0, [261.6, 329.6, 392]], [0.42, [349.2, 440, 523.3]], [0.84, [392, 493.9, 587.3]], [1.26, [523.3, 659.3, 784, 1046.5]]];
+    for (const [dt, notes] of seq) {
+      const len = dt > 1 ? 1.8 : 0.5;
+      for (const f of notes) for (const det of [-7, 7]) {
+        if (voices > MAX_VOICES) break;
+        const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = det;
+        const lp = ac.createBiquadFilter(); lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(500, t + dt); lp.frequency.linearRampToValueAtTime(3200, t + dt + 0.06); lp.frequency.exponentialRampToValueAtTime(1200, t + dt + len);
+        o.connect(lp); lp.connect(envGain(t + dt, 0.03, 0.035, len, c));
+        o.start(t + dt); o.stop(t + dt + len + 0.1); track(o, len);
+      }
+      tone(t + dt, 0.5, { f: 90, f2: 55, gain: 0.4, dest: c });
+      noise(t + dt, 0.2, { gain: 0.15, filters: [{ type: 'lowpass', f: 400 }], dest: c });
+    }
+    for (let i = 0; i < 16; i++) tone(t + 1.3 + i * 0.06, 0.6, { f: 1046.5 * Math.pow(2, (i % 8) / 8 + Math.floor(i / 8)), gain: 0.03, dest: c });
+  };
+
+  S.ui = ({ open = true } = {}) => {
+    const t = ac.currentTime; const c = chan({ gain: 1, rev: 0.05 });
+    tone(t, 0.07, { f: open ? 620 : 900, f2: open ? 920 : 600, gain: 0.04, dest: c });
+  };
+  S.miss = () => {
+    const t = ac.currentTime; const c = chan({ gain: 1, rev: 0.1 });
+    noise(t, 0.06, { gain: 0.09, filters: [{ type: 'bandpass', f: 1200, q: 1 }], dest: c });
+  };
+  S.focus = () => { const t = ac.currentTime; const c = chan({ gain: 1, rev: 0.03 }); tone(t, 0.03, { f: 2400, gain: 0.012, dest: c }); };
+
+  function drip(pos) {
+    if (!running()) return;
+    const t = ac.currentTime;
+    const sp = spatial(pos, 0.08);
+    if (sp.gain < 0.08) return;
+    const c = chan({ gain: sp.gain, pan: sp.pan, rev: 0.7, echo: 0.3 });
+    const f = rand(1100, 2300);
+    tone(t, 0.12, { f, f2: f * 0.55, gain: 0.07, a: 0.001, dest: c });
+    tone(t + 0.03, 0.08, { f: f * 1.5, f2: f * 0.9, gain: 0.025, dest: c });
+  }
+
+  function play(name, opts) { if (!running() || !S[name]) return; try { S[name](opts || {}); } catch (e) { if (!play.warned) { play.warned = true; console.warn('[audio]', name, e); } } }
+
+  // ------------------------------------------------------------------------------------------ loops
+  function loopNoise(brown) { const s = ac.createBufferSource(); s.buffer = brown ? brownBuf : noiseBuf; s.loop = true; s.start(); return s; }
+  function buildLoops() {
+    // cave drone + air
+    {
+      const g = ac.createGain(); g.gain.value = 0; g.connect(amb);
+      const air = loopNoise(true); const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 180; lp.Q.value = 0.5;
+      const lfo = ac.createOscillator(); lfo.frequency.value = 0.05; const lg = ac.createGain(); lg.gain.value = 70; lfo.connect(lg); lg.connect(lp.frequency); lfo.start();
+      air.connect(lp); lp.connect(g);
+      const o1 = ac.createOscillator(); o1.frequency.value = 55; const o2 = ac.createOscillator(); o2.frequency.value = 82.6; o2.detune.value = 6;
+      const og = ac.createGain(); og.gain.value = 0.05; o1.connect(og); o2.connect(og); og.connect(g); o1.start(); o2.start();
+      const wind = loopNoise(false); const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 700; bp.Q.value = 4;
+      const lfo2 = ac.createOscillator(); lfo2.frequency.value = 0.031; const lg2 = ac.createGain(); lg2.gain.value = 300; lfo2.connect(lg2); lg2.connect(bp.frequency); lfo2.start();
+      const wg = ac.createGain(); wg.gain.value = 0.012; wind.connect(bp); bp.connect(wg); wg.connect(g);
+      loops.drone = { g, level: 0.14 };
+    }
+    // forge roar (distance-based)
+    {
+      const g = ac.createGain(); g.gain.value = 0; g.connect(sfx);
+      const n = loopNoise(true); const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 260; bp.Q.value = 0.7;
+      n.connect(bp); bp.connect(g);
+      loops.forge = { g, pan: null };
+      if (ac.createStereoPanner) { const p = ac.createStereoPanner(); g.disconnect(); g.connect(p); p.connect(sfx); loops.forge.pan = p; }
+    }
+    // drill grind
+    {
+      const g = ac.createGain(); g.gain.value = 0;
+      const pan = ac.createStereoPanner ? ac.createStereoPanner() : null;
+      if (pan) { g.connect(pan); pan.connect(sfx); } else g.connect(sfx);
+      const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 58;
+      const o2 = ac.createOscillator(); o2.type = 'sawtooth'; o2.frequency.value = 116.7;
+      const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 800; bp.Q.value = 1.4;
+      const lfo = ac.createOscillator(); lfo.frequency.value = 13; const lg = ac.createGain(); lg.gain.value = 250; lfo.connect(lg); lg.connect(bp.frequency);
+      const og = ac.createGain(); og.gain.value = 0.35;
+      o.connect(bp); o2.connect(bp); bp.connect(og); og.connect(g);
+      const n = loopNoise(false); const nb = ac.createBiquadFilter(); nb.type = 'bandpass'; nb.frequency.value = 2600; nb.Q.value = 1.2;
+      const am = ac.createGain(); am.gain.value = 0.25; const amL = ac.createOscillator(); amL.frequency.value = 23; const amG = ac.createGain(); amG.gain.value = 0.2; amL.connect(amG); amG.connect(am.gain);
+      n.connect(nb); nb.connect(am); am.connect(g);
+      for (const x of [o, o2, lfo, amL]) x.start();
+      loops.drill = { g, pan, osc: [o, o2], last: -10, pos: null };
+    }
+    // laser hum
+    {
+      const g = ac.createGain(); g.gain.value = 0;
+      const pan = ac.createStereoPanner ? ac.createStereoPanner() : null;
+      if (pan) { g.connect(pan); pan.connect(sfx); } else g.connect(sfx);
+      const o = ac.createOscillator(); o.frequency.value = 180;
+      const o2 = ac.createOscillator(); o2.frequency.value = 360.7;
+      const o3 = ac.createOscillator(); o3.type = 'sawtooth'; o3.frequency.value = 90;
+      const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400;
+      const trem = ac.createGain(); trem.gain.value = 0.7; const tl = ac.createOscillator(); tl.frequency.value = 31; const tg = ac.createGain(); tg.gain.value = 0.25; tl.connect(tg); tg.connect(trem.gain);
+      const og = ac.createGain(); og.gain.value = 0.22;
+      o.connect(og); o2.connect(og); o3.connect(lp); lp.connect(og); og.connect(trem); trem.connect(g);
+      const n = loopNoise(false); const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 5500; const ng = ac.createGain(); ng.gain.value = 0.18;
+      n.connect(hp); hp.connect(ng); ng.connect(g);
+      for (const x of [o, o2, o3, tl]) x.start();
+      loops.laser = { g, pan, last: -10, pos: null };
+    }
+  }
+
+  // ------------------------------------------------------------------------------------------ events
+  const on = (name, fn) => ctx.events.on(name, (p) => { try { fn(p || {}); } catch (e) { if (!on.warned) { on.warned = true; console.warn('[audio] handler', name, e); } } });
+  on('game:start', () => { resume(); });
+  for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, () => { if (ac && ac.state !== 'running') ac.resume?.().catch?.(() => {}); }, { passive: true });
+  on('settings:changed', () => { if (master) master.gain.setTargetAtTime(vol() * 0.9, ac.currentTime, 0.05); });
+  on('player:swing', (e) => play('swing', { index: e.swingIndex }));
+  on('rock:hit', (e) => {
+    if (e.source === 'machine') return; // machines have their own voices
+    if (e.source === 'vein') return;   // vein shatter plays the vein crack
+    play('hit', { hpFrac: e.hpFrac ?? 1, layer: e.layerIndex ?? 0, source: e.source, weak: e.weak, crit: e.crit });
+  });
+  on('rock:miss', () => play('miss'));
+  on('rock:vein', (e) => play('vein', { layer: e.layerIndex ?? 0 }));
+  on('rock:break', (e) => play('break', { layer: e.layerIndex ?? 0 }));
+  on('chest:open', () => play('chest'));
+  on('card:flip', (e) => { let rarity = 'common'; try { rarity = CARDS[e.card?.id]?.rarity || 'common'; } catch { /* default */ } play('flip', { index: e.index ?? 0, rarity }); });
+  on('card:equipped', () => play('equip', { up: true }));
+  on('card:unequipped', () => play('equip', { up: false }));
+  on('card:upgraded', (e) => play('anvil', { level: e.level ?? 2, pos: ctx.world?.anchors?.anvil }));
+  on('card:sold', () => play('coins', { n: 8, pos: ctx.world?.anchors?.counterCoins }));
+  on('gold:changed', (e) => { if (e.delta > 0) play('coins', { n: Math.min(10, 4 + Math.floor(Math.log2(e.delta + 1))) }); else if (e.delta < 0) play('spend'); });
+  const padPos = (m) => { const p = LAYOUT.pads[m?.pad]; return p ? new THREE.Vector3(p.x, 1, p.z) : null; };
+  on('machine:placed', (e) => play('clunk', { pos: padPos(e.machine), steam: e.machine?.type === 'piston' }));
+  on('machine:upgraded', (e) => play('upgradeMachine', { pos: padPos(e.machine) }));
+  on('machine:strike', (e) => {
+    const type = e.machine?.type;
+    if (type === 'piston') play('piston', { pos: e.point || padPos(e.machine) });
+    else if (type === 'drill' || type === 'laser') {
+      const L = loops[type]; if (!L) return;
+      L.last = performance.now();
+      const p = e.point || padPos(e.machine);
+      // track the nearest active machine of this type for pan / distance
+      if (p && (!L.pos || L.posT < performance.now() - 300 || (ctx.camera && p.distanceTo(ctx.camera.position) < L.pos.distanceTo(ctx.camera.position)))) { L.pos = p.clone(); L.posT = performance.now(); }
+      if (type === 'drill' && Math.random() < 0.25) { const t = ac?.currentTime; if (running()) { const sp = spatial(p, 0.1); const c = chan({ gain: sp.gain, pan: sp.pan, rev: 0.1 }); noise(t, 0.03, { gain: 0.12, filters: [{ type: 'bandpass', f: rand(600, 1400), q: 2 }], dest: c }); } }
+    }
+  });
+  on('machine:idle', (e) => { const L = loops[e.machine?.type]; if (L && e.idle) L.last = -10; });
+  on('player:step', (e) => play('step', { sprint: !!e.sprint }));
+  on('rock:layerStart', (e) => { if (!e.fromLoad) play('rise', { layer: e.layerIndex ?? 0 }); });
+  on('tier:complete', () => setTimeout(() => play('fanfare'), 900));
+  on('ui:panelOpen', () => play('ui', { open: true }));
+  on('ui:panelClose', () => play('ui', { open: false }));
+  let lastFocus = null;
+  on('interact:focus', (e) => { if (e.id && e.id !== lastFocus) play('focus'); lastFocus = e.id ?? null; });
+
+  // ------------------------------------------------------------------------------------------ update (loops, ambience)
+  let nextDrip = 3, nextRumble = 25, crackle = 0;
+  const forgePos = new THREE.Vector3(LAYOUT.forge.x, 0.8, LAYOUT.forge.z);
+  function update(dt) {
+    if (!running()) return;
+    const t = ac.currentTime;
+    const now = performance.now();
+    loops.drone.g.gain.setTargetAtTime(loops.drone.level, t, 1.5);
+    // forge roar + crackles by distance
+    const fs = spatial(ctx.world?.anchors?.forgeMouth || forgePos, 0.35);
+    loops.forge.g.gain.setTargetAtTime(0.12 * fs.gain, t, 0.3);
+    loops.forge.pan?.pan.setTargetAtTime(fs.pan, t, 0.2);
+    crackle -= dt;
+    if (crackle <= 0) {
+      crackle = rand(0.06, 0.3);
+      if (fs.gain > 0.15) { const c = chan({ gain: fs.gain, pan: fs.pan, rev: 0.1 }); noise(t, rand(0.004, 0.015), { gain: rand(0.05, 0.16), filters: [{ type: 'bandpass', f: rand(1500, 5000), q: 1.2 }], dest: c }); }
+    }
+    for (const k of ['drill', 'laser']) {
+      const L = loops[k];
+      const activeNow = now - L.last < 600;
+      const sp = spatial(L.pos, 0.12);
+      L.g.gain.setTargetAtTime(activeNow ? (k === 'drill' ? 0.45 : 0.32) * Math.max(0.25, sp.gain * 1.4) : 0, t, activeNow ? 0.08 : 0.35);
+      L.pan?.pan.setTargetAtTime(sp.pan, t, 0.2);
+      if (k === 'drill') for (const o of L.osc) o.detune.setTargetAtTime(activeNow ? 0 : -900, t, 0.4);
+    }
+    // random ambience
+    nextDrip -= dt;
+    if (nextDrip <= 0) { nextDrip = rand(4, 11); const a = Math.random() * 6.28; drip(new THREE.Vector3(Math.cos(a) * 14, 6, Math.sin(a) * 14)); }
+    nextRumble -= dt;
+    if (nextRumble <= 0) {
+      nextRumble = rand(28, 55);
+      const c = chan({ gain: 1, pan: rand(-0.6, 0.6), rev: 0.6, life: 5 });
+      noise(t, 3.2, { gain: 0.22, a: 1.2, brown: true, filters: [{ type: 'lowpass', f: 95 }], dest: c });
+      for (let i = 0; i < 6; i++) noise(t + rand(1, 2.8), rand(0.006, 0.02), { gain: rand(0.015, 0.04), filters: [{ type: 'bandpass', f: rand(1500, 4000), q: 1.5 }], dest: c });
+    }
+  }
+
+  /** Peak / RMS of the current output block (debug + tests). */
+  function meter() {
+    if (!analyser) return { peak: 0, rms: 0 };
+    const buf = new Float32Array(analyser.fftSize); analyser.getFloatTimeDomainData(buf);
+    let peak = 0, sum = 0; for (const v of buf) { peak = Math.max(peak, Math.abs(v)); sum += v * v; }
+    return { peak, rms: Math.sqrt(sum / buf.length) };
+  }
+
+  return { update, drip, play, resume, meter, get context() { return ac; } };
 }
