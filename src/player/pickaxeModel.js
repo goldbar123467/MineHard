@@ -1,0 +1,349 @@
+// BEDROCK VAULT — procedural pickaxe + gloved hand for the first-person viewmodel. OWNER: agent 1.
+//
+// buildPickaxe(THREE) → { group, head, parts }
+//   `group` follows docs/MODELS.md 'pickaxe': origin at the grip (bottom of the handle), handle along +Y
+//   (0.9 m), head crosses the top at y≈0.8 along Z — sharp pick point toward +Z, flat chisel toward −Z,
+//   head length 0.62. `head` is the steel head sub-group (scaled by the Heavy Head card).
+// buildHand(THREE) → Group: a leather work glove wrapped around the handle at the grip point + forearm.
+
+const STEEL_DARK = [0.36, 0.37, 0.4];
+const STEEL_MID = [0.62, 0.64, 0.68];
+const STEEL_EDGE = [0.93, 0.94, 0.96];
+
+/** Shared canvas textures (built once). */
+let woodTex = null, leatherTex = null;
+
+function woodTexture(THREE) {
+  if (woodTex) return woodTex;
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 256;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 64, 0);
+  grad.addColorStop(0, '#6e4527'); grad.addColorStop(0.5, '#8d5c35'); grad.addColorStop(1, '#6e4527');
+  g.fillStyle = grad; g.fillRect(0, 0, 64, 256);
+  let seed = 7;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let i = 0; i < 70; i++) {
+    const x = rnd() * 64, w = 0.5 + rnd() * 1.6, dark = rnd() < 0.7;
+    g.strokeStyle = dark ? `rgba(55,30,14,${0.18 + rnd() * 0.35})` : `rgba(190,140,90,${0.1 + rnd() * 0.18})`;
+    g.lineWidth = w;
+    g.beginPath();
+    let xx = x;
+    g.moveTo(xx, 0);
+    for (let y = 0; y <= 256; y += 16) { xx += (rnd() - 0.5) * 2.2; g.lineTo(xx, y); }
+    g.stroke();
+  }
+  // a couple of knots
+  for (let k = 0; k < 2; k++) {
+    const kx = 10 + rnd() * 44, ky = 40 + rnd() * 170;
+    for (let r = 7; r > 0; r -= 1.5) {
+      g.strokeStyle = `rgba(50,26,12,${0.25 + (7 - r) * 0.06})`;
+      g.lineWidth = 1;
+      g.beginPath(); g.ellipse(kx, ky, r * 0.55, r * 1.6, 0, 0, Math.PI * 2); g.stroke();
+    }
+  }
+  woodTex = new THREE.CanvasTexture(c);
+  woodTex.colorSpace = THREE.SRGBColorSpace;
+  woodTex.wrapS = woodTex.wrapT = THREE.RepeatWrapping;
+  woodTex.anisotropy = 4;
+  return woodTex;
+}
+
+function leatherTexture(THREE) {
+  if (leatherTex) return leatherTex;
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 64;
+  const g = c.getContext('2d');
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, 64, 64);
+  let seed = 3;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let i = 0; i < 500; i++) {
+    const v = 200 + rnd() * 55;
+    g.fillStyle = `rgb(${v},${v},${v})`;
+    g.fillRect(rnd() * 64, rnd() * 64, 1 + rnd() * 2, 1 + rnd() * 2);
+  }
+  leatherTex = new THREE.CanvasTexture(c);
+  leatherTex.colorSpace = THREE.SRGBColorSpace;
+  leatherTex.wrapS = leatherTex.wrapT = THREE.RepeatWrapping;
+  return leatherTex;
+}
+
+/**
+ * Sweep an octagonal (chamfered-rectangle) profile along a curve in the YZ plane.
+ * center(t) → [y, z]; size(t) → [w (x extent), h (thickness across the curve)].
+ * Each side gets its own vertices: smooth along the length, crisp forged edges across.
+ */
+function sweepGeometry(THREE, { rings = 18, center, size, color }) {
+  const K = 8, chamfer = 0.36;
+  const prof = (a, b, out) => {
+    const ca = a * (1 - chamfer), cb = b * (1 - chamfer);
+    out[0] = a; out[1] = cb; out[2] = ca; out[3] = b; out[4] = -ca; out[5] = b; out[6] = -a; out[7] = cb;
+    out[8] = -a; out[9] = -cb; out[10] = -ca; out[11] = -b; out[12] = ca; out[13] = -b; out[14] = a; out[15] = -cb;
+  };
+  const pos = [], col = [], idx = [];
+  const P = new Float32Array(16);
+  const ringData = [];
+  for (let i = 0; i < rings; i++) {
+    const t = i / (rings - 1);
+    const [cy, cz] = center(t);
+    const e = 1e-3;
+    const [ay, az] = center(Math.max(0, t - e));
+    const [by, bz] = center(Math.min(1, t + e));
+    let ty = by - ay, tz = bz - az;
+    const tl = Math.hypot(ty, tz) || 1; ty /= tl; tz /= tl;
+    // normal in the YZ plane, "up" relative to travel (perpendicular to the tangent)
+    const ny = tz, nz = -ty;
+    const [w, h] = size(t);
+    prof(w / 2, h / 2, P);
+    const c = color(t);
+    const pts = [];
+    for (let k = 0; k < K; k++) {
+      const u = P[k * 2], v = P[k * 2 + 1];
+      pts.push([u, cy + ny * v, cz + nz * v]);
+    }
+    ringData.push({ pts, c });
+  }
+  // flip handedness when travelling toward -Z so winding stays outward-facing
+  for (let k = 0; k < K; k++) {
+    const k2 = (k + 1) % K;
+    const base = pos.length / 3;
+    for (let i = 0; i < rings; i++) {
+      const { pts, c } = ringData[i];
+      pos.push(...pts[k], ...pts[k2]);
+      col.push(...c, ...c);
+    }
+    for (let i = 0; i < rings - 1; i++) {
+      const a = base + i * 2, b = a + 1, cI = a + 2, d = a + 3;
+      idx.push(a, cI, b, b, cI, d);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  // make sure faces point outward (compare a mid-ring normal with the radial direction)
+  const n = geo.attributes.normal, p = geo.attributes.position;
+  const mid = Math.floor(rings / 2) * 2;
+  const [cy, cz] = center(Math.floor(rings / 2) / (rings - 1));
+  const dot = n.getX(mid) * p.getX(mid) + n.getY(mid) * (p.getY(mid) - cy) + n.getZ(mid) * (p.getZ(mid) - cz);
+  if (dot < 0) {
+    for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; }
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+  }
+  return geo;
+}
+
+const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+export function makeMaterials(THREE) {
+  return {
+    wood: new THREE.MeshStandardMaterial({ color: '#c9a582', map: woodTexture(THREE), roughness: 0.68, metalness: 0.0 }),
+    leather: new THREE.MeshStandardMaterial({ color: '#5a3520', map: leatherTexture(THREE), roughness: 0.82, metalness: 0.0 }),
+    wrap: new THREE.MeshStandardMaterial({ color: '#3d2416', map: leatherTexture(THREE), roughness: 0.78, metalness: 0.0 }),
+    steel: new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.3, metalness: 0.92 }),
+    iron: new THREE.MeshStandardMaterial({ color: '#4a4c52', roughness: 0.48, metalness: 0.85 }),
+    brass: new THREE.MeshStandardMaterial({ color: '#c99a45', roughness: 0.3, metalness: 1.0 }),
+    glove: new THREE.MeshStandardMaterial({ color: '#8a5a33', map: leatherTexture(THREE), roughness: 0.86, metalness: 0.0 }),
+    gloveDark: new THREE.MeshStandardMaterial({ color: '#4e301c', map: leatherTexture(THREE), roughness: 0.9, metalness: 0.0 }),
+    sleeve: new THREE.MeshStandardMaterial({ color: '#39404a', roughness: 0.95, metalness: 0.0 }),
+    stitch: new THREE.MeshStandardMaterial({ color: '#d8c49a', roughness: 0.9 }),
+  };
+}
+
+export function buildPickaxe(THREE, M) {
+  const group = new THREE.Group();
+  group.name = 'pickaxe';
+
+  // ---------------------------------------------------------------- handle (oval, tapered, flared butt)
+  const prof = [
+    [0.0, 0.0], [0.024, 0.0], [0.031, 0.008], [0.033, 0.022], [0.029, 0.038], [0.0245, 0.06],
+    [0.024, 0.2], [0.0245, 0.4], [0.026, 0.6], [0.0275, 0.74], [0.028, 0.86], [0.024, 0.885], [0.0, 0.89],
+  ].map(([r, y]) => new THREE.Vector2(r, y));
+  const handleGeo = new THREE.LatheGeometry(prof, 16);
+  handleGeo.scale(1.12, 1, 0.92);
+  const handle = new THREE.Mesh(handleGeo, M.wood);
+  handle.name = 'handle';
+  group.add(handle);
+
+  // ---------------------------------------------------------------- leather grip wrap (helix over an underlay)
+  const y0 = 0.055, y1 = 0.36, turns = 12, wr = 0.0262;
+  const under = new THREE.Mesh(new THREE.CylinderGeometry(0.0255, 0.0255, y1 - y0, 14, 1, true), M.wrap);
+  under.scale.set(1.12, 1, 0.92);
+  under.position.y = (y0 + y1) / 2;
+  group.add(under);
+  class Helix extends THREE.Curve {
+    getPoint(t, target = new THREE.Vector3()) {
+      const a = t * turns * Math.PI * 2;
+      return target.set(Math.cos(a) * wr * 1.12, y0 + (y1 - y0) * t, Math.sin(a) * wr * 0.92);
+    }
+  }
+  const wrap = new THREE.Mesh(new THREE.TubeGeometry(new Helix(), turns * 16, 0.0068, 6, false), M.wrap);
+  wrap.name = 'wrap';
+  group.add(wrap);
+  for (const yy of [y0, y1]) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0272, 0.0052, 6, 18), M.iron);
+    ring.rotation.x = Math.PI / 2;
+    ring.scale.set(1.12, 0.92, 1);
+    ring.position.y = yy;
+    group.add(ring);
+  }
+  // butt cap
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.026, 0.012, 14), M.iron);
+  cap.scale.set(1.12, 1, 0.92);
+  cap.position.y = 0.004;
+  group.add(cap);
+
+  // ---------------------------------------------------------------- iron langets running down from the head
+  for (const sz of [1, -1]) {
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.16, 0.006), M.iron);
+    strap.position.set(0, 0.665, sz * 0.0262);
+    group.add(strap);
+    for (const ry of [0.61, 0.68]) {
+      const rv = new THREE.Mesh(new THREE.SphereGeometry(0.0055, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2), M.brass);
+      rv.rotation.x = sz * Math.PI / 2;
+      rv.position.set(0, ry, sz * 0.0292);
+      group.add(rv);
+    }
+  }
+  // ferrule band under the head
+  const ferrule = new THREE.Mesh(new THREE.CylinderGeometry(0.0318, 0.0305, 0.028, 16), M.brass);
+  ferrule.scale.set(1.12, 1, 0.92);
+  ferrule.position.y = 0.727;
+  group.add(ferrule);
+
+  // ---------------------------------------------------------------- steel head
+  const head = new THREE.Group();
+  head.name = 'head';
+  head.position.y = 0.8;
+  group.add(head);
+
+  // collar / eye block
+  const collarGeo = new THREE.BoxGeometry(0.074, 0.13, 0.1, 1, 2, 1);
+  const collar = new THREE.Mesh(collarGeo, M.iron);
+  head.add(collar);
+  // chamfer look: thin bevel plates top & bottom
+  for (const sy of [1, -1]) {
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.066, 0.008, 0.092), M.iron);
+    plate.position.y = sy * 0.069;
+    head.add(plate);
+  }
+  // wood + wedge visible on top of the eye
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.006, 12), M.wood);
+  top.scale.set(1.12, 1, 0.92);
+  top.position.y = 0.074;
+  head.add(top);
+  const wedge = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.008, 0.05), M.iron);
+  wedge.position.y = 0.077;
+  head.add(wedge);
+  // rivets on the cheeks
+  for (const sx of [1, -1]) {
+    for (const [ry, rz] of [[0.035, 0.026], [0.035, -0.026], [-0.035, 0.026], [-0.035, -0.026]]) {
+      const rv = new THREE.Mesh(new THREE.SphereGeometry(0.0075, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), M.brass);
+      rv.rotation.z = -sx * Math.PI / 2;
+      rv.position.set(sx * 0.037, ry, rz);
+      rv.userData.rivet = true;
+      head.add(rv);
+    }
+  }
+
+  const steelColor = (t, edgeBias) => {
+    const c = t < 0.6 ? mix(STEEL_DARK, STEEL_MID, t / 0.6) : mix(STEEL_MID, STEEL_EDGE, Math.min(1, (t - 0.6) / (0.4 * edgeBias)));
+    return c;
+  };
+
+  // pick arm → +Z, droops down toward the point
+  const pickLen = 0.34;
+  const pickGeo = sweepGeometry(THREE, {
+    rings: 22,
+    center: (t) => [-0.085 * t * t - 0.005 * t, 0.03 + (pickLen - 0.03) * t],
+    size: (t) => { const k = 1 - t; return [0.004 + 0.052 * Math.pow(k, 0.85), 0.004 + 0.07 * Math.pow(k, 0.8)]; },
+    color: (t) => steelColor(t, 1),
+  });
+  const pick = new THREE.Mesh(pickGeo, M.steel);
+  pick.name = 'pick';
+  head.add(pick);
+
+  // chisel arm → −Z: flattens into a wide blade
+  const chiselLen = 0.28;
+  const chiselGeo = sweepGeometry(THREE, {
+    rings: 18,
+    center: (t) => [-0.05 * t * t, -(0.03 + (chiselLen - 0.03) * t)],
+    size: (t) => [0.054 + 0.03 * t * t, 0.006 + 0.066 * Math.pow(1 - t, 0.9)],
+    color: (t) => steelColor(t, 0.7),
+  });
+  const chisel = new THREE.Mesh(chiselGeo, M.steel);
+  chisel.name = 'chisel';
+  head.add(chisel);
+
+  // forged reinforcing collars where the arms meet the eye
+  for (const sz of [1, -1]) {
+    const ring = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.09, 0.012), M.iron);
+    ring.position.z = sz * 0.054;
+    head.add(ring);
+  }
+
+  group.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+  return { group, head, parts: { handle, wrap, collar, pick, chisel } };
+}
+
+/**
+ * Gloved right fist wrapped around the handle (local origin = grip center, handle along +Y, pick tip +Z,
+ * back of the hand toward −X — the player's right once the pickaxe faces forward).
+ */
+export function buildFist(THREE, M) {
+  const fist = new THREE.Group();
+  fist.name = 'fist';
+  const R = 0.026;
+  const back = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), M.glove);
+  back.scale.set(0.034, 0.058, 0.05);
+  back.position.set(-0.03, -0.004, 0.004);
+  fist.add(back);
+  const fingerGeo = new THREE.TorusGeometry(R + 0.011, 0.0124, 7, 14, Math.PI * 1.3);
+  const knuckleGeo = new THREE.SphereGeometry(0.0128, 8, 6);
+  for (let i = 0; i < 4; i++) {
+    const y = 0.036 - i * 0.0235;
+    const f = new THREE.Mesh(fingerGeo, M.glove);
+    f.rotation.x = Math.PI / 2;
+    f.rotation.z = -Math.PI * 0.66;
+    f.position.y = y;
+    f.scale.set(1.1 - i * 0.03, 0.95 - i * 0.03, 1);
+    fist.add(f);
+    const k = new THREE.Mesh(knuckleGeo, M.glove);
+    k.position.set(-0.022, y, 0.036);
+    fist.add(k);
+  }
+  // stitched seam across the knuckles
+  const seam = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.09, 0.004), M.stitch);
+  seam.position.set(-0.033, 0.0, 0.04);
+  fist.add(seam);
+  // thumb wrapping over the index finger on the near-left side
+  const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.0128, 0.04, 4, 8), M.glove);
+  thumb.position.set(0.01, 0.052, -0.03);
+  thumb.rotation.set(0.0, 0.6, 1.25);
+  fist.add(thumb);
+  fist.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+  return fist;
+}
+
+/** Forearm in camera-aligned space: from the grip (origin) back toward `dir` (unit Vector3, camera space). */
+export function buildForearm(THREE, M, dir) {
+  const arm = new THREE.Group();
+  arm.name = 'forearm';
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.054, 0.085, 14), M.gloveDark);
+  cuff.quaternion.copy(q);
+  cuff.position.copy(dir).multiplyScalar(0.085);
+  arm.add(cuff);
+  const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.074, 0.6, 14), M.sleeve);
+  sleeve.quaternion.copy(q);
+  sleeve.position.copy(dir).multiplyScalar(0.43);
+  arm.add(sleeve);
+  const roll = new THREE.Mesh(new THREE.TorusGeometry(0.064, 0.014, 6, 16), M.sleeve);
+  roll.quaternion.copy(q).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2));
+  roll.position.copy(dir).multiplyScalar(0.14);
+  arm.add(roll);
+  arm.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+  return arm;
+}
