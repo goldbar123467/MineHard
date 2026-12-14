@@ -33,9 +33,11 @@ export function normalizeData(d) {
     MACHINE_ORDER: d.MACHINE_ORDER, FIRST_CHEST: d.FIRST_CHEST, VEINS_PER_LAYER: d.VEINS_PER_LAYER,
     TIER_HP_MULT: d.TIER_HP_MULT, EQUIP_SLOTS: d.EQUIP_SLOTS, MAX_CARD_LEVEL: d.MAX_CARD_LEVEL,
     MAX_MACHINE_LEVEL: d.MAX_MACHINE_LEVEL, LEVEL_VALUE_MULT: d.LEVEL_VALUE_MULT, LAYOUT: d.LAYOUT,
+    VEIN_SHATTER_THRESHOLD: d.VEIN_SHATTER_THRESHOLD,
   };
   const D = JSON.parse(JSON.stringify(pick));
   D.VEINS_PER_LAYER ??= 4;
+  D.VEIN_SHATTER_THRESHOLD ??= 0.5;
   D.TIER_HP_MULT ??= 3.2;
   D.EQUIP_SLOTS ??= 2;
   D.MAX_CARD_LEVEL ??= 3;
@@ -114,12 +116,26 @@ export function swingDamage(D, mods, P) {
   if (mods.echoEvery > 0) dmg *= 1 + mods.echoMult / mods.echoEvery;
   return dmg;
 }
-export function playerDps(D, mods, P, layerHp = 0) {
-  // vein shatter: maxHp / VEINS per weak hit (combat.js). D.SIM_VEIN_SWING_MULT models a proposed fix: a bonus of
-  // SIM_VEIN_SWING_MULT × the un-multiplied swing damage (baseDamage × damageMult) per weak hit.
-  const veinHit = D.SIM_VEIN_SWING_MULT != null ? D.PLAYER.baseDamage * mods.damageMult * D.SIM_VEIN_SWING_MULT : layerHp / D.VEINS_PER_LAYER;
-  const vein = mods.veinShatter ? weakProb(mods, P) * veinHit : 0;
-  return (swingDamage(D, mods, P) + vein) * swingRate(D, mods, P);
+/** Expected swing dps (crit, weak, echo; repositioning after weak hits). Vein shatter is layer-level: see veinDps(). */
+export function playerDps(D, mods, P) {
+  return swingDamage(D, mods, P) * swingRate(D, mods, P);
+}
+/**
+ * Effective total dps on a layer once vein shatter (combat.js) is included. Rule: a weak-spot hit shatters the REST
+ * of the current vein, but only when that vein has ≤ VEIN_SHATTER_THRESHOLD of its HP left. Expected value per vein
+ * (V = layerHp / VEINS): mine the first (1 − threshold)·V normally (player + machines), then the first weak hit ends
+ * the vein — unless the vein runs out first.
+ */
+export function veinDps(D, mods, P, layerHp, baseTotal) {
+  if (!mods.veinShatter || !(layerHp > 0) || !(baseTotal > 0)) return baseTotal;
+  const p = weakProb(mods, P);
+  if (!(p > 0)) return baseTotal;
+  const V = layerHp / D.VEINS_PER_LAYER;
+  const thr = D.VEIN_SHATTER_THRESHOLD ?? 0.5;
+  const tNormal = (V * (1 - thr)) / baseTotal;
+  const tRest = (V * thr) / baseTotal;
+  const tWait = Math.min(tRest, 1 / (p * swingRate(D, mods, P)));
+  return V / (tNormal + tWait);
 }
 export function machineDps(D, machines, mods) {
   let s = 0;
@@ -127,8 +143,12 @@ export function machineDps(D, machines, mods) {
   return s * mods.machineSpeed * mods.machineDamage;
 }
 /** Loadout score: total dps with a small tie-break bonus for economy cards (so an empty slot gets Prospector). */
+export function totalDps(D, mods, machines, P, layerHp) {
+  return veinDps(D, mods, P, layerHp, playerDps(D, mods, P) + machineDps(D, machines, mods));
+}
+/** Loadout score: total dps with a small tie-break bonus for economy cards (so an empty slot gets Prospector). */
 export function loadoutScore(D, mods, machines, P, layerHp) {
-  const dps = playerDps(D, mods, P, layerHp) + machineDps(D, machines, mods);
+  const dps = totalDps(D, mods, machines, P, layerHp);
   return dps * (1 + 0.08 * (mods.shardMult - 1) + 0.04 * (mods.goldMult - 1));
 }
 
@@ -184,28 +204,38 @@ export function duplicateCards(cards, equipped) {
 }
 
 /**
- * Best machine purchase/upgrade by dps gain per gold. Returns { kind: 'buy'|'upgrade', type, uid?, cost, gain, ratio }
- * or null. `freePads` = pads not occupied and not reserved by stock.
+ * Next machine purchase or upgrade. Returns { kind: 'buy'|'upgrade', type, uid?, cost, gain, ratio } or null.
+ * With a free pad, buy the strongest affordable machine; otherwise the upgrade with the best dps per gold.
+ * `freePads` = pads not occupied and not reserved by stock.
+ * Pads are permanent (no scrap/replace), so a sensible player keeps room for better machines: every type except the
+ * last in MACHINE_ORDER is capped at `lowTierCap` pads (default 2), and lower tiers never take the last free pad.
  */
-export function planMachine(D, { machines, stock = [], tier, layer, mods, freePads, maxCost = Infinity }) {
-  let pick = null;
+export function planMachine(D, { machines, tier, layer, mods, freePads, maxCost = Infinity, lowTierCap = 2 }) {
   const k = mods.machineSpeed * mods.machineDamage;
-  const offer = (o) => { if (o.cost <= maxCost && o.gain > 0 && (!pick || o.ratio > pick.ratio)) pick = o; };
+  const order = D.MACHINE_ORDER;
+  const pads = D.LAYOUT?.pads?.length ?? 4;
+  // 1. a free pad and an affordable machine: buy the strongest one (players buy the shiniest machine they can afford)
+  let buy = null;
   if (freePads > 0) {
-    for (const type of D.MACHINE_ORDER) {
+    for (const type of order) {
       if (!machineUnlocked(D, type, tier, layer)) continue;
+      const top = type === order[order.length - 1];
+      if (!top && machines.filter((m) => m.type === type).length >= lowTierCap) continue;
+      if (!top && machines.filter((m) => m.type !== order[order.length - 1]).length >= pads - 1) continue;
       const cost = D.MACHINES[type].cost;
       const gain = machineStats(D, type, 1).dps * k;
-      offer({ kind: 'buy', type, cost, gain, ratio: gain / cost });
+      if (cost <= maxCost && (!buy || gain > buy.gain)) buy = { kind: 'buy', type, cost, gain, ratio: gain / cost };
     }
   }
+  if (buy) return buy;
+  // 2. otherwise the upgrade with the best dps per gold
+  let pick = null;
   for (const m of machines) {
     const cost = machineUpgradeCost(D, m);
-    if (cost == null) continue;
+    if (cost == null || cost > maxCost) continue;
     const gain = (machineStats(D, m.type, m.level + 1).dps - machineStats(D, m.type, m.level).dps) * k;
-    offer({ kind: 'upgrade', type: m.type, uid: m.uid, cost, gain, ratio: gain / cost });
+    if (gain > 0 && (!pick || gain / cost > pick.ratio)) pick = { kind: 'upgrade', type: m.type, uid: m.uid, cost, gain, ratio: gain / cost };
   }
-  void stock;
   return pick;
 }
 

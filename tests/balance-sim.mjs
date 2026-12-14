@@ -1,27 +1,29 @@
 #!/usr/bin/env node
 // BEDROCK VAULT — progression / balance simulator. OWNER: agent 6 (integration & playtest).
 //
-//   node tests/balance-sim.mjs [--runs 400] [--seed 1] [--accuracy 0.85] [--efficiency 0.92] [--weak-walk 0.35]
-//                              [--menu 1.5] [--click 0.8] [--reveal 2.5] [--no-force-machine] [--tiers 1|2]
-//                              [--set LAYERS.1.hp=3000 --set MACHINES.piston.cost=40 ...] [--no-suggest] [--quick]
-//                              [--layer-targets 150,330,570]   (tuner: median seconds for layers 2,3,4)
-//                              [--json playtest-output/balance.json]
+//   node tests/balance-sim.mjs [--runs 400] [--seed 1] [--config tests/balance-proposal.json] [--set LAYERS.1.hp=900 ...]
+//                              [--path keep|sell|both] [--accuracy 0.85] [--efficiency 0.92] [--weak-walk 0.35]
+//                              [--menu 1.5] [--click 0.8] [--reveal 2.5] [--tiers 1|2] [--quick] [--json out.json]
 //
-// Pure Node. Imports src/core/data.js (balance numbers) and src/cards/effects.js (modifier merge rules), re-implements
-// the combat formulas (src/core/combat.js), machine timing (src/economy/machines.js) and chest drops
-// (src/rock/drops.js: rarity weights from LAYERS[].drops, FIRST_CHEST fixed, tier-1 core guarantees heart_of_vault),
-// and Monte-Carlos a parameterized human player who follows the same strategy as the playtest bot (tests/lib/model.mjs):
-// equip the best loadout, upgrade the best card per shard, sell duplicates, buy/upgrade the best machine per gold,
-// and (like the objectives) sell spares to afford a Piston before layer 2. Walking and menu time is charged; machines
-// keep working meanwhile. Prints p10/median/p90 milestone times vs the pacing targets, flags problems, and searches
-// for concrete data.js number changes.
+// Pure Node. Imports src/core/data.js (balance numbers) and src/cards/effects.js (modifier merge rules; cross-checked
+// against the mirror in tests/lib/model.mjs), re-implements combat (crit, weak spots, echo, bounded vein shatter:
+// combat.js veinRemaining() + VEIN_SHATTER_THRESHOLD), machine timing (machines.js: cycle / machineSpeed, 0.95 s deploy,
+// first strike at 45% of a cycle), shard/gold income and chest drops (drops.js: LAYERS[].drops rarity weights,
+// FIRST_CHEST fixed, tier-1 core guarantees heart_of_vault). Monte-Carlos a parameterized human player who follows
+// the playtest bot's strategy (tests/lib/model.mjs): best loadout, best upgrade per shard, sell duplicates, best
+// machine buy/upgrade per gold; walking + menu time is charged while machines keep working.
+// Two first-Piston paths: "keep" (keep Heavy Head + Fault Finder, buy the Piston once gold allows) and "sell"
+// (follow the objective: sell a useful card right after the first chest to buy it at once).
+// --config takes a JSON file deep-merged over data.js (e.g. tests/balance-proposal.json); --set path=value for one-offs.
+// Prints p10/median/p90 milestones vs the design targets, per-layer stats, flags and per-layer HP hints.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
-  normalizeData, layerDef, computeMods, bestLoadout, planUpgrade, planMachine, duplicateCards, cardSellValue,
-  cardUpgradeCost, machineStats, machineUnlocked, playerDps, machineDps, weakProb, DEFAULT_PLAYER, mulberry32, quantile, fmtTime,
+  normalizeData, layerDef, depthOf, computeMods, bestLoadout, planUpgrade, planMachine, duplicateCards, cardSellValue,
+  cardUpgradeCost, machineStats, machineUnlocked, playerDps, machineDps, totalDps, weakProb, DEFAULT_PLAYER, mulberry32,
+  quantile, fmtTime,
 } from './lib/model.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -30,7 +32,7 @@ const flag = (n) => argv.includes(`--${n}`);
 const opt = (n, d) => { const i = argv.indexOf(`--${n}`); return i !== -1 && argv[i + 1] != null ? argv[i + 1] : d; };
 const opts = (n) => argv.reduce((a, v, i) => (v === `--${n}` && argv[i + 1] ? [...a, argv[i + 1]] : a), []);
 if (flag('help') || flag('h')) {
-  console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 17).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
+  console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 20).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
   process.exit(0);
 }
 
@@ -46,8 +48,14 @@ const PLAYER = {
   clickSec: Number(opt('click', DEFAULT_PLAYER.clickSec)),
   revealSec: Number(opt('reveal', DEFAULT_PLAYER.revealSec)),
 };
-const STRATEGY = { forceEarlyMachine: !flag('no-force-machine'), machines: !flag('no-machines'), upgrades: !flag('no-upgrades'), tiers: Number(opt('tiers', 1)) };
-const TARGETS = { cardsFlipped: 60, upgradeAfterChest: 60, machineAfterChest: 90, coreMin: 15 * 60, coreMax: 25 * 60, coreIdeal: 20 * 60 };
+const PATHS = opt('path', 'both') === 'both' ? ['keep', 'sell'] : [opt('path')];
+const STRATEGY = { machines: true, upgrades: true, tiers: Number(opt('tiers', 1)) };
+/** Design targets (lead, round 2). Durations are medians; a layer's duration includes the management trip at its start. */
+const TARGETS = {
+  cardsFlipped: 60, upgradeAfterChest: 30, firstPiston: 120,
+  layers: [null, [90, 120], [180, 240], [300, 420]], core: [720, 960],
+  coreMachineShare: [0.30, 0.45], unspentShards: 80, machineAfterUnlock: 120,
+};
 
 // ------------------------------------------------------------------------------------------------ load data
 const dataMod = await import(pathToFileURL(path.join(ROOT, 'src/core/data.js')).href);
@@ -57,7 +65,14 @@ let effects = null;
 try { effects = await import(pathToFileURL(path.join(ROOT, 'src/cards/effects.js')).href); } catch (err) {
   warnings.push(`src/cards/effects.js could not be imported in Node (${String(err.message).split('\n')[0]}) — using the mirror in tests/lib/model.mjs`);
 }
-
+function deepMerge(target, src) {
+  for (const [k, v] of Object.entries(src || {})) {
+    if (k.startsWith('//') || k === 'notes') continue;
+    if (v && typeof v === 'object' && target[k] && typeof target[k] === 'object') deepMerge(target[k], v);
+    else target[k] = v;
+  }
+  return target;
+}
 function applySets(D, sets) {
   for (const s of sets) {
     const m = s.match(/^([\w.]+)=(.+)$/);
@@ -71,9 +86,11 @@ function applySets(D, sets) {
   }
   return D;
 }
+const CONFIG_PATH = opt('config', null);
+const CONFIG = CONFIG_PATH ? JSON.parse(fs.readFileSync(path.resolve(CONFIG_PATH), 'utf8')) : null;
 const SETS = opts('set');
-const DATA = applySets(JSON.parse(JSON.stringify(BASE)), SETS);
-const cardsOverridden = SETS.some((s) => s.startsWith('CARDS.'));
+const DATA = applySets(deepMerge(JSON.parse(JSON.stringify(BASE)), CONFIG), SETS);
+const cardsOverridden = SETS.some((s) => s.startsWith('CARDS.')) || !!CONFIG?.CARDS;
 
 // Cross-check the modifier mirror against effects.js; use effects.js when it agrees and cards aren't overridden.
 let modsFn = (D, cards, equipped) => computeMods(D, cards, equipped);
@@ -138,7 +155,9 @@ function simulate(D, P, S, seed) {
   const sched = (dur, run, label) => agenda.push({ dur, run, label });
   const goTo = (dest) => { const w = walkTime(where, dest); where = dest; return w; };
 
-  function newLayerRec() { rec = { tier: st.tier, layer: st.layer, name: L.name, maxHp: st.maxHp, start: t, player: 0, machine: 0, vein: 0, echo: 0, swings: 0, weakHits: 0, breakT: null, machines: st.machines.length, dpsPlayer: playerDps(D, mods, P, st.maxHp), dpsMachine: machineDps(D, st.machines, mods) }; layers.push(rec); }
+  function newLayerRec() { rec = { tier: st.tier, layer: st.layer, name: L.name, maxHp: st.maxHp, start: t, player: 0, machine: 0, vein: 0, echo: 0, swings: 0, weakHits: 0, shatters: 0, breakT: null, machines: st.machines.length }; layers.push(rec); }
+  const depth = () => depthOf(D, st.tier, st.layer);
+  function checkUnlocks() { for (const type of D.MACHINE_ORDER) if (machineUnlocked(D, type, st.tier, st.layer)) stamp(`unlock_${type}`, t); }
 
   function deal(amount, source) {
     if (st.phase !== 'intact' || !(amount > 0)) return 0;
@@ -171,7 +190,8 @@ function simulate(D, P, S, seed) {
     st.hp = 0;
     rec.breakT = t;
     rec.machinesAtBreak = st.machines.length;
-    rec.dpsPlayer = playerDps(D, mods, P, st.maxHp); rec.dpsMachine = machineDps(D, st.machines, mods);
+    rec.dpsPlayer = playerDps(D, mods, P); rec.dpsMachine = machineDps(D, st.machines, mods);
+    rec.dpsTotal = totalDps(D, mods, st.machines, P, st.maxHp);
     if (L.isCore && st.tier === 1 && !coreSnap) coreSnap = { gold: st.gold, shards: st.shards, earnedGold: earned.gold, earnedShards: earned.shards, equippedUpgradeCostLeft: equippedUpgradeLeft() };
     if (S.stopAfterLayer != null && st.tier === 1 && st.layer === S.stopAfterLayer) M.done = true;
     const first = M.firstBreak == null;
@@ -199,6 +219,7 @@ function simulate(D, P, S, seed) {
     st.phase = 'intact'; st.hp = st.maxHp = L.hp; chest = null;
     riseUntil = t + 0.8;
     newLayerRec();
+    checkUnlocks();
     planManage(M.firstEquip == null);
   }
 
@@ -251,7 +272,7 @@ function simulate(D, P, S, seed) {
       for (const c of duplicateCards(st.cards, st.equipped)) { sell(c); clicks = 1; }
       if (!clicks && spares().length) { sell(spares()[0]); clicks++; }
       while (st.gold < cost && spares().length) { sell(spares()[0]); clicks++; }
-      if (st.gold < cost && S.forceEarlyMachine && st.equipped.length > 1) {
+      if (st.gold < cost && S.pistonPath === 'sell' && st.equipped.length > 1) {
         const cand = st.cards.filter((c) => st.equipped.includes(c.uid) && c.level === 1)
           .map((c) => ({ c, score: bestLoadout(D, st.cards.filter((x) => x !== c), st.machines, P, layerHp()).score })).sort((a, b) => b.score - a.score);
         if (cand.length) { M.forcedSell = cand[0].c.id; sell(cand[0].c); clicks++; refreshMods(); }
@@ -274,8 +295,9 @@ function simulate(D, P, S, seed) {
   function placeStock(pad) {
     const type = st.stock.shift();
     if (!type || pad == null) return;
-    st.machines.push({ uid: st.nextUid++, type, level: 1, pad, timer: rng() });
+    st.machines.push({ uid: st.nextUid++, type, level: 1, pad, timer: 0.55, deployUntil: t + 0.95 });
     stamp('firstMachinePlaced', t);
+    stamp(`bought_${type}`, t);
     refreshMods();
   }
   function shopAndMachines() {
@@ -302,19 +324,22 @@ function simulate(D, P, S, seed) {
     if (plan.kind === 'buy') {
       const pad = nearestPad();
       sched(goTo(`pad${pad}`) + P.menuOpenSec + P.clickSec, () => {
-        if (st.gold < plan.cost) return;
+        if (st.gold < plan.cost || st.machines.some((m) => m.pad === pad)) return;
         st.gold -= plan.cost; st.stock.push(plan.type); stamp('firstMachineBought', t); placeStock(pad);
       }, 'pad buy');
     } else {
       const m = st.machines.find((x) => x.uid === plan.uid);
-      sched(goTo(`pad${m.pad}`) + P.menuOpenSec + P.clickSec, () => { if (st.gold >= plan.cost) { st.gold -= plan.cost; m.level++; } }, 'pad upgrade');
+      sched(goTo(`pad${m.pad}`) + P.menuOpenSec + P.clickSec, () => { if (st.gold >= plan.cost && m.level < D.MAX_MACHINE_LEVEL) { st.gold -= plan.cost; m.level++; } }, 'pad upgrade');
     }
     sched(0, machineLoop);
   }
   function backToRock() { sched(goTo('mine'), null, 'walk back'); }
 
   // ---------------------------------------------------------------- main loop
+  let tick = 0;
+  let nextMidCheck = 0;
   newLayerRec();
+  checkUnlocks();
   sched(goTo('mine'), () => { stamp('firstSwing', t); rec.start = t; }, 'walk to rock');
   const dt = 0.05;
   const maxT = S.maxTime ?? 3 * 3600;
@@ -330,13 +355,29 @@ function simulate(D, P, S, seed) {
     const damageable = st.phase === 'intact' && t >= riseUntil;
     if (damageable) {
       for (const m of st.machines) {
+        if (t < m.deployUntil) continue;
         const ms = machineStats(D, m.type, m.level);
         m.timer += dt / (ms.cycle / mods.machineSpeed);
         while (m.timer >= 1 && st.phase === 'intact') { m.timer -= 1; deal(ms.damage * mods.machineDamage, 'machine'); }
       }
       for (let i = echoes.length - 1; i >= 0; i--) if (echoes[i].at <= t) { deal(echoes[i].amount, 'echo'); echoes.splice(i, 1); }
     }
-    const busy = !!current || agenda.length > 0;
+    let busy = !!current || agenda.length > 0;
+    if (!busy && damageable && S.midLayer !== false && t >= nextMidCheck) {
+      nextMidCheck = t + 15;
+      if (st.hp > st.maxHp * 0.25) {
+        const up = S.upgrades && planUpgrade(D, st.cards, st.machines, st.shards, P, st.maxHp);
+        const used = new Set(st.machines.map((m) => m.pad));
+        const mach = S.machines && st.machines.length + st.stock.length > 0 && planMachine(D, { machines: st.machines, tier: st.tier, layer: st.layer, mods, freePads: D.LAYOUT.pads.length - used.size, maxCost: st.gold });
+        if (up || mach) {
+          M.midTrips = (M.midTrips || 0) + 1;
+          if (up) { forgeStep(); sched(0, () => equipBestStep()); }
+          if (mach) sched(0, machineLoop, 'machines');
+          else sched(0, () => backToRock());
+          busy = true;
+        }
+      }
+    }
     if (busy || !damageable) { nextSwing = Math.max(nextSwing, t); }
     else {
       while (nextSwing <= t && st.phase === 'intact') {
@@ -347,7 +388,14 @@ function simulate(D, P, S, seed) {
         if (weak) { dmg *= mods.weakMult; rec.weakHits++; }
         const echo = mods.echoEvery > 0 && swingCounter % mods.echoEvery === 0;
         deal(dmg, 'player');
-        if (weak && mods.veinShatter && st.phase === 'intact') deal(D.SIM_VEIN_SWING_MULT != null ? D.PLAYER.baseDamage * mods.damageMult * D.SIM_VEIN_SWING_MULT : st.maxHp / D.VEINS_PER_LAYER, 'vein');
+        if (weak && mods.veinShatter && st.phase === 'intact') {
+          // combat.js: a weak hit shatters the REST of the current vein, only if ≤ threshold of it is left
+          const V = st.maxHp / D.VEINS_PER_LAYER;
+          const done = st.maxHp - st.hp;
+          const into = done - Math.floor(done / V + 1e-6) * V;
+          const rest = Math.min(st.hp, V - into);
+          if (rest > 0 && rest <= V * D.VEIN_SHATTER_THRESHOLD) { rec.shatters++; deal(rest, 'vein'); }
+        }
         if (echo) echoes.push({ at: t + 0.14, amount: dmg * mods.echoMult });
         const interval = D.PLAYER.swingInterval / mods.swingSpeed / P.efficiency * (0.94 + 0.12 * rng());
         nextSwing += interval + (weak ? P.weakWalkSec : 0);
@@ -356,10 +404,16 @@ function simulate(D, P, S, seed) {
     // affordability milestones
     if (M.firstUpgradeAffordable == null && st.shards >= minUpgradeCost) M.firstUpgradeAffordable = t;
     if (M.firstMachineAffordableGold == null && st.gold >= D.MACHINES.piston.cost) M.firstMachineAffordableGold = t;
-    if (M.firstMachineAffordableSpares == null && st.cards.length) {
-      const keep = bestLoadout(D, st.cards, st.machines, P, st.maxHp).uids;
-      const val = st.cards.filter((c) => !keep.includes(c.uid)).reduce((a, c) => a + cardSellValue(D, c), 0);
-      if (st.gold + val >= D.MACHINES.piston.cost) M.firstMachineAffordableSpares = t;
+    if (st.cards.length && (tick++ % 10 === 0)) {
+      let spare = null;
+      const spareVal = () => {
+        if (spare == null) { const keep = bestLoadout(D, st.cards, st.machines, P, st.maxHp).uids; spare = st.cards.filter((c) => !keep.includes(c.uid)).reduce((a, c) => a + cardSellValue(D, c), 0); }
+        return spare;
+      };
+      if (M.firstMachineAffordableSpares == null && st.gold + spareVal() >= D.MACHINES.piston.cost) M.firstMachineAffordableSpares = t;
+      for (const type of D.MACHINE_ORDER) {
+        if (M[`unlock_${type}`] != null && M[`afford_${type}`] == null && st.gold + spareVal() >= D.MACHINES[type].cost) M[`afford_${type}`] = t;
+      }
     }
   }
   const endSnap = coreSnap || { gold: st.gold, shards: st.shards, earnedGold: earned.gold, earnedShards: earned.shards, equippedUpgradeCostLeft: equippedUpgradeLeft() };
@@ -388,21 +442,23 @@ function summarize(D, runs) {
     firstEquip: get('firstEquip'), firstUpgradeAffordable: get('firstUpgradeAffordable'), firstUpgrade: get('firstUpgrade'),
     firstMachineAffordableGold: get('firstMachineAffordableGold'), firstMachineAffordableSpares: get('firstMachineAffordableSpares'),
     firstMachinePlaced: get('firstMachinePlaced'), core: get('coreT1'),
-    forcedSell: runs.filter((r) => r.M.forcedSell).length / runs.length,
-    timedOut: runs.filter((r) => r.timedOut).length / runs.length,
-    layers: [], end: {},
+    machines: {}, forcedSell: runs.filter((r) => r.M.forcedSell).length / runs.length,
+    timedOut: runs.filter((r) => r.timedOut).length / runs.length, layers: [], end: {},
   };
+  for (const type of D.MACHINE_ORDER) {
+    out.machines[type] = { unlock: get(`unlock_${type}`), afford: get(`afford_${type}`), bought: get(`bought_${type}`), boughtShare: runs.filter((r) => r.M[`bought_${type}`] != null).length / runs.length };
+  }
   const nL = D.LAYERS.length * STRATEGY.tiers;
   for (let i = 0; i < nL; i++) {
     const recs = runs.map((r) => r.layers[i]).filter((x) => x && x.breakT != null);
     if (!recs.length) continue;
     const r0 = recs[0];
     out.layers.push({
-      name: r0.name + (r0.tier > 1 ? ` (tier ${r0.tier})` : ''), hp: r0.maxHp,
+      name: r0.name + (r0.tier > 1 ? ` (tier ${r0.tier})` : ''), hp: r0.maxHp, isCore: !!D.LAYERS[i % D.LAYERS.length].isCore && r0.tier === 1,
       breakAt: dist(recs.map((x) => x.breakT)), duration: dist(recs.map((x) => x.breakT - x.start)),
       machineShare: dist(recs.map((x) => x.machine / x.maxHp)), veinShare: dist(recs.map((x) => x.vein / x.maxHp)),
-      swings: dist(recs.map((x) => x.swings)), machines: dist(recs.map((x) => x.machinesAtBreak ?? x.machines)),
-      dpsPlayer: dist(recs.map((x) => x.dpsPlayer)), dpsMachine: dist(recs.map((x) => x.dpsMachine)),
+      swings: dist(recs.map((x) => x.swings)), shatters: dist(recs.map((x) => x.shatters)), machines: dist(recs.map((x) => x.machinesAtBreak ?? x.machines)),
+      dpsPlayer: dist(recs.map((x) => x.dpsPlayer)), dpsMachine: dist(recs.map((x) => x.dpsMachine)), dpsTotal: dist(recs.map((x) => x.dpsTotal)),
     });
   }
   for (const k of ['gold', 'shards', 'earnedGold', 'earnedShards', 'equippedUpgradeCostLeft']) out.end[k] = dist(runs.map((r) => r.end[k]));
@@ -413,186 +469,129 @@ function summarize(D, runs) {
 }
 
 // ------------------------------------------------------------------------------------------------ printing
-const T = (d) => (d && d.n ? `${fmtTime(d.p10).padStart(7)}  ${fmtTime(d.med).padStart(7)}  ${fmtTime(d.p90).padStart(7)}` : '      —        —        —');
-const pct = (x) => `${Math.round(x * 100)}%`;
-function printSummary(S, title) {
+const pct = (x) => (x == null || !Number.isFinite(x) ? '—' : `${Math.round(x * 100)}%`);
+const T3 = (d) => (d && d.n ? `${fmtTime(d.p10).padStart(7)} ${fmtTime(d.med).padStart(7)} ${fmtTime(d.p90).padStart(7)}` : `${'—'.padStart(7)} ${'—'.padStart(7)} ${'—'.padStart(7)}`);
+const T1 = (d) => (d && d.n ? fmtTime(d.med).padStart(7) : '—'.padStart(7));
+function timeline(D, SS) {
+  // SS: { keep: S, sell: S } (either may be missing)
+  const paths = Object.keys(SS);
+  const main = SS[paths[0]], other = paths[1] ? SS[paths[1]] : null;
   const lines = [];
-  lines.push(title, '');
-  lines.push(`${'milestone'.padEnd(46)}     p10   median      p90   target`);
-  const row = (label, d, target = '') => lines.push(`${label.padEnd(46)} ${T(d)}   ${target}`);
-  row('first swing (walk to the rock)', S.firstSwing);
-  row('first break (Shale Crust)', S.firstBreak);
-  row('first chest opened', S.firstChestOpen);
-  row('three cards flipped', S.cardsFlipped, `≤ ${TARGETS.cardsFlipped} s`);
-  row('first equip', S.firstEquip);
-  row('first upgrade affordable (shards)', S.firstUpgradeAffordable);
-  row('first upgrade done', S.firstUpgrade, 'shortly after the chest');
-  row('first machine affordable (gold only)', S.firstMachineAffordableGold);
-  row('first machine affordable (gold + spare cards)', S.firstMachineAffordableSpares);
-  row('first machine placed', S.firstMachinePlaced, 'shortly after the chest');
-  for (const L of S.layers) row(`${L.name} broken`, L.breakAt, L.name.startsWith('Crystal Core') && !L.name.includes('tier') ? '15–25 min' : '');
-  lines.push('');
-  lines.push(`${'layer'.padEnd(26)}     HP  duration(med)  swings  machines* player dps  machine dps  machine %  vein %`);
-  for (const L of S.layers) {
-    lines.push(`${L.name.padEnd(26)} ${String(L.hp).padStart(6)}  ${fmtTime(L.duration.med).padStart(12)}  ${String(Math.round(L.swings.med)).padStart(6)}  ${String(Math.round(L.machines.med)).padStart(8)}  ${L.dpsPlayer.med.toFixed(1).padStart(10)}  ${L.dpsMachine.med.toFixed(1).padStart(11)}  ${pct(L.machineShare.med).padStart(9)}  ${pct(L.veinShare.med).padStart(6)}`);
+  lines.push(`${'milestone (game time)'.padEnd(44)} ${`${paths[0]}: p10  median     p90`.padStart(25)}${other ? `  ${(paths[1] + ': median').padStart(14)}` : ''}   target`);
+  const row = (label, f, target = '') => lines.push(`${label.padEnd(44)} ${T3(f(main))}${other ? `  ${T1(f(other)).padStart(14)}` : ''}   ${target}`);
+  row('first swing', (S) => S.firstSwing);
+  row('first break (Shale Crust)', (S) => S.firstBreak);
+  row('first chest opened', (S) => S.firstChestOpen);
+  row('three cards flipped', (S) => S.cardsFlipped, `≤ ${TARGETS.cardsFlipped} s`);
+  row('first equip', (S) => S.firstEquip);
+  row('first upgrade done', (S) => S.firstUpgrade, `≤ chest + ${TARGETS.upgradeAfterChest} s`);
+  row('Piston affordable without selling a used card', (S) => S.firstMachineAffordableSpares);
+  row('first Piston placed', (S) => S.machines.piston.bought, `≤ ${fmtTime(TARGETS.firstPiston)}`);
+  for (const type of D.MACHINE_ORDER.slice(1)) {
+    const name = D.MACHINES[type].name;
+    row(`${name} unlocked`, (S) => S.machines[type].unlock);
+    row(`${name} affordable (gold + spares)`, (S) => S.machines[type].afford, `≤ unlock + ${fmtTime(TARGETS.machineAfterUnlock)}`);
+    row(`${name} bought (${pct(main.machines[type].boughtShare)} of runs)`, (S) => S.machines[type].bought);
   }
-  lines.push('');
-  lines.push(`when the Crystal Core breaks (before its chest): gold ${Math.round(S.end.gold.med)} unspent (earned ${Math.round(S.end.earnedGold.med)}), shards ${Math.round(S.end.shards.med)} unspent (earned ${Math.round(S.end.earnedShards.med)}); equipped cards still upgradeable for ${Math.round(S.end.equippedUpgradeCostLeft.med)} shards`);
-  lines.push(`runs that had to sell an equipped card for the first Piston: ${pct(S.forcedSell)}${S.timedOut ? `; runs that never finished: ${pct(S.timedOut)}` : ''}`);
+  main.layers.forEach((L, i) => {
+    const tgt = L.isCore ? `${fmtTime(TARGETS.core[0])}–${fmtTime(TARGETS.core[1])}` : '';
+    row(`${L.name} broken`, (S) => S.layers[i]?.breakAt, tgt);
+  });
+  return lines.join('\n');
+}
+function layerTable(S) {
+  const lines = [];
+  lines.push(`${'layer'.padEnd(22)}     HP  duration (p10 / med / p90)  swings  shatters  machines*  player  machine  total dps  machine %  vein %`);
+  S.layers.forEach((L, i) => {
+    const tg = TARGETS.layers[i] ? `  (target ${fmtTime(TARGETS.layers[i][0])}–${fmtTime(TARGETS.layers[i][1])})` : '';
+    lines.push(`${L.name.padEnd(22)} ${String(L.hp).padStart(6)}  ${`${fmtTime(L.duration.p10)} / ${fmtTime(L.duration.med)} / ${fmtTime(L.duration.p90)}`.padStart(26)}  ${String(Math.round(L.swings.med)).padStart(6)}  ${String(Math.round(L.shatters.med)).padStart(8)}  ${String(Math.round(L.machines.med)).padStart(9)}  ${L.dpsPlayer.med.toFixed(1).padStart(6)}  ${L.dpsMachine.med.toFixed(1).padStart(7)}  ${L.dpsTotal.med.toFixed(1).padStart(9)}  ${pct(L.machineShare.med).padStart(9)}  ${pct(L.veinShare.med).padStart(6)}${tg}`);
+  });
+  lines.push(`(* machines installed when the layer broke; dps = expected at the break incl. vein shatter in "total")`);
+  lines.push(`at the core breach (before its chest): ${Math.round(S.end.shards.med)} shards unspent (earned ${Math.round(S.end.earnedShards.med)}; equipped cards could still absorb ${Math.round(S.end.equippedUpgradeCostLeft.med)}), ${Math.round(S.end.gold.med)} gold unspent (earned ${Math.round(S.end.earnedGold.med)})`);
   lines.push(`final loadouts: ${S.topLoadouts.join('  ·  ')}`);
-  lines.push('(* machines installed when the layer broke; dps = expected at the break; duration includes the management trip at its start)');
   return lines.join('\n');
 }
 
 // ------------------------------------------------------------------------------------------------ analysis
-function flagsFor(D, S) {
+function flagsFor(D, S, pathName) {
   const flags = [];
   const med = (d) => d?.med;
-  if (med(S.cardsFlipped) > TARGETS.cardsFlipped) flags.push(`First chest + three cards flipped takes ${fmtTime(med(S.cardsFlipped))} (target ≤ ${TARGETS.cardsFlipped} s).`);
-  if (med(S.firstUpgrade) - med(S.firstChestOpen) > TARGETS.upgradeAfterChest) flags.push(`First upgrade comes ${fmtTime(med(S.firstUpgrade) - med(S.firstChestOpen))} after the first chest (target: shortly after).`);
-  if (S.firstUpgrade.n === 0) flags.push('No upgrade ever happened.');
-  if (med(S.firstMachinePlaced) - med(S.firstChestOpen) > TARGETS.machineAfterChest) flags.push(`First machine comes ${fmtTime(med(S.firstMachinePlaced) - med(S.firstChestOpen))} after the first chest (target: shortly after).`);
-  if (S.forcedSell > 0.5) {
-    const fc = D.FIRST_CHEST;
-    flags.push(`The first Piston (${D.MACHINES.piston.cost}g) is unaffordable from the first chest (${fc.gold}g) + its spare card: ${pct(S.forcedSell)} of runs must sell an equipped card (usually Fault Finder) to follow the objective "buy a Piston Hammer".`);
+  const tag = (s) => `[${pathName}] ${s}`;
+  if (med(S.cardsFlipped) > TARGETS.cardsFlipped) flags.push(tag(`first chest + three cards flipped at ${fmtTime(med(S.cardsFlipped))} (target ≤ ${TARGETS.cardsFlipped} s)`));
+  if (!S.firstUpgrade.n) flags.push(tag('no forge upgrade ever happened'));
+  else if (med(S.firstUpgrade) - med(S.firstChestOpen) > TARGETS.upgradeAfterChest) flags.push(tag(`first upgrade ${fmtTime(med(S.firstUpgrade) - med(S.firstChestOpen))} after the first chest (target: right after)`));
+  const piston = S.machines.piston?.bought;
+  if (!piston?.n || piston.med > TARGETS.firstPiston) flags.push(tag(`first Piston at ${fmtTime(piston?.med)} (target ≤ ${fmtTime(TARGETS.firstPiston)})`));
+  for (const type of D.MACHINE_ORDER.slice(1)) {
+    const m = S.machines[type];
+    if (m.unlock.n && (!m.afford.n || m.afford.med - m.unlock.med > TARGETS.machineAfterUnlock)) flags.push(tag(`${D.MACHINES[type].name} (${D.MACHINES[type].cost}g) affordable ${m.afford.n ? fmtTime(m.afford.med - m.unlock.med) + ' after it unlocks' : 'never'} (target ≤ ${fmtTime(TARGETS.machineAfterUnlock)})`));
   }
-  const core = S.layers.find((l) => l.name === D.LAYERS[D.LAYERS.length - 1].name);
-  if (core) {
-    if (core.breakAt.med < TARGETS.coreMin) flags.push(`Crystal Core breached after ${fmtTime(core.breakAt.med)} — far below the 15–25 min session target.`);
-    if (core.breakAt.med > TARGETS.coreMax) flags.push(`Crystal Core breached after ${fmtTime(core.breakAt.med)} — above the 15–25 min session target.`);
-  } else flags.push('The Crystal Core was not breached within the simulated time.');
-  S.layers.forEach((L, i) => { if (i >= 1 && L.machineShare.med < (i === 1 ? 0.1 : 0.15) && !L.name.includes('tier')) flags.push(`${L.name}: machines deal only ${pct(L.machineShare.med)} of the HP — automation barely matters there.`); });
-  for (const L of S.layers) if (L.veinShare.med > 0.3) flags.push(`${L.name}: vein shatter deals ${pct(L.veinShare.med)} of the layer HP (${Math.round(L.swings.med)} swings) — Fault Finder L3 trivializes layers regardless of HP.`);
-  if (S.end.shards.med > 2 * Math.max(60, S.end.equippedUpgradeCostLeft.med)) flags.push(`Shard surplus: ${Math.round(S.end.shards.med)} shards unspent at the end with only ${Math.round(S.end.equippedUpgradeCostLeft.med)} worth of upgrades left on the equipped cards.`);
-  if (S.end.gold.med > 300) flags.push(`Gold surplus: ${Math.round(S.end.gold.med)} gold unspent at the end (nothing left to buy).`);
-  // static checks
-  if (D.SIM_VEIN_SWING_MULT == null && Object.values(D.CARDS).some((c) => c.levels.some((l) => l.veinShatter))) {
-    const ff = D.CARDS.fault_finder?.levels?.[2];
-    if (ff?.veinShatter) flags.push(`Static: veinShatter removes maxHp/${D.VEINS_PER_LAYER} per weak-spot hit, so with ${Math.round(100 * PLAYER.accuracy)}% weak-spot accuracy any layer of any tier falls in ~${Math.ceil(D.VEINS_PER_LAYER / PLAYER.accuracy)} swings once Fault Finder reaches L3 (cost ${D.RARITIES.rare.upgradeCost.reduce((a, b) => a + b, 0)} shards).`);
+  S.layers.forEach((L, i) => {
+    const tg = TARGETS.layers[i];
+    if (tg && (L.duration.med < tg[0] * 0.95 || L.duration.med > tg[1] * 1.05)) flags.push(tag(`${L.name} takes ${fmtTime(L.duration.med)} (target ${fmtTime(tg[0])}–${fmtTime(tg[1])})`));
+  });
+  const core = S.layers.find((l) => l.isCore);
+  if (!core) flags.push(tag('the Crystal Core was not breached within the simulated time'));
+  else {
+    if (core.breakAt.med < TARGETS.core[0] * 0.97 || core.breakAt.med > TARGETS.core[1] * 1.03) flags.push(tag(`core breach at ${fmtTime(core.breakAt.med)} (target ${fmtTime(TARGETS.core[0])}–${fmtTime(TARGETS.core[1])})`));
+    if (core.machineShare.med < TARGETS.coreMachineShare[0] - 0.02 || core.machineShare.med > TARGETS.coreMachineShare[1] + 0.02) flags.push(tag(`machines deal ${pct(core.machineShare.med)} of the core (target ${pct(TARGETS.coreMachineShare[0])}–${pct(TARGETS.coreMachineShare[1])})`));
   }
+  if (S.end.shards.med > TARGETS.unspentShards) flags.push(tag(`${Math.round(S.end.shards.med)} shards unspent at the core breach (target ≤ ${TARGETS.unspentShards})`));
   return flags;
 }
-
 const nice = (x) => { const m = Math.pow(10, Math.floor(Math.log10(x)) - 1); return Math.round(x / m / 5) * 5 * m; };
-// ------------------------------------------------------------------------------------------------ tuner
-const LAYER_TARGETS = [null, ...String(opt('layer-targets', '150,330,570')).split(',').map(Number)]; // median s per layer 2..4 (collect → break)
-function median(values) { return quantile(values.slice().sort((a, b) => a - b), 0.5); }
-function layerDuration(D, i, runs) {
-  const rr = runMany(D, PLAYER, { ...STRATEGY, tiers: 1, stopAfterLayer: i, maxTime: 3 * 3600 }, runs, 777);
-  return median(rr.map((r) => { const L = r.layers[i]; return L && L.breakT != null ? L.breakT - L.start : 3 * 3600; }));
-}
-/** Per-layer HP so each layer's median duration hits its target; shard yield per layer is held at `yields[i]`. */
-function fitHp(D, i, target, yieldShards, runs) {
-  const setHp = (hp) => { D.LAYERS[i].hp = hp; D.LAYERS[i].shardsPerHp = yieldShards / hp; };
-  let lo = 20, hi = 2e6;
-  for (let it = 0; it < 22; it++) {
-    const hp = Math.sqrt(lo * hi);
-    setHp(Math.round(hp));
-    const d = layerDuration(D, i, runs);
-    if (Math.abs(d - target) / target < 0.03) break;
-    if (d < target) lo = hp; else hi = hp;
-  }
-  setHp(nice(D.LAYERS[i].hp));
-  D.LAYERS[i].shardsPerHp = Math.round((yieldShards / D.LAYERS[i].hp) * 1e5) / 1e5;
-}
-function tune(D0) {
-  const D = JSON.parse(JSON.stringify(D0));
-  const notes = [];
-  const runs = QUICK ? 40 : 80;
-  // 1. the first Piston must be affordable from the first chest + its spare card
-  const fc = D.FIRST_CHEST.cards.map((c, i) => ({ ...c, uid: i + 1 }));
-  const keep = bestLoadout(D, fc, [], PLAYER, D.LAYERS[1].hp).uids;
-  const spareVal = fc.filter((c) => !keep.includes(c.uid)).reduce((a, c) => a + cardSellValue(D, c), 0);
-  if (D.FIRST_CHEST.gold + spareVal < D.MACHINES.piston.cost) {
-    const want = D.MACHINES.piston.cost - spareVal;
-    notes.push(`FIRST_CHEST.gold: ${D.FIRST_CHEST.gold} → ${want}  (+ selling the spare ${fc.filter((c) => !keep.includes(c.uid)).map((c) => D.CARDS[c.id].name).join('/')} = exactly one ${D.MACHINES.piston.cost}g Piston, so nobody sells their best card)`);
-    D.FIRST_CHEST.gold = want;
-  }
-  // 2. vein shatter must not scale with layer HP
-  if (Object.values(D.CARDS).some((c) => c.levels.some((l) => l.veinShatter))) {
-    D.SIM_VEIN_SWING_MULT = 3;
-    notes.push(`veinShatter (Fault Finder L3): deal a flat bonus of 3 × (baseDamage × damageMult) per weak hit instead of maxHp/${D.VEINS_PER_LAYER} — src/core/combat.js (lead). As is, ~${Math.ceil(D.VEINS_PER_LAYER / PLAYER.accuracy)} weak hits break ANY layer, which makes HP tuning meaningless once FF L3 drops`);
-  }
-  // 3. iterate: fit HP per layer to the duration targets, then fix the gold / shard economies
-  const yields = D0.LAYERS.map((L) => L.hp * L.shardsPerHp);
-  let goldK = 1, shardK = 1;
-  let S = null;
-  for (let iter = 0; iter < 6; iter++) {
-    D.LAYERS.forEach((L, i) => { if (i > 0) L.chestGold = Math.round(D0.LAYERS[i].chestGold * goldK); });
-    for (let i = 1; i < D.LAYERS.length; i++) fitHp(D, i, LAYER_TARGETS[i] ?? 300, yields[i] * shardK, runs);
-    S = summarize(D, runMany(D, PLAYER, { ...STRATEGY, tiers: 1 }, runs * 2, SEED + 20 + iter));
-    const coreL = S.layers[D.LAYERS.length - 1];
-    let changed = false;
-    if (coreL && coreL.machineShare.med < 0.25 && goldK < 8) { goldK *= 1.4; changed = true; }
-    else if (coreL && coreL.machineShare.med > 0.5 && goldK > 0.5) { goldK /= 1.3; changed = true; }
-    if (S.end.shards.med > 100 && shardK > 0.3) { shardK *= 0.75; changed = true; }
-    else if (S.end.equippedUpgradeCostLeft.med > 200 && S.end.shards.med < 40) { shardK *= 1.25; changed = true; }
-    process.stdout.write(`  iteration ${iter + 1}: hp ${D.LAYERS.map((L) => L.hp).join('/')}, chest gold ×${goldK.toFixed(2)}, shard yield ×${shardK.toFixed(2)} → core ${fmtTime(coreL?.breakAt.med)}, machines ${pct(coreL?.machineShare.med ?? 0)} of the core, ${Math.round(S.end.shards.med)} shards / ${Math.round(S.end.gold.med)} gold left\n`);
-    if (!changed) break;
-  }
-  S = summarize(D, runMany(D, PLAYER, { ...STRATEGY, tiers: 1 }, QUICK ? 120 : 300, SEED + 99));
-  notes.push(`LAYERS hp: ${D0.LAYERS.map((L) => L.hp).join(' / ')} → ${D.LAYERS.map((L) => L.hp).join(' / ')}  (median layer times ≈ ${LAYER_TARGETS.slice(1).map((x) => fmtTime(x)).join(' / ')} after the 14 s first layer)`);
-  notes.push(`LAYERS shardsPerHp: ${D0.LAYERS.map((L) => L.shardsPerHp).join(' / ')} → ${D.LAYERS.map((L) => L.shardsPerHp).join(' / ')}  (shards from mining per layer ×${shardK.toFixed(2)} of today's ${yields.slice(1).map((y) => Math.round(y)).join('/')})`);
-  if (goldK !== 1) notes.push(`LAYERS chestGold: ${D0.LAYERS.map((L) => L.chestGold).join(' / ')} → ${D.LAYERS.map((L) => L.chestGold).join(' / ')}  (so machines carry ~25–50% of the core)`);
-  return { D, S, notes };
+/** One-pass hint: scale each layer's HP by target/actual duration (ignores knock-on effects — re-run to confirm). */
+function hpHints(D, S) {
+  const out = [];
+  S.layers.forEach((L, i) => {
+    const tg = TARGETS.layers[i];
+    if (!tg || L.name.includes('tier')) return;
+    const mid = (tg[0] + tg[1]) / 2;
+    const overhead = 8;
+    const k = Math.max(0.1, (mid - overhead) / Math.max(1, L.duration.med - overhead));
+    if (Math.abs(k - 1) > 0.08) out.push(`LAYERS[${i}].hp ${D.LAYERS[i].hp} → ~${nice(D.LAYERS[i].hp * k)} (median ${fmtTime(L.duration.med)} → target ~${fmtTime(mid)})`);
+  });
+  return out;
 }
 
 // ------------------------------------------------------------------------------------------------ main
 const t0 = Date.now();
-const out = { args: { runs: RUNS, seed: SEED, player: PLAYER, strategy: STRATEGY, sets: SETS }, warnings };
-console.log(`BEDROCK VAULT balance sim — ${RUNS} runs · player: weak-spot accuracy ${PLAYER.accuracy}, swing efficiency ${PLAYER.efficiency}, ${PLAYER.weakWalkSec}s repositioning per weak hit, menus ${PLAYER.menuOpenSec}s + ${PLAYER.clickSec}s/click, chest reveal ${PLAYER.revealSec}s, walking ${PLAYER.walkSpeed} m/s`);
-if (SETS.length) console.log(`overrides: ${SETS.join('  ')}`);
+const out = { args: { runs: RUNS, seed: SEED, player: PLAYER, paths: PATHS, config: CONFIG_PATH, sets: SETS }, warnings, paths: {} };
+console.log(`BEDROCK VAULT balance sim — ${RUNS} runs per path · player: weak-spot accuracy ${PLAYER.accuracy}, swing efficiency ${PLAYER.efficiency}, ${PLAYER.weakWalkSec}s repositioning per weak hit, menus ${PLAYER.menuOpenSec}s + ${PLAYER.clickSec}s/click, chest reveal ${PLAYER.revealSec}s, walking ${PLAYER.walkSpeed} m/s`);
+console.log(`data: src/core/data.js${CONFIG_PATH ? ` + ${CONFIG_PATH}` : ''}${SETS.length ? ` + ${SETS.join(' ')}` : ''}`);
+console.log('paths: keep = keep Heavy Head + Fault Finder, buy the Piston when gold allows · sell = sell a useful card after the first chest to buy it at once');
 for (const w of warnings) console.log(`WARNING: ${w}`);
 console.log('');
-
-const runs = runMany(DATA, PLAYER, { ...STRATEGY }, RUNS, SEED);
-const S = summarize(DATA, runs);
-out.summary = S;
-console.log(printSummary(S, `== current data.js${SETS.length ? ' (+ overrides)' : ''} ==`));
-
-// what-if: how much do upgrades / machines matter?
+const SS = {};
+for (const p of PATHS) SS[p] = summarize(DATA, runMany(DATA, PLAYER, { ...STRATEGY, pistonPath: p }, RUNS, SEED));
+console.log(timeline(DATA, SS));
+for (const p of PATHS) {
+  console.log(`\n-- ${p} path --`);
+  console.log(layerTable(SS[p]));
+  out.paths[p] = SS[p];
+}
 const n2 = Math.max(60, Math.round(RUNS / 4));
-const core = (rr) => dist(rr.map((r) => r.M.coreT1)).med;
+const coreMed = (rr) => dist(rr.map((r) => r.M.coreT1)).med;
+const P0 = PATHS[0];
 const whatIf = {
-  greedy: core(runs),
-  noMachines: core(runMany(DATA, PLAYER, { ...STRATEGY, machines: false }, n2, SEED + 1)),
-  noUpgrades: core(runMany(DATA, PLAYER, { ...STRATEGY, upgrades: false }, n2, SEED + 2)),
-  sloppy: core(runMany(DATA, { ...PLAYER, accuracy: 0.4, efficiency: 0.75 }, { ...STRATEGY }, n2, SEED + 3)),
-  perfect: core(runMany(DATA, { ...PLAYER, accuracy: 1, efficiency: 1, weakWalkSec: 0.15 }, { ...STRATEGY }, n2, SEED + 4)),
+  strategy: SS[P0].layers.find((l) => l.isCore)?.breakAt.med,
+  noMachines: coreMed(runMany(DATA, PLAYER, { ...STRATEGY, pistonPath: P0, machines: false }, n2, SEED + 1)),
+  noUpgrades: coreMed(runMany(DATA, PLAYER, { ...STRATEGY, pistonPath: P0, upgrades: false }, n2, SEED + 2)),
+  sloppy: coreMed(runMany(DATA, { ...PLAYER, accuracy: 0.5, efficiency: 0.8 }, { ...STRATEGY, pistonPath: P0 }, n2, SEED + 3)),
+  sharp: coreMed(runMany(DATA, { ...PLAYER, accuracy: 0.95, efficiency: 0.98, weakWalkSec: 0.2 }, { ...STRATEGY, pistonPath: P0 }, n2, SEED + 4)),
 };
 out.whatIf = whatIf;
-console.log(`\ncore breach (median) — strategy: ${fmtTime(whatIf.greedy)} · without machines: ${fmtTime(whatIf.noMachines)} · without upgrades: ${fmtTime(whatIf.noUpgrades)} · sloppy player (40% weak, 75% cadence): ${fmtTime(whatIf.sloppy)} · perfect player: ${fmtTime(whatIf.perfect)}`);
-
-const flags = flagsFor(DATA, S);
-if (whatIf.noMachines < whatIf.greedy * 0.95) flags.push(`Buying machines makes the core SLOWER (${fmtTime(whatIf.greedy)} vs ${fmtTime(whatIf.noMachines)} without): the first Piston costs the player a card${S.forcedSell > 0.5 ? ' (forced sale)' : ''} plus walking, and only adds ${machineStats(DATA, 'piston', 1).dps.toFixed(1)} dps.`);
-if (whatIf.noUpgrades < whatIf.greedy * 1.1) flags.push(`Upgrades barely matter: core ${fmtTime(whatIf.noUpgrades)} without any forge upgrade vs ${fmtTime(whatIf.greedy)} with.`);
+console.log(`\ncore breach (median, ${P0} path): ${fmtTime(whatIf.strategy)} · without machines ${fmtTime(whatIf.noMachines)} · without forge upgrades ${fmtTime(whatIf.noUpgrades)} · sloppy player (50% weak, 80% cadence) ${fmtTime(whatIf.sloppy)} · sharp player (95% weak, 98% cadence) ${fmtTime(whatIf.sharp)}`);
+const flags = PATHS.flatMap((p) => flagsFor(DATA, SS[p], p));
+if (whatIf.noMachines < whatIf.strategy * 0.97) flags.push(`buying machines makes the core slower (${fmtTime(whatIf.strategy)} vs ${fmtTime(whatIf.noMachines)} without)`);
+if (whatIf.noUpgrades < whatIf.strategy * 1.1) flags.push(`forge upgrades barely matter (${fmtTime(whatIf.noUpgrades)} without vs ${fmtTime(whatIf.strategy)} with)`);
 out.flags = flags;
-console.log('\n== pacing flags ==');
+console.log('\n== flags vs design targets ==');
 for (const f of flags) console.log(`  ⚑ ${f}`);
 if (!flags.length) console.log('  none — all targets met');
-
-if (!flag('no-suggest')) {
-  console.log('\n== tuning (searching data.js numbers that meet the targets; same strategy + player) ==');
-  const tuned = tune(DATA);
-  out.suggestions = tuned.notes;
-  out.suggestedLayers = tuned.D.LAYERS.map((L) => ({ key: L.key, hp: L.hp, shardsPerHp: L.shardsPerHp, chestGold: L.chestGold, breakShards: L.breakShards }));
-  out.suggestedSummary = tuned.S;
-  console.log('\n== suggested data.js changes ==');
-  console.log(tuned.notes.map((n) => `  → ${n}`).join('\n'));
-  console.log('\n' + printSummary(tuned.S, '== with all suggestions applied =='));
-  console.log('\n== remaining flags with suggestions ==');
-  const rem = flagsFor(tuned.D, tuned.S).filter((f) => !f.startsWith('Static: veinShatter'));
-  for (const f of rem) console.log(`  ⚑ ${f}`);
-  if (!rem.length) console.log('  none — all targets met');
-  const sets = [];
-  tuned.D.LAYERS.forEach((L, i) => {
-    const B = DATA.LAYERS[i];
-    for (const k of ['hp', 'shardsPerHp', 'chestGold']) if (L[k] !== B[k]) sets.push(`--set LAYERS.${i}.${k}=${L[k]}`);
-  });
-  if (tuned.D.FIRST_CHEST.gold !== DATA.FIRST_CHEST.gold) sets.push(`--set FIRST_CHEST.gold=${tuned.D.FIRST_CHEST.gold}`);
-  if (tuned.D.SIM_VEIN_SWING_MULT != null) sets.push(`--set SIM_VEIN_SWING_MULT=${tuned.D.SIM_VEIN_SWING_MULT}`);
-  console.log(`\nRe-run with these numbers without editing data.js:\n  node tests/balance-sim.mjs --no-suggest ${sets.join(' ')}`);
-}
+const hints = hpHints(DATA, SS[P0]);
+out.hints = hints;
+if (hints.length) { console.log(`\n== HP hints (${P0} path, one pass — re-run to confirm) ==`); for (const h of hints) console.log(`  → ${h}`); }
 
 const jsonPath = opt('json', path.join(ROOT, 'playtest-output', 'balance.json'));
 try { fs.mkdirSync(path.dirname(jsonPath), { recursive: true }); fs.writeFileSync(jsonPath, JSON.stringify(out, null, 2)); console.log(`\n(${((Date.now() - t0) / 1000).toFixed(1)} s — full results in ${path.relative(process.cwd(), jsonPath)})`); } catch { /* ignore */ }
