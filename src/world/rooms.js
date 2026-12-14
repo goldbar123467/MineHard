@@ -338,7 +338,8 @@ export function create(ctx) {
     root: (id) => roots[id],
     anchor: (zone, name) => anchors[zone]?.[name]?.clone(),
     anchors: (zone) => Object.fromEntries(Object.entries(anchors[zone] || {}).map(([k, v]) => [k, v.clone()])),
-    mood: (zone) => moods[zone] || null,
+    // Undertown builds itself (src/world/undertown.js) and brings its own mood
+    mood: (zone) => moods[zone] || (zone === 'undertown' ? ctx.undertown?.mood ?? null : null),
     get batchStats() { return batchStats; },
   };
 }

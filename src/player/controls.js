@@ -92,14 +92,40 @@ export function create(ctx) {
   }
 
   // ------------------------------------------------------------------ collision
+  /** Oriented box collider { x, z, hw, hd, yaw } (buildings): push the player circle out of the rectangle and slide. */
+  function boxPush(c, R) {
+    const cs = Math.cos(c.yaw || 0), sn = Math.sin(c.yaw || 0);
+    const wx = position.x - c.x, wz = position.z - c.z;
+    // into box space (rotation.y = yaw maps local +X → (cos, -sin), local +Z → (sin, cos))
+    const lx = wx * cs - wz * sn, lz = wx * sn + wz * cs;
+    const qx = Math.max(-c.hw, Math.min(c.hw, lx)), qz = Math.max(-c.hd, Math.min(c.hd, lz));
+    let ox = lx - qx, oz = lz - qz;
+    let d = Math.hypot(ox, oz);
+    if (d >= R) return;
+    if (d < 1e-5) {
+      // centre inside the box: leave through the nearest face
+      const ex = c.hw - Math.abs(lx), ez = c.hd - Math.abs(lz);
+      if (ex < ez) { ox = Math.sign(lx) || 1; oz = 0; d = -ex; } else { ox = 0; oz = Math.sign(lz) || 1; d = -ez; }
+    } else { ox /= d; oz /= d; }
+    const corr = Math.min(R - d, MAX_SHOVE);
+    // back to world space
+    const nx = ox * cs + oz * sn, nz = -ox * sn + oz * cs;
+    position.x += nx * corr;
+    position.z += nz * corr;
+    const vn = vel.x * nx + vel.z * nz;
+    if (vn < 0) { vel.x -= vn * nx; vel.z -= vn * nz; }
+  }
+
   function resolve() {
     const R = PLAYER.radius;
     for (let pass = 0; pass < 2; pass++) {
       const zone = ctx.zones?.current ?? 'mine';
       for (let i = 0; i < ctx.colliders.length; i++) {
         const c = ctx.colliders[i];
-        if (!c || c.enabled === false || !(c.r > 0)) continue;
+        if (!c || c.enabled === false) continue;
         if ((c.zone ?? 'mine') !== zone) continue;
+        if (c.hw > 0) { boxPush(c, R); continue; }
+        if (!(c.r > 0)) continue;
         const dx = position.x - c.x, dz = position.z - c.z;
         const min = c.r + R;
         const d2 = dx * dx + dz * dz;
