@@ -36,6 +36,9 @@ void main() {
   gl_FragColor = vec4(uColor * al, 1.0);
 }`;
 
+const SEAM = new THREE.Color('#ffcf7a');
+const WARM = new THREE.Color('#ffc062');
+
 export function create(ctx) {
   const { state, events } = ctx;
   const root = new THREE.Group();
@@ -106,6 +109,8 @@ export function create(ctx) {
   const motes = createParticles(ctx, { max: 260, additive: true });
 
   const reveal = createReveal(ctx);
+  // the chest body is solid (agent 1's interact ignores a collider that contains its own target for line of sight)
+  const collider = ctx.addCollider({ x: LAYOUT.chestPos.x, z: LAYOUT.chestPos.z, r: 0.72, enabled: false });
 
   // ------------------------------------------------------------------ state
   let mode = 'hidden';   // hidden | appearing | waiting | open | sinking
@@ -122,6 +127,7 @@ export function create(ctx) {
   function show(instant) {
     setLayerColors();
     root.visible = true;
+    collider.enabled = true;
     mode = instant ? 'waiting' : 'appearing';
     modeT = instant ? 10 : 0;
     lidAngle = state.rock.phase === 'opened' ? -1.9 : 0;
@@ -134,6 +140,7 @@ export function create(ctx) {
 
   function hide() {
     root.visible = false;
+    collider.enabled = false;
     mode = 'hidden';
     light.intensity = 0;
   }
@@ -156,9 +163,10 @@ export function create(ctx) {
     lidVel = -14;
     burst = 1;
     const origin = root.position.clone().add(new THREE.Vector3(0, 0.8, 0));
-    try { ctx.player?.shake?.(0.12, 0.3); } catch { /* optional */ }
+    try { ctx.player?.shake?.(0.05, 0.3); } catch { /* optional */ }
     try {
-      ctx.fx?.burst?.({ position: origin.clone(), normal: new THREE.Vector3(0, 1, 0), color: '#ffd25e', count: 34, speed: 5.5, size: 0.06, gravity: 7, life: 1.1 });
+      ctx.fx?.burst?.({ position: origin.clone(), normal: new THREE.Vector3(0, 1, 0), color: '#ffd25e', count: 30, speed: 5.5, size: 0.06, gravity: 7, life: 1.1, kind: 'glint' });
+      ctx.fx?.burst?.({ position: origin.clone(), normal: new THREE.Vector3(0, 1, 0), color: '#fff0c0', count: 20, speed: 7, life: 0.5, kind: 'spark' });
     } catch { /* optional */ }
     for (let k = 0; k < 90; k++) {
       const a = Math.random() * Math.PI * 2;
@@ -199,6 +207,7 @@ export function create(ctx) {
     } else if (mode === 'sinking') {
       const k = Math.min(1, modeT / 0.7);
       holder.position.y = -1.2 * k * k;
+      collider.enabled = false;
       targetAlpha = 0.55 * (1 - k);
       if (k >= 1) { hide(); return; }
     }
@@ -218,13 +227,13 @@ export function create(ctx) {
     const openK = mode === 'open' ? Math.min(1, modeT / 0.25) : 0;
     burstRays.scale.set(0.5 + 0.5 * openK, Math.max(0.01, openK), 0.5 + 0.5 * openK);
     burstRays.rotation.y = t * 0.25;
-    burstRays.material.uniforms.uAlpha.value = openK * (0.55 + burst * 1.6);
-    innerGlow.material.opacity = openK * (0.55 + 0.45 * pulse) + burst;
-    innerGlow.scale.set(1.8 + burst * 2, 1.4 + burst * 2.2, 1);
-    mats.seam.color.copy(new THREE.Color('#ffcf7a')).multiplyScalar(1.6 + 1.2 * pulse + (mode === 'waiting' && rattleT > 2.0 ? 2 : 0));
+    burstRays.material.uniforms.uAlpha.value = openK * (0.5 + burst * 0.8);
+    innerGlow.material.opacity = Math.min(1, openK * (0.5 + 0.4 * pulse) + burst * 0.45);
+    innerGlow.scale.set(1.8 + burst * 1.1, 1.4 + burst * 1.3, 1);
+    mats.seam.color.copy(SEAM).multiplyScalar(1.6 + 1.2 * pulse + (mode === 'waiting' && rattleT > 2.0 ? 2 : 0));
     mats.gem.emissiveIntensity = 1.6 + 0.8 * pulse;
-    light.intensity = (mode === 'sinking' ? sa.value * 6 : 3 * pulse + (mode === 'open' ? 4 : 0)) + burst * 22;
-    light.color.copy(gemColor).lerp(new THREE.Color('#ffc062'), 0.7);
+    light.intensity = (mode === 'sinking' ? sa.value * 6 : 3 * pulse + (mode === 'open' ? 4 : 0)) + burst * 14;
+    light.color.copy(gemColor).lerp(WARM, 0.7);
 
     // floating motes rising around the chest
     moteAcc += dt * (mode === 'open' ? 26 : 14);

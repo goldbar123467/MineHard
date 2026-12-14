@@ -22,7 +22,7 @@ const CSS = `
 .bv-panel.bv-cr-panel { width: min(1080px, 96vw); max-height: 94vh; border: 1px solid rgba(255,210,94,0.32); border-top: 3px solid var(--bv-gold);
   background: linear-gradient(180deg, rgba(26,19,11,0.82), rgba(12,10,8,0.78)); transition: background 0.5s ease, box-shadow 0.5s ease;
   box-shadow: 0 30px 120px rgba(0,0,0,0.7), inset 0 0 80px rgba(255,180,60,0.06); }
-.bv-panel.bv-cr-panel.intro { background: linear-gradient(180deg, rgba(26,19,11,0.18), rgba(12,10,8,0.1)); box-shadow: none; }
+.bv-panel.bv-cr-panel.intro { background: linear-gradient(180deg, rgba(26,19,11,0.18), rgba(12,10,8,0.1)); box-shadow: none; transition: none; }
 .bv-panel.bv-cr-panel .bv-panel-body { overflow: visible; padding: 10px 18px 16px; }
 .bv-cr { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .bv-cr-gold { display: flex; align-items: center; gap: 10px; font-size: 26px; font-weight: 800; letter-spacing: 0.06em; color: var(--bv-gold);
@@ -89,10 +89,9 @@ function frontElement(card) {
   return el('div.bv-cr-fallback', { style: { '--rc': r.color } }, el('div', r.name), el('div.g', def.glyph), el('b', def.name), el('div', cardText(card.id, card.level)));
 }
 
-function backCanvas(card, w = 256, h = 384) {
+function backCanvas(card, w = 256, h = 384, onUpdate = null) {
   try {
-    if (typeof cardArt.cardBackCanvas === 'function') return cardArt.cardBackCanvas({ width: w, height: h });
-    if (typeof cardArt.drawCardCanvas === 'function') return cardArt.drawCardCanvas(card, { width: w, height: h, faceDown: true });
+    if (typeof cardArt.drawCardCanvas === 'function') return cardArt.drawCardCanvas(card, { width: w, height: h, faceDown: true, onUpdate });
   } catch (err) { console.warn('[chest] card back failed', err); }
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
@@ -143,7 +142,7 @@ export function createReveal(ctx) {
       measure.appendChild(front);
       let w = front.offsetWidth, h = front.offsetHeight;
       if (!(w > 40 && h > 60)) { w = 210; h = 294; }
-      const back = el('div.face.back', backCanvas(card));
+      const back = el('div.face.back', backCanvas(card, Math.round(w * 2), Math.round(h * 2)));
       const frontFace = el('div.face.front', front);
       const flip = el('div.bv-cr-flip', { style: { width: `${w}px`, height: `${h}px` } }, back, frontFace);
       const burst = el('div.bv-cr-burst', { style: { '--rc': rc } });
@@ -159,7 +158,7 @@ export function createReveal(ctx) {
         el('div.bv-cr-what', cardText(card.id, card.level)),
         el('div.bv-cr-sell', isDup[i] ? 'Spare copy — sells for ' : 'Sell value ', el('b', `${cardSellValue(card)}g`)),
         btns);
-      const col = el(`div.bv-cr-col.${def.rarity}`, { dataset: { uid: String(card.uid) }, style: { '--rc': rc } }, stage, info);
+      const col = el(`div.bv-cr-col.${def.rarity}`, { dataset: { uid: String(card.uid) }, style: { '--rc': rc, width: `${Math.max(230, w + 24)}px` } }, stage, info);
       row.appendChild(col);
       r.cols.push({ card, col, flip, burst, rays, info, btns, front, w, h, rarity: def.rarity });
     });
@@ -187,10 +186,11 @@ export function createReveal(ctx) {
     const cam = ctx.camera;
     ordered.forEach((card, i) => {
       const g = new THREE.Group();
-      const backTex = new THREE.CanvasTexture(backCanvas(card));
+      let backTex = null;
+      const canvas = backCanvas(card, 512, Math.round(512 * (r.cols[i].h / r.cols[i].w)), () => { if (backTex) backTex.needsUpdate = true; });
+      backTex = new THREE.CanvasTexture(canvas);
       backTex.colorSpace = THREE.SRGBColorSpace;
       backTex.anisotropy = 4;
-      const faceTex = backTex;
       const mBack = new THREE.Mesh(cardGeo, new THREE.MeshBasicMaterial({ map: backTex, toneMapped: false, transparent: true }));
       // during the flight both sides show the back: the face is only revealed by the flip
       const mFace = new THREE.Mesh(cardGeo, new THREE.MeshBasicMaterial({ map: backTex, toneMapped: false, transparent: true }));
@@ -204,9 +204,10 @@ export function createReveal(ctx) {
       g.visible = false;
       ctx.scene.add(g);
       const col = r.cols[i];
-      r.meshes.push({ g, mBack, mFace, halo, backTex, faceTex, aspect: col.w / col.h, start: i * 0.06, side: i - 1 });
+      r.meshes.push({ g, mBack, mFace, halo, backTex, aspect: col.w / col.h, start: i * 0.06, side: i - 1 });
     });
-    r.camQ = cam.quaternion.clone();
+    cam.updateMatrixWorld();
+    r.camQ = cam.getWorldQuaternion(new THREE.Quaternion()); // the camera may sit inside a shake rig
     return r;
   }
 

@@ -79,18 +79,6 @@ float bv_voronoiEdge(vec3 x, out float pairHash){
   pairHash = bv_hash13((p + mb) + (p + mb2) + vec3(0.37, 1.91, 4.13));
   return md;
 }
-// 2D cell borders for basalt column joints
-float bv_colEdge(vec2 x){
-  vec2 p = floor(x); vec2 f = fract(x);
-  float d1 = 8.0, d2 = 8.0;
-  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-    vec2 b = vec2(float(i), float(j));
-    vec2 r = b + bv_hash33(vec3(p + b, 3.7)).xy * 0.7 + 0.15 - f;
-    float d = dot(r, r);
-    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
-  }
-  return sqrt(d2) - sqrt(d1);
-}
 vec3 bv_perturb(vec3 surfPos, vec3 n, float h){
   vec3 sS = dFdx(surfPos); vec3 sT = dFdy(surfPos);
   vec3 r1 = cross(sT, n); vec3 r2 = cross(n, sS);
@@ -270,13 +258,13 @@ const FRAG_MAIN = /* glsl */ `
     inner *= 0.88 + 0.18 * layers;
     float pd = length((P - vec3(0.0, 0.6, uChestZ)) * vec3(1.0, 0.9, 0.75));
     float pocket = 1.0 - smoothstep(0.6, 2.2, pd);
-    float sp = smoothstep(0.8, 0.95, bv_snoise(Pn * 27.0 + 5.0));
-    inner = mix(inner, uColVein * 0.55, max(ore * 0.5, pocket * 0.45));
-    inner = mix(inner, uColGlow * 0.8, sp * max(ore, pocket) * 0.6);
+    float sp = smoothstep(0.84, 0.96, bv_snoise(Pn * 30.0 + 5.0)) * max(ore, pocket * 0.6);
+    inner = mix(inner, uColVein * 0.42, max(ore * 0.32, pocket * 0.1));
+    inner = mix(inner, uColGlow * 0.8, sp * 0.6);
     col = mix(col, inner, capM);
     pRough = mix(pRough, 0.6 - sp * 0.4, capM);
-    pMetal = mix(pMetal, 0.1 + sp * 0.6 * max(ore, pocket), capM);
-    float capE = oreCore * 0.3 + pocket * pocket * 0.22 + sp * max(ore, pocket) * 0.55;
+    pMetal = mix(pMetal, 0.1 + sp * 0.6, capM);
+    float capE = oreCore * 0.1 + pocket * pocket * 0.04 + sp * 0.45;
     pEmis = mix(pEmis, uColGlow * capE * (0.45 + uCapGlow * 1.6), capM);
     pH = mix(pH, grain * 0.012 - sp * 0.01 - ore * 0.01, capM);
   }

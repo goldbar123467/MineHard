@@ -302,7 +302,7 @@ export function create(ctx) {
     const sp = weak.spots[i];
     if (sp?.active) {
       const w = toWorld(lay, sp.local);
-      fxBurst({ position: w, normal: sp.normal, color: '#ffd24a', count: 18, speed: 4.5, size: 0.06, gravity: 6, life: 0.7 });
+      fxBurst({ position: w, normal: sp.normal, color: '#ffd24a', count: 18, speed: 4.5, size: 0.06, gravity: 6, life: 0.7, kind: 'glint' });
       for (let k = 0; k < 16; k++) motes.emit({ position: w, velocity: sp.normal.clone().multiplyScalar(1.6), spread: 1.6, color: '#ffcf4a', size: 0.09, sizeEnd: 0.02, alpha: 1, life: 0.7, gravity: 1.5, drag: 2 });
     }
     weak.relocate(i, lay.shake, placeWeak);
@@ -389,7 +389,7 @@ export function create(ctx) {
     }
     if (e.veinShatter) {
       flashAt(lay.L.colors.glow, 26, e.point.clone().addScaledVector(nrm, 0.8));
-      shake(0.28, 0.5);
+      shake(0.18, 0.45);
       debris.spawn({ kind: 'shard', position: e.point.clone().addScaledVector(nrm, 0.15), velocity: nrm.clone().multiplyScalar(4.5), spread: 4, up: 3, color: lay.L.colors.glow, size: 0.14, count: 14, life: 1.8 });
       for (let k = 0; k < 40; k++) motes.emit({ position: e.point, velocity: nrm.clone().multiplyScalar(3), spread: 3.2, color: lay.L.colors.glow, size: 0.12, sizeEnd: 0.03, alpha: 1, life: 0.9, gravity: 1, drag: 1.4, jitter: 0.4 });
       lay.uniforms.uFlashAll.value = 0.5;
@@ -417,7 +417,7 @@ export function create(ctx) {
     crystals.forEach((c, k) => {
       const w = c.position.clone().add(off);
       debris.spawn({ kind: 'shard', position: w, velocity: c.dir.clone().multiplyScalar(3.5 + Math.random() * 2), spread: 2.5, up: 2.5, color: L.colors.glow, size: 0.09 * c.scale + 0.05, count: 1, life: 1.4 });
-      if (k % 3 === 0) fxBurst({ position: w, normal: c.dir, color: L.colors.vein, count: 10, speed: 5, size: 0.07, gravity: 8, life: 0.9 });
+      if (k % 4 === 0) fxBurst({ position: w, normal: c.dir, color: L.colors.glow, count: 8, speed: 4, size: 0.07, gravity: 6, life: 0.8, kind: 'glint' });
       for (let j = 0; j < 4; j++) motes.emit({ position: w, velocity: c.dir.clone().multiplyScalar(2), spread: 1.8, color: L.colors.glow, size: 0.11, sizeEnd: 0.02, alpha: 1, life: 0.9, gravity: 0.8, drag: 1.6 });
     });
     // chunks spray from the vein seam on the front
@@ -429,13 +429,14 @@ export function create(ctx) {
       flashAt(L.colors.glow, 16, w.clone().addScaledVector(src.dir, 1));
     }
     lay.kickV.y -= 0.35;
-    shake(0.16, 0.35);
+    shake(0.1, 0.35);
   }
 
   // ------------------------------------------------------------------ split / sink / rise
   function startSplit(lay, instant = false) {
     if (lay.halves) return;
     lay.state = 'split';
+    lay.group.position.y = 0; // (in case it broke mid-rise)
     lay.splitAt = time;
     weak.clear(lay.shake, !instant);
     const g = lay.shape.geometry;
@@ -476,8 +477,8 @@ export function create(ctx) {
     const H = lay.shape.height;
     lay.uniforms.uSplitGlow.value = 1;
     lay.uniforms.uCapGlow.value = 1.2;
-    flashAt(L.colors.glow, 60, new THREE.Vector3(0, 2.5, R * 0.6));
-    shake(L.isCore ? 0.5 : 0.38, L.isCore ? 1.3 : 0.95);
+    flashAt(L.colors.glow, 38, new THREE.Vector3(0, 2.5, R * 0.6));
+    shake(L.isCore ? 0.42 : 0.3, L.isCore ? 1.3 : 0.95);
     const dc = dustColor(L);
     for (let k = 0; k < 44; k++) {
       const y = 0.3 + Math.random() * (H - 0.5);
@@ -587,6 +588,17 @@ export function create(ctx) {
     lay.group.position.y = -(H + 0.8) * (1 - e) - settle;
     const jit = 0.06 * (1 - p) * (p > 0 ? 1 : 0.3);
     lay.shake.position.set((Math.random() - 0.5) * jit, 0, (Math.random() - 0.5) * jit);
+    // ease the player out of the footprint before the stone shoves them (stays facing the rock)
+    const pp = ctx.player?.position;
+    if (pp && ctx.player.setPosition) {
+      const pr = Math.hypot(pp.x, pp.z);
+      const want = lay.shape.bodyR + 1.5;
+      if (pr < want) {
+        const step = Math.min(want - pr, dt * 7.5);
+        const nx = pr > 1e-3 ? pp.x / pr : 0, nz = pr > 1e-3 ? pp.z / pr : 1;
+        try { ctx.player.setPosition(pp.x + nx * step, pp.z + nz * step); } catch { /* optional */ }
+      }
+    }
     // collider follows the emerging cross-section at the player's body height
     const gy = lay.group.position.y;
     let r = 0;
@@ -613,7 +625,7 @@ export function create(ctx) {
       lay.shake.position.set(0, 0, 0);
       collider.r = lay.shape.bodyR + 0.1;
       collider.enabled = state.rock.phase === 'intact';
-      shake(0.22, 0.3);
+      shake(0.12, 0.3);
       lay.kickV.y -= 0.6;
       const dc = dustColor(lay.L);
       for (let k = 0; k < 60; k++) {
@@ -639,14 +651,14 @@ export function create(ctx) {
       collider.r = cur.shape.bodyR + 0.1;
       collider.enabled = rs.phase === 'intact';
       const veinHp = rs.maxHp / VEINS_PER_LAYER;
-      const broken = Math.min(VEINS_PER_LAYER, Math.floor((rs.maxHp - rs.hp) / veinHp + 1e-6));
+      const broken = rs.phase !== 'intact' ? VEINS_PER_LAYER : Math.min(VEINS_PER_LAYER, Math.floor((rs.maxHp - rs.hp) / veinHp + 1e-6));
       for (let v = 0; v < broken; v++) shatterVein(cur, v, true);
       cur.damage = 1 - rs.hp / rs.maxHp;
       cur.uniforms.uDamage.value = cur.damage;
       if (rs.phase !== 'intact') startSplit(cur, true);
     } else {
       startRise(cur);
-      shake(0.12, RISE_DELAY + RISE_DUR);
+      shake(0.06, RISE_DELAY + RISE_DUR);
       const n = depthOf(rs.tier, rs.layer) + 1;
       try { ctx.ui?.banner?.(`Layer ${n} — ${L.displayName}`, `${L.mineral} veins · ${Math.round(rs.maxHp).toLocaleString('en-US')} HP`, { color: L.colors.glow }); } catch { /* optional */ }
     }
