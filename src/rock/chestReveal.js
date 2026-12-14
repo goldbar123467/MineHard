@@ -76,6 +76,8 @@ const CSS = `
 .bv-cr-what { font-size: 14.5px; line-height: 1.38; color: var(--bv-text); min-height: 40px; }
 .bv-cr-sell { font-size: 12.5px; color: var(--bv-muted); }
 .bv-cr-sell b { color: var(--bv-gold); font-weight: 700; }
+.bv-cr-sold { font-size: 14px; font-weight: 800; color: var(--bv-gold); padding: 7px 0; }
+.bv-cr-sellall { margin-left: 10px; }
 .bv-cr-btns { display: flex; flex-direction: column; gap: 6px; align-items: center; }
 .bv-cr-btns .bv-btn { min-width: 150px; }
 .bv-cr-btns .bv-btn.small { font-size: 12px; padding: 5px 10px; min-width: 0; }
@@ -155,8 +157,9 @@ export function createReveal(ctx) {
       const burst = el('div.bv-cr-burst', { style: { '--rc': rc } });
       const rays = el('div.bv-cr-rays', { style: { '--rc': rc } });
       const stage = el('div.bv-cr-stage', rays, burst, flip);
+      const dupTag = isDup[i] ? el('span.bv-cr-tag.dup', 'Duplicate') : null;
       const tags = el('div.bv-cr-tags',
-        isDup[i] ? el('span.bv-cr-tag.dup', 'Duplicate') : el('span.bv-cr-tag.new', 'New'),
+        isDup[i] ? dupTag : el('span.bv-cr-tag.new', 'New'),
         el('span.bv-cr-tag.rar', { style: { '--rc': rc } }, RARITIES[def.rarity].name),
         card.level > 1 ? el('span.bv-cr-tag.lvl', `Level ${card.level}`) : null);
       const btns = el('div.bv-cr-btns');
@@ -167,11 +170,18 @@ export function createReveal(ctx) {
         btns);
       const col = el(`div.bv-cr-col.${def.rarity}`, { dataset: { uid: String(card.uid) }, style: { '--rc': rc, width: `${Math.max(230, w + 24)}px` } }, stage, info);
       row.appendChild(col);
-      r.cols.push({ card, col, flip, burst, rays, info, btns, front, w, h, rarity: def.rarity });
+      r.cols.push({ card, col, flip, burst, rays, info, btns, front, w, h, rarity: def.rarity, dupTag });
     });
     measure.remove();
     const collect = el('button.bv-btn.gold', { 'data-test': 'chest-collect', onclick: () => doCollect() }, 'Collect & dig deeper');
-    const foot = el('div.bv-cr-foot', collect, el('span.hint', 'E / Enter'));
+    const sellAll = el('button.bv-btn.bv-cr-sellall', { 'data-test': 'chest-sell-dupes', style: { display: 'none' }, onclick: () => {
+      let total = 0, n = 0;
+      for (const c of chestDuplicates()) { const res = ctx.actions.sellCard(c.card.uid); if (res.ok) { c.soldFor = res.gold; total += res.gold; n++; } }
+      if (n) ctx.ui.toast(`Sold ${n} duplicate${n > 1 ? 's' : ''} for ${total}g`, 'gold');
+      refreshButtons();
+    } });
+    r.sellAll = sellAll;
+    const foot = el('div.bv-cr-foot', collect, sellAll, el('span.hint', 'E / Enter'));
     const body = el('div.bv-cr', goldRow, row, foot);
     r.goldNum = goldNum; r.goldRow = goldRow;
 
@@ -237,18 +247,35 @@ export function createReveal(ctx) {
     const r = run;
     if (!r) return;
     const st = ctx.state;
+    if (r.sellAll) {
+      const d = chestDuplicates();
+      const g = d.reduce((a, c) => a + cardSellValue(c.card), 0);
+      r.sellAll.style.display = d.length > 1 ? '' : 'none';
+      r.sellAll.textContent = `Sell ${d.length} duplicates +${g}g`;
+    }
     for (const col of r.cols) {
       const { card, btns } = col;
       btns.innerHTML = '';
+      const copies = st.cards.filter((c) => c.id === card.id).length;
+      if (col.dupTag) col.dupTag.textContent = copies > 1 ? `Duplicate · you own ${copies}` : 'Duplicate';
       const owned = st.cards.find((c) => c.uid === card.uid);
-      if (!owned) { btns.appendChild(el('div.bv-cr-sell', 'Sold')); continue; }
+      if (!owned) { btns.appendChild(el('div.bv-cr-sold', `Sold +${col.soldFor ?? cardSellValue(card)}g`)); continue; }
       const equipped = ctx.actions.isEquipped(card.uid);
       if (equipped) {
         btns.appendChild(el('button.bv-btn.good', { disabled: true, 'data-test': `chest-equip-${card.uid}` }, 'Equipped ✓'));
+        // this copy is in use — offer to sell one of your OTHER copies instead
+        const spare = st.cards.filter((c) => c.id === card.id && c.uid !== card.uid && !ctx.actions.isEquipped(c.uid)).sort((a, b) => a.level - b.level)[0];
+        if (spare) btns.appendChild(el('button.bv-btn.gold', { 'data-test': `chest-sell-spare-${card.uid}`, onclick: () => {
+          const res = ctx.actions.sellCard(spare.uid);
+          if (res.ok) ctx.ui.toast(`Sold a spare ${CARDS[card.id].name} for ${res.gold}g`, 'gold');
+          refreshButtons();
+        } }, `Sell a spare +${cardSellValue(spare)}g`));
         continue;
       }
       const btn = el('button.bv-btn.good', { 'data-test': `chest-equip-${card.uid}`, onclick: () => equip(col) }, 'Equip');
       btns.appendChild(btn);
+      // a spare copy can be sold right here
+      if (copies > 1) btns.appendChild(el('button.bv-btn.gold', { 'data-test': `chest-sell-${card.uid}`, onclick: () => sell(col) }, `Sell +${cardSellValue(card)}g`));
       if (col.showReplace) {
         st.equipped.forEach((uid, slot) => {
           const other = uid != null ? st.cards.find((c) => c.uid === uid) : null;
@@ -257,6 +284,18 @@ export function createReveal(ctx) {
         });
       }
     }
+  }
+
+  function sell(col) {
+    const res = ctx.actions.sellCard(col.card.uid);
+    if (res.ok) { col.soldFor = res.gold; ctx.ui.toast(`Sold ${CARDS[col.card.id].name} for ${res.gold}g`, 'gold'); }
+    else ctx.ui.toast(res.reason || 'Cannot sell', 'bad');
+    refreshButtons();
+  }
+  /** Spare copies among this chest's cards (not equipped, and you own another copy). */
+  function chestDuplicates() {
+    const st = ctx.state;
+    return (run?.cols || []).filter((c) => st.cards.some((x) => x.uid === c.card.uid) && !ctx.actions.isEquipped(c.card.uid) && st.cards.filter((x) => x.id === c.card.id).length > 1);
   }
 
   function equip(col, slot) {

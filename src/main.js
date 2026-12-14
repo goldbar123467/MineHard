@@ -32,6 +32,7 @@ import { create as createPickaxe } from './player/pickaxe.js';
 import { create as createHud } from './ui/hud.js';
 import { create as createCards } from './cards/cards.js';
 import { create as createForge } from './cards/forge.js';
+import { create as createFuser } from './cards/fuser.js';
 import { create as createDrops } from './rock/drops.js';
 import { create as createRock } from './rock/rock.js';
 import { create as createChest } from './rock/chest.js';
@@ -145,6 +146,7 @@ const MODULES = [
   ['pickaxe', createPickaxe],
   ['cards', createCards],
   ['forge', createForge],
+  ['fuser', createFuser],
   ['drops', createDrops],
   ['rock', createRock],
   ['chest', createChest],
@@ -170,7 +172,7 @@ for (const [name] of MODULES) {
 }
 
 // update order matters a little: input → combat → machines → visuals → HUD
-const ORDER = ['player', 'pickaxe', 'interact', 'combat', 'machines', 'rock', 'chest', 'world', 'machineModels', 'fx', 'floaters', 'audio', 'cards', 'forge', 'shop', 'drops', 'hud', 'objectives', 'ui'];
+const ORDER = ['player', 'pickaxe', 'interact', 'combat', 'machines', 'rock', 'chest', 'world', 'machineModels', 'fx', 'floaters', 'audio', 'cards', 'forge', 'fuser', 'shop', 'drops', 'hud', 'objectives', 'ui'];
 for (const name of ORDER) {
   const m = ctx[name];
   if (m && typeof m.update === 'function') updaters.push([name, m]);

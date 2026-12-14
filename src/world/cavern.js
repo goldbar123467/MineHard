@@ -205,6 +205,7 @@ export function create(ctx) {
     if (!id) return null;
     if (id === 'forge') return { x: LAYOUT.forge.x, z: LAYOUT.forge.z, r: 2.1, color: '#ff8a3c' };
     if (id === 'shop') return { x: LAYOUT.shop.x, z: LAYOUT.shop.z, r: 2.1, color: '#ffd25e' };
+    if (id === 'fuser' && LAYOUT.fuser) return { x: LAYOUT.fuser.x, z: LAYOUT.fuser.z, r: 1.6, color: '#c061ff' };
     if (id === 'chest') return { x: LAYOUT.chestPos.x, z: LAYOUT.chestPos.z, r: 1.3, color: '#ffd25e' };
     const m = /^pad-(\d)$/.exec(id);
     if (m) { const p = LAYOUT.pads[+m[1]]; if (p) return { x: p.x, z: p.z, r: LAYOUT.padRadius * 1.45, color: '#3fd8ff' }; }

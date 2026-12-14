@@ -360,6 +360,8 @@ PALETTE = {
     'Emissive_Gold':      ('#ffcf5a', 0.8, 0.3, None, '#ffb020', 0.35),
     'Emissive_Ore':       ('#9fe8f0', 0.0, 0.2, None, '#5ef2ff', 1.4),
     'Emissive_Pad':       ('#ffcf80', 0.0, 0.3, None, '#ffb347', 1.5),
+    'Emissive_Slot':      ('#e6eeff', 0.0, 0.3, None, '#c4d8ff', 1.3),
+    'Emissive_Rune':      ('#ffe2a8', 0.6, 0.3, None, '#ffc35a', 0.9),
 }
 
 

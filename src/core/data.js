@@ -17,6 +17,7 @@ export const LAYOUT = {
   chestPos: { x: 0, y: 0, z: 2.6 },     // where the chest sits once the rock splits
   forge: { x: 10.2, z: 8.6, facing: -2.27 },  // facing = rotation.y so the front faces the rock
   shop: { x: -10.2, z: 8.6, facing: 2.27 },
+  fuser: { x: 6.6, z: 10.6, facing: -2.585 },  // Card Fuser, between the spawn point and the forge
   pads: [                  // 4 machine pads around the rock, radius ~7.2 from its axis
     { x: 5.5, z: 4.65 },
     { x: 5.5, z: -4.65 },
@@ -205,6 +206,11 @@ export const RARITIES = {
   legendary: { name: 'Legendary', color: '#ffb52e', value: 300, upgradeCost: [800, 2200] },
 };
 export const LEVEL_VALUE_MULT = [1, 1.8, 3]; // sell value multiplier by level 1..3
+/** Card Fuser: FUSE_COUNT cards of one rarity → 1 random card of the next rarity. */
+export const FUSE_COUNT = 3;
+export const FUSE_NEXT = { common: 'rare', rare: 'epic', epic: 'legendary' };
+/** Cards a fusion can produce for a rarity (the Fuser can make the core-only legendary too). */
+export function fusePool(rarity) { return Object.keys(CARDS).filter((id) => CARDS[id].rarity === rarity); }
 export const MAX_CARD_LEVEL = 3;
 export const EQUIP_SLOTS = 2;
 

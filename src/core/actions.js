@@ -3,7 +3,7 @@
 // `reason` is a short human-readable string suitable for a toast.
 
 import {
-  CARDS, MACHINES, EQUIP_SLOTS, MAX_CARD_LEVEL, LAYOUT,
+  CARDS, MACHINES, EQUIP_SLOTS, MAX_CARD_LEVEL, LAYOUT, FUSE_COUNT, FUSE_NEXT, fusePool,
   cardSellValue, cardUpgradeCost, machineUpgradeCost, machineUnlocked, machineUnlockText,
 } from './data.js';
 
@@ -147,6 +147,29 @@ export function createActions(ctx) {
       events.emit('cards:changed', {});
       save();
       return { ok: true, gold };
+    },
+    /** Card Fuser: FUSE_COUNT unequipped cards of one rarity → 1 random card of the next rarity. */
+    fuseCards(uids) {
+      const cards = [...new Set(uids)].map(findCard);
+      if (cards.length !== FUSE_COUNT || cards.some((c) => !c)) return { ok: false, reason: `Pick ${FUSE_COUNT} cards` };
+      const rarity = CARDS[cards[0].id].rarity;
+      if (cards.some((c) => CARDS[c.id].rarity !== rarity)) return { ok: false, reason: 'All three must be the same rarity' };
+      const next = FUSE_NEXT[rarity];
+      if (!next) return { ok: false, reason: 'Legendary cards are already the rarest' };
+      if (cards.some((c) => slotOf(c.uid) !== -1)) return { ok: false, reason: 'Unequip a card before fusing it' };
+      for (const c of cards) state.cards.splice(state.cards.indexOf(c), 1);
+      // prefer a card you don't own yet (2:1), otherwise any card of the next rarity
+      const pool = fusePool(next);
+      const fresh = pool.filter((id) => !state.cards.some((c) => c.id === id));
+      const pickFrom = fresh.length && Math.random() < 0.67 ? fresh : pool;
+      const id = pickFrom[Math.floor(Math.random() * pickFrom.length)];
+      const result = { uid: state.nextUid++, id, level: 1 };
+      state.cards.push(result);
+      state.stats.fusions = (state.stats.fusions || 0) + 1;
+      events.emit('cards:fused', { inputs: cards, result, rarity, next });
+      events.emit('cards:changed', {});
+      save();
+      return { ok: true, card: result };
     },
     /** Cards that are spare copies: for each card id, every copy except the best (equipped first, then highest level). */
     duplicateCards() {

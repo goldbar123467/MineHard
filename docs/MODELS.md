@@ -29,6 +29,8 @@ surfaces use emission so bloom picks them up. Name glowing materials with an `Em
 | `support_beam` | agent 5 | floor center | timber frame: two posts + cross beam, 3.2 × 3.6 × 0.35 | static |
 | `minecart` | agent 5 | floor center | 1.0 × 0.9 × 1.4 | static |
 | `crystal_cluster` | agent 5 | base center | ~0.8 × 1.0 × 0.8, pale crystals with emission (tinted in game) | static |
+| `fuser_base` | Card Fuser (src/cards/fuser.js) — `body` group | floor center | 2.2 × 2.6 × 2.2: octagonal plinth, 3 card cradles at the front (`Emissive_Slot`, tinted by rarity), column with an orb cup at (0, 1.5, −0.25), sign gantry at z −0.82 | static |
+| `fuser_ring` | Card Fuser — gyroscope group at the orb | its center | ring radius ~0.53 | spins about Y |
 
 Machines: the procedural shaft between `*_base` and the tool head stretches so the tool reaches the rock
 (`target` from machines.js), because the rock shrinks layer by layer and the pads sit ~2.5–3.5 m from its surface.

@@ -72,6 +72,7 @@ const CSS = `
 .bv-btn.gold:hover:not(:disabled) { background: rgba(255,210,94,0.26); }
 .bv-btn.bad { border-color: var(--bv-bad); color: var(--bv-bad); background: rgba(255,107,90,0.1); }
 
+#bv-toasts.top { bottom: auto; top: 8px; flex-direction: column; }
 #bv-toasts { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); display: flex; flex-direction: column-reverse; align-items: center; gap: 6px; }
 .bv-toast { padding: 7px 16px; background: rgba(15,13,12,0.88); border-left: 3px solid var(--bv-amber); font-size: 15px; animation: bv-toast-in 0.2s ease-out;
   transition: opacity 0.4s, transform 0.4s; white-space: nowrap; }
@@ -262,6 +263,7 @@ export function createUI(ctx) {
     };
     for (const ev of def.refreshOn || []) offs.push(ctx.events.on(ev, () => handle.rerender()));
     panel = handle;
+    toastBox.classList.add('top'); // stay clear of panel buttons
     if (document.pointerLockElement) document.exitPointerLock();
     handle.rerender();
     ctx.events.emit('ui:panelOpen', { id: def.id });
@@ -274,6 +276,7 @@ export function createUI(ctx) {
     panel = null;
     p._offs.forEach((off) => off());
     p._wrap.remove();
+    toastBox.classList.remove('top');
     try { p._def.onClose?.(); } catch (err) { console.error(err); }
     ctx.events.emit('ui:panelClose', { id: p.id });
     if (relock && started) requestLock();

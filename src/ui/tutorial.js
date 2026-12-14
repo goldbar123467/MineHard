@@ -7,7 +7,7 @@
 import { el, injectStyle } from './dom.js';
 import {
   PLAYER, LAYERS, CARDS, RARITIES, MACHINES, MACHINE_ORDER, ROCK_RARITY, EQUIP_SLOTS, MAX_CARD_LEVEL, VEINS_PER_LAYER,
-  cardText, cardUpgradeCost, machineStats, machineUnlockText, LEVEL_VALUE_MULT, layerDef,
+  cardText, cardUpgradeCost, machineStats, machineUnlockText, LEVEL_VALUE_MULT, layerDef, FUSE_COUNT, FUSE_NEXT,
 } from '../core/data.js';
 import { cardElement } from '../cards/cardArt.js';
 import { kbd } from './ui.js';
@@ -183,6 +183,19 @@ export function createTutorial(ctx) {
       ],
     },
     {
+      key: 'fuser', label: 'Card Fuser',
+      render: () => [
+        el('h3', 'Fuse spares into rarer cards'),
+        el('p.lead', `The Card Fuser (between the start and the Forge) takes ${FUSE_COUNT} cards of the same rarity and turns them into 1 random card of the next rarity.`),
+        el('div.bv-guide-fig', el('div.bv-gflow', ...Object.entries(FUSE_NEXT).flatMap(([r, n], i) => [i ? el('span', { style: { width: '14px' } }) : null,
+          el('span.box', el('b', { style: { color: RARITIES[r].color } }, `${FUSE_COUNT}× ${RARITIES[r].name}`), ' → ', el('b', { style: { color: RARITIES[n].color } }, `1 ${RARITIES[n].name}`))]).filter(Boolean))),
+        el('ul',
+          el('li', 'Press ', el('b', 'Auto-fill'), ' — it picks your spare duplicates first.'),
+          el('li', 'Equipped cards are never fused; upgraded cards lose their levels (you get a warning).'),
+          el('li', 'It prefers cards you don’t own yet — a great way to turn junk into new effects.')),
+      ],
+    },
+    {
       key: 'machines', label: 'Auto-miners',
       render: () => [
         el('h3', 'Build machines that mine for you'),
@@ -241,6 +254,7 @@ export function createTutorial(ctx) {
     chest: { icon: '◈', title: 'The rock split open!', text: 'Walk into the gap and press E on the vault chest to see your three cards.' },
     cards: { icon: '🂠', title: 'Cards change how you mine', text: 'New cards jump straight into empty slots. Press Tab any time to swap them — or hit ⚡ Equip best.' },
     forge: { icon: '⚒', title: 'The Forge', text: 'Spend ore shards to raise a card one level. The exact upgrade is shown before you pay.' },
+    fuser: { icon: '✦', title: 'The Card Fuser', text: 'Put in 3 cards of the same rarity and get 1 card of the next rarity. Auto-fill uses your spares first.' },
     shop: { icon: '◎', title: 'The Sell Counter', text: 'See what each card is worth, sell spares and duplicates, and spend gold on auto-miners.' },
     machine: { icon: '⚙', title: 'Place your machine', text: 'Walk to a glowing pad around the rock and press E. It mines while you do — even while you shop.' },
     weak: { icon: '✦', title: 'Weak spots', text: 'Fault Finder shows glowing gold spots on the rock. Hit them for big bonus damage.' },
@@ -284,7 +298,7 @@ export function createTutorial(ctx) {
   ev.on('game:start', () => { if (state.stats.layersBroken === 0) setTimeout(() => tip('welcome'), 1200); });
   ev.on('rock:break', () => tip('chest'));
   ev.on('chest:open', () => tip('cards'));
-  ev.on('ui:panelOpen', ({ id }) => { if (id === 'forge') tip('forge'); if (id === 'shop') tip('shop'); });
+  ev.on('ui:panelOpen', ({ id }) => { if (id === 'forge') tip('forge'); if (id === 'shop') tip('shop'); if (id === 'fuser') tip('fuser'); });
   ev.on('machine:bought', () => tip('machine'));
   ev.on('card:equipped', ({ uid }) => { if (state.cards.find((c) => c.uid === uid)?.id === 'fault_finder') tip('weak'); });
   ev.on('rock:layerStart', ({ layerIndex, tier, fromLoad }) => {

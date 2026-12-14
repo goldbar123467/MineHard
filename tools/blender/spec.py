@@ -30,6 +30,8 @@ SPEC = {
     'support_beam':    dict(pivot='floor', box=((-1.60, 0.0, -0.175), (1.60, 3.60, 0.175))),
     'minecart':        dict(pivot='floor', box=((-0.50, 0.0, -0.70), (0.50, 0.90, 0.70))),
     'crystal_cluster': dict(pivot='floor', box=((-0.40, 0.0, -0.40), (0.40, 1.00, 0.40))),
+    'fuser_base':      dict(pivot='floor', box=((-1.10, 0.0, -1.10), (1.10, 2.60, 1.10))),
+    'fuser_ring':      dict(pivot='center', box=((-0.54, -0.45, -0.54), (0.54, 0.45, 0.54))),
 }
 
 ORDER = list(SPEC.keys())
