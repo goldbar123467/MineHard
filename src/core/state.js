@@ -1,0 +1,126 @@
+// BEDROCK VAULT — shared game state + save/load. OWNER: lead.
+//
+// The state object is a plain JSON-serializable tree. Modules READ it freely.
+// Modules MUTATE it only through ctx.actions / ctx.combat / ctx.progression so
+// events fire and the save stays consistent.
+//
+// state = {
+//   version, gold, shards (float; display Math.floor),
+//   cards: [{ uid, id, level }],            // every card the player owns (spares included)
+//   equipped: [uid|null, uid|null],         // EQUIP_SLOTS slots, hold card uids
+//   machines: [{ uid, type, level, pad }],  // installed auto-miners (pad = index into LAYOUT.pads)
+//   machineStock: ['piston', ...],          // bought but not yet placed
+//   nextUid,
+//   rock: { tier, layer, hp, maxHp, phase }, // phase: 'intact' | 'broken' | 'opened'
+//   chest: null | { cards: [{id, level}], gold },   // rolled when the layer breaks; persists until opened
+//   stats: { swings, hits, damageDealt, machineDamage, layersBroken, chestsOpened, cardsSold, upgrades,
+//            playTime, firstChestAt, firstUpgradeAt, firstMachineAt, firstEquipAt, firstSellAt, tierCompleteAt },
+//   flags: { tutorialDone },
+//   settings: { sensitivity, volume },
+// }
+
+import { SAVE_KEY, SAVE_VERSION, EQUIP_SLOTS, layerDef } from './data.js';
+
+export function freshState() {
+  const L = layerDef(1, 0);
+  return {
+    version: SAVE_VERSION,
+    gold: 0,
+    shards: 0,
+    cards: [],
+    equipped: new Array(EQUIP_SLOTS).fill(null),
+    machines: [],
+    machineStock: [],
+    nextUid: 1,
+    rock: { tier: 1, layer: 0, hp: L.hp, maxHp: L.hp, phase: 'intact' },
+    chest: null,
+    stats: {
+      swings: 0, hits: 0, damageDealt: 0, machineDamage: 0, layersBroken: 0, chestsOpened: 0,
+      cardsSold: 0, upgrades: 0, playTime: 0,
+      firstChestAt: null, firstUpgradeAt: null, firstMachineAt: null, firstEquipAt: null,
+      firstSellAt: null, tierCompleteAt: null,
+    },
+    flags: { tutorialDone: false },
+    settings: { sensitivity: 1, volume: 0.8 },
+  };
+}
+
+/** Merge a loaded object onto a fresh state so missing keys get defaults. */
+function hydrate(raw) {
+  const s = freshState();
+  if (!raw || typeof raw !== 'object') return s;
+  for (const k of Object.keys(s)) {
+    if (raw[k] === undefined) continue;
+    if (s[k] && typeof s[k] === 'object' && !Array.isArray(s[k]) && raw[k] && typeof raw[k] === 'object') {
+      s[k] = { ...s[k], ...raw[k] };
+    } else {
+      s[k] = raw[k];
+    }
+  }
+  // sanity
+  if (!Array.isArray(s.equipped)) s.equipped = new Array(EQUIP_SLOTS).fill(null);
+  while (s.equipped.length < EQUIP_SLOTS) s.equipped.push(null);
+  const uids = new Set(s.cards.map((c) => c.uid));
+  s.equipped = s.equipped.map((u) => (u != null && uids.has(u) ? u : null));
+  if (!['intact', 'broken', 'opened'].includes(s.rock.phase)) s.rock.phase = 'intact';
+  const L = layerDef(s.rock.tier, s.rock.layer);
+  s.rock.maxHp = L.hp;
+  if (!(s.rock.hp >= 0) || s.rock.hp > L.hp) s.rock.hp = L.hp;
+  if (s.rock.phase === 'broken' && !s.chest) s.rock.phase = 'intact', s.rock.hp = L.hp;
+  s.version = SAVE_VERSION;
+  return s;
+}
+
+export function createSaveSystem(state, events) {
+  let dirty = false;
+  let timer = null;
+  let disabled = false;
+
+  function writeNow() {
+    if (disabled) return;
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+      dirty = false;
+    } catch (err) {
+      console.warn('[save] failed', err);
+    }
+  }
+
+  const api = {
+    /** Mark state changed; it will be written within ~400ms. */
+    save() {
+      dirty = true;
+      if (timer) return;
+      timer = setTimeout(() => { timer = null; writeNow(); }, 400);
+    },
+    saveNow() { if (timer) { clearTimeout(timer); timer = null; } writeNow(); },
+    /** Returns true if a save existed. Mutates `state` in place. */
+    load() {
+      let raw = null;
+      try { raw = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch { raw = null; }
+      const next = hydrate(raw);
+      for (const k of Object.keys(state)) delete state[k];
+      Object.assign(state, next);
+      return !!raw;
+    },
+    hasSave() { return !!localStorage.getItem(SAVE_KEY); },
+    /** Wipe the save and reload the page. */
+    reset() {
+      disabled = true;
+      try { localStorage.removeItem(SAVE_KEY); } catch {}
+      events?.emit('save:reset', {});
+      location.reload();
+    },
+    get dirty() { return dirty; },
+  };
+
+  // periodic + unload saves
+  setInterval(() => { if (dirty) writeNow(); }, 5000);
+  window.addEventListener('beforeunload', () => { if (!disabled) writeNow(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && !disabled) writeNow(); });
+  return api;
+}
+
+export function createState() {
+  return freshState();
+}

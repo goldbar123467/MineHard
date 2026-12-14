@@ -1,0 +1,82 @@
+# BEDROCK VAULT — architecture & swarm contract
+
+First-person Three.js mining game. Plain ES modules, no framework, no build step needed for development.
+`npm start` serves the repo at http://localhost:5173 (import map → `vendor/three`). `npm run build` bundles
+everything into one offline file, `dist/bedrock-vault.html`.
+
+## Core loop (must always work)
+
+Spawn facing the giant rock → swing (click/hold) → rock cracks, chips, sounds heavier → rock splits → chest →
+E opens it (mouse released) → three cards flip → equip (Tab) → upgrade at the Forge with ore shards → sell spares
+at the Sell Counter → buy a Piston Hammer → place it on a pad → it helps break the next, tougher layer → …
+→ Crystal Core (end of tier 1) → tier 2 repeats with scaled HP.
+
+## Ownership (one owner per file — edit only files you own)
+
+| Area | Owner | Files |
+|---|---|---|
+| Shared state, balance data, events, combat, progression, actions, UI shell, objectives, main loop, build | **lead** | `src/main.js`, `src/core/*`, `src/ui/ui.js`, `src/ui/dom.js`, `src/ui/objectives.js`, `index.html`, `server.mjs`, `scripts/*`, `package.json` |
+| 1 · First-person gameplay | agent 1 | `src/player/controls.js`, `src/player/pickaxe.js`, `src/player/interact.js`, `src/ui/hud.js` |
+| 2 · Rock & rewards | agent 2 | `src/rock/rock.js`, `src/rock/chest.js`, `src/rock/drops.js` (+ new files under `src/rock/`) |
+| 3 · Cards & forge | agent 3 | `src/cards/*` |
+| 4 · Economy & automation | agent 4 | `src/economy/*` |
+| 5 · Cavern & feedback | agent 5 | `src/world/*` |
+| 6 · Integration & playtest | agent 6 | `tests/*` |
+
+You may add new files inside your own folder. Do not edit another owner's file — if you need something from
+it, code against the documented interface and list the request in your final report.
+
+## Module contract
+
+Each module exports `create(ctx)` → object with optional `update(dt, t)` (every frame after start) and
+`start()` (once, after every module exists). During `create()` use only: `ctx.THREE, scene, camera, renderer,
+state, events, data, actions, ui, save, assets, addCollider, removeCollider, colliders`. Register interactables and
+touch other modules inside `start()`, `update()` or event handlers.
+
+The simulation never pauses after the title screen: machines keep working while panels are open.
+
+## Shared context (`ctx`)
+
+| key | what |
+|---|---|
+| `state` | the save tree (see `src/core/state.js` header). **Read freely; mutate only via actions/combat/progression.** |
+| `events` | `on(name, fn) → off`, `once`, `emit`. Canonical event list in `src/core/events.js`. |
+| `data` | `src/core/data.js` — LAYOUT, PLAYER, LAYERS, CARDS, RARITIES, MACHINES + helpers (`layerDef`, `cardText`, `cardSellValue`, `cardUpgradeCost`, `machineStats`, `machineUpgradeCost`, `machineUnlocked`, …). All balance numbers live here. |
+| `actions` | `equipCard, unequipCard, upgradeCard, sellCard, sellDuplicates, duplicateCards, buyMachine, placeMachine, buyAndPlace, upgradeMachine, freePads, machineOnPad, canBuyMachine, grantCard, addGold, addShards, isEquipped, findCard` → `{ ok, reason? }` |
+| `combat` | `swingImpact(origin, dir)`, `machineHit(machine, baseDamage, point, normal)`, `applyDamage`, `canDamage()` |
+| `progression` | `breakLayer, openChest, closeChest, advanceLayer, currentLayer(), depth()` |
+| `ui` | `openPanel({...})`, `closePanel()`, `isPanelOpen(id?)`, `inputActive()`, `toast(text, kind)`, `banner(title, sub, opts)`, `layer(name, z)` |
+| `addCollider({x,z,r})` | circles the player can't walk into; mutate `.r/.enabled` |
+| `assets.swapIn(name, group)` | optional GLB override from `assets/models/<name>.glb` (+ manifest.json) |
+| `interact` | `register({ id, position, radius, prompt, onInteract, enabled?, priority? })`, `current()`, `trigger()` |
+| `player` | `position, getEyePosition(), getLookDirection(), setPosition(x,z), setLook(yaw,pitch), shake(i, d)` |
+| `pickaxe` | `swing()`, `object3D` |
+| `cards` | `getModifiers()`, `equippedCards()`, `openInventory()` |
+| `forge` | `open()` |
+| `drops` | `rollChest({ tier, layer, depth, isCore })` |
+| `rock` | `raycast(origin, dir, maxDist)`, `isDamageable()`, `surfacePointToward(pos)`, `relocateWeakSpot(i)`, `getRadius()`, `object3D` |
+| `chest` | `object3D` |
+| `shop` | `open()` |
+| `machines` | `openPad(i)` |
+| `machineModels` | `create(type, level) → { object3D, update(dt, { progress, active }), setLevel(level) }` |
+| `fx` | `burst({ position, normal, color, count, speed, size, gravity, life })` |
+| `audio`, `floaters`, `world`, `hud`, `objectives` | event-driven, no required API |
+
+## Layout (from `data.LAYOUT`)
+
+Rock at origin (radius 5.0 → 4.0 as layers deepen). Player spawns at (0, 11.5) looking toward −z. Forge on the
+right at (10.2, 8.6), Sell Counter on the left at (−10.2, 8.6), four machine pads at (±6.4, ±5.4), chest at
+(0, 2.6). Cavern floor radius 16, walkable radius 14.6, ceiling 11.
+
+## Debug / test API
+
+`window.__bv = { ctx, state, THREE, data, debug }`; `debug.start()` begins play without pointer lock,
+`debug.step(seconds)` advances the simulation synchronously, plus `teleport, look, aimAt, swing, interact,
+setTimeScale, give, snapshot`. `?fresh` in the URL wipes the save on load.
+
+## Style
+
+Dark industrial cavern, warm amber light (#ffb347) as the UI accent. CSS lives in each module via
+`injectStyle(id, css)`; use the CSS variables from `src/ui/ui.js` (`--bv-amber`, `--bv-panel`, `--bv-text`,
+`--bv-muted`, `--bv-good`, `--bv-bad`, `--bv-gold`, `--bv-shard`) and the `.bv-btn` button classes.
+All audio is synthesized with WebAudio and all models are procedural, so the build runs offline.

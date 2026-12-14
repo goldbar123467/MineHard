@@ -1,0 +1,78 @@
+// BEDROCK VAULT — layer → chest → next layer flow. OWNER: lead.
+//
+//   breakLayer()   rock hp hit 0 (called by combat). Rolls the chest, grants break shards, phase → 'broken'.
+//   openChest()    player pressed E on the chest. Grants cards + gold immediately (so a refresh can't lose
+//                  them), phase → 'opened', emits chest:open { chest, cards }.
+//   closeChest()   chest panel dismissed → advanceLayer().
+//   advanceLayer() exposes the next (tougher) layer; after the Crystal Core the next tier begins.
+
+import { LAYERS, layerDef, depthOf, FIRST_CHEST } from './data.js';
+
+export function createProgression(ctx) {
+  const { state, events } = ctx;
+
+  function currentLayer() { return layerDef(state.rock.tier, state.rock.layer); }
+
+  function breakLayer() {
+    const rock = state.rock;
+    if (rock.phase !== 'intact') return;
+    const L = currentLayer();
+    rock.hp = 0;
+    rock.phase = 'broken';
+    const isFirst = state.stats.layersBroken === 0;
+    state.chest = isFirst
+      ? { cards: FIRST_CHEST.cards.map((c) => ({ ...c })), gold: FIRST_CHEST.gold }
+      : ctx.drops.rollChest({ tier: rock.tier, layer: rock.layer, depth: depthOf(rock.tier, rock.layer), isCore: !!L.isCore });
+    state.stats.layersBroken++;
+    ctx.actions.addShards(L.breakShards);
+    events.emit('rock:break', { layerIndex: rock.layer, tier: rock.tier, chest: state.chest });
+    if (L.isCore) {
+      if (state.stats.tierCompleteAt == null) state.stats.tierCompleteAt = Math.round(state.stats.playTime);
+      events.emit('tier:complete', { tier: rock.tier });
+    }
+    ctx.save.saveNow();
+  }
+
+  function openChest() {
+    const rock = state.rock;
+    if (rock.phase !== 'broken' || !state.chest) return null;
+    const chest = state.chest;
+    const mods = ctx.cards.getModifiers();
+    const gold = Math.round(chest.gold * (mods.goldMult || 1));
+    const cards = chest.cards.map((c) => ctx.actions.grantCard(c.id, c.level || 1));
+    ctx.actions.addGold(gold);
+    rock.phase = 'opened';
+    state.stats.chestsOpened++;
+    if (state.stats.firstChestAt == null) state.stats.firstChestAt = Math.round(state.stats.playTime * 10) / 10;
+    const opened = { ...chest, gold };
+    events.emit('chest:open', { chest: opened, cards });
+    ctx.save.saveNow();
+    return { chest: opened, cards };
+  }
+
+  function closeChest() {
+    if (state.rock.phase !== 'opened') return;
+    events.emit('chest:closed', {});
+    advanceLayer();
+  }
+
+  function advanceLayer() {
+    const rock = state.rock;
+    let { tier, layer } = rock;
+    layer += 1;
+    if (layer >= LAYERS.length) { layer = 0; tier += 1; }
+    const L = layerDef(tier, layer);
+    Object.assign(rock, { tier, layer, hp: L.hp, maxHp: L.hp, phase: 'intact' });
+    state.chest = null;
+    events.emit('rock:layerStart', { layerIndex: layer, tier, fromLoad: false });
+    ctx.save.saveNow();
+  }
+
+  /** Called once after load so visuals can sync. A save taken mid-chest resumes on the next layer. */
+  function resumeAfterLoad() {
+    if (state.rock.phase === 'opened') advanceLayer();
+    else events.emit('rock:layerStart', { layerIndex: state.rock.layer, tier: state.rock.tier, fromLoad: true });
+  }
+
+  return { breakLayer, openChest, closeChest, advanceLayer, resumeAfterLoad, currentLayer, depth: () => depthOf(state.rock.tier, state.rock.layer) };
+}

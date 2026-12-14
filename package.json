@@ -1,0 +1,24 @@
+{
+  "name": "bedrock-vault",
+  "version": "0.1.0",
+  "description": "BEDROCK VAULT — first-person Three.js mining game",
+  "scripts": {
+    "start": "node server.mjs",
+    "build": "node scripts/build.mjs",
+    "playtest": "node tests/playtest.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/goldbar123467/MineHard.git"
+  },
+  "bugs": {
+    "url": "https://github.com/goldbar123467/MineHard/issues"
+  },
+  "homepage": "https://github.com/goldbar123467/MineHard#readme",
+  "devDependencies": {
+    "esbuild": "^0.24.0",
+    "three": "^0.170.0"
+  },
+  "private": true,
+  "type": "module"
+}

@@ -1,0 +1,185 @@
+// BEDROCK VAULT — bootstrap + game loop. OWNER: lead.
+//
+// Module contract: every module file exports `create(ctx)` returning an object that may have
+//   update(dt, t)   called every frame (after the game has started)
+//   start()         called once after ALL modules are created (safe place to touch other modules)
+// During create(), only use ctx.THREE/scene/camera/renderer/state/events/data/actions/ui/save/assets/
+// addCollider — other modules may not exist yet. Register interactables (ctx.interact.register) and touch
+// any other ctx.<module> lazily: inside start(), update(), or event handlers.
+
+import * as THREE from 'three';
+import * as data from './core/data.js';
+import { createEvents } from './core/events.js';
+import { createState, createSaveSystem } from './core/state.js';
+import { createActions } from './core/actions.js';
+import { createCombat } from './core/combat.js';
+import { createProgression } from './core/progression.js';
+import { createAssets } from './core/assets.js';
+import { createUI } from './ui/ui.js';
+import { createObjectives } from './ui/objectives.js';
+
+import { create as createWorld } from './world/cavern.js';
+import { create as createAudio } from './world/audio.js';
+import { create as createFx } from './world/fx.js';
+import { create as createFloaters } from './world/floaters.js';
+import { create as createMachineModels } from './world/machineModels.js';
+import { create as createInteract } from './player/interact.js';
+import { create as createPlayer } from './player/controls.js';
+import { create as createPickaxe } from './player/pickaxe.js';
+import { create as createHud } from './ui/hud.js';
+import { create as createCards } from './cards/cards.js';
+import { create as createForge } from './cards/forge.js';
+import { create as createDrops } from './rock/drops.js';
+import { create as createRock } from './rock/rock.js';
+import { create as createChest } from './rock/chest.js';
+import { create as createShop } from './economy/shop.js';
+import { create as createMachines } from './economy/machines.js';
+
+const params = new URLSearchParams(location.search);
+
+// ---------------------------------------------------------------------------- renderer
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.domElement.id = 'bv-canvas';
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#07060a');
+scene.fog = new THREE.FogExp2('#0b0910', 0.028);
+const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.05, 200);
+scene.add(camera); // the pickaxe viewmodel is a child of the camera
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ---------------------------------------------------------------------------- shared context
+const events = createEvents();
+const state = createState();
+const ctx = {
+  THREE, renderer, scene, camera, events, state, data,
+  colliders: [],          // [{ x, z, r, enabled }] circles the player cannot enter
+  time: { now: 0, dt: 0, timeScale: 1 },
+  params,
+};
+/** Add a circular collider on the XZ plane. Mutate the returned object (r, x, z, enabled) freely. */
+ctx.addCollider = (c) => { const col = { enabled: true, ...c }; ctx.colliders.push(col); return col; };
+ctx.removeCollider = (col) => { const i = ctx.colliders.indexOf(col); if (i !== -1) ctx.colliders.splice(i, 1); };
+
+ctx.save = createSaveSystem(state, events);
+const hadSave = params.has('fresh') ? (localStorage.removeItem(data.SAVE_KEY), false) : ctx.save.load();
+ctx.actions = createActions(ctx);
+ctx.combat = createCombat(ctx);
+ctx.progression = createProgression(ctx);
+ctx.assets = createAssets(ctx);
+ctx.ui = createUI(ctx);
+
+const MODULES = [
+  ['interact', createInteract],
+  ['world', createWorld],
+  ['audio', createAudio],
+  ['fx', createFx],
+  ['floaters', createFloaters],
+  ['machineModels', createMachineModels],
+  ['player', createPlayer],
+  ['pickaxe', createPickaxe],
+  ['cards', createCards],
+  ['forge', createForge],
+  ['drops', createDrops],
+  ['rock', createRock],
+  ['chest', createChest],
+  ['shop', createShop],
+  ['machines', createMachines],
+  ['hud', createHud],
+];
+
+const updaters = [];
+for (const [name, create] of MODULES) {
+  try {
+    ctx[name] = create(ctx) || {};
+  } catch (err) {
+    console.error(`[main] module "${name}" failed to create`, err);
+    ctx[name] = {};
+  }
+}
+ctx.objectives = createObjectives(ctx);
+
+for (const [name] of MODULES) {
+  try { ctx[name].start?.(); } catch (err) { console.error(`[main] module "${name}" failed to start`, err); }
+}
+
+// update order matters a little: input → combat → machines → visuals → HUD
+const ORDER = ['player', 'pickaxe', 'interact', 'combat', 'machines', 'rock', 'chest', 'world', 'machineModels', 'fx', 'floaters', 'audio', 'cards', 'forge', 'shop', 'drops', 'hud', 'objectives'];
+for (const name of ORDER) {
+  const m = ctx[name];
+  if (m && typeof m.update === 'function') updaters.push([name, m]);
+}
+
+ctx.progression.resumeAfterLoad();
+events.emit('save:loaded', { fresh: !hadSave });
+
+// ---------------------------------------------------------------------------- loop
+let started = false;
+events.on('game:start', () => { started = true; });
+const errorsSeen = new Set();
+
+function tick(dt) {
+  ctx.time.dt = dt;
+  ctx.time.now += dt;
+  if (started) state.stats.playTime += dt;
+  for (const [name, m] of updaters) {
+    try { m.update(dt, ctx.time.now); } catch (err) {
+      if (!errorsSeen.has(name)) { errorsSeen.add(name); console.error(`[main] ${name}.update threw`, err); }
+    }
+  }
+}
+
+let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  let dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  dt *= ctx.time.timeScale;
+  // keep big time-scaled steps stable
+  const steps = Math.max(1, Math.ceil(dt / 0.05));
+  for (let i = 0; i < steps; i++) tick(dt / steps);
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(frame);
+
+ctx.ui.showTitle(hadSave);
+
+// ---------------------------------------------------------------------------- debug / test API
+// Used by tests/playtest.mjs. Harmless in normal play.
+window.__bv = {
+  ctx, state, THREE, data,
+  debug: {
+    /** Start the game without pointer lock (headless tests). */
+    start() { ctx.ui.debug.forceInput = true; ctx.ui.start(); },
+    teleport(x, z) { ctx.player.setPosition(x, z); },
+    look(yaw, pitch) { ctx.player.setLook(yaw, pitch); },
+    /** Point the camera at a world position. */
+    aimAt(x, y, z) {
+      const eye = ctx.player.getEyePosition();
+      const d = new THREE.Vector3(x, y, z).sub(eye);
+      const yaw = Math.atan2(-d.x, -d.z);
+      const pitch = Math.atan2(d.y, Math.hypot(d.x, d.z));
+      ctx.player.setLook(yaw, pitch);
+    },
+    swing() { return ctx.pickaxe.swing(); },
+    interact() { return ctx.interact.trigger(); },
+    /** Advance the simulation synchronously by `seconds` (fixed 1/60 steps). */
+    step(seconds) { const n = Math.round(seconds * 60); for (let i = 0; i < n; i++) tick(1 / 60); renderer.render(scene, camera); },
+    setTimeScale(s) { ctx.time.timeScale = s; },
+    give({ gold = 0, shards = 0 } = {}) { ctx.actions.addGold(gold); ctx.actions.addShards(shards); },
+    snapshot() { return JSON.parse(JSON.stringify(state)); },
+  },
+};
