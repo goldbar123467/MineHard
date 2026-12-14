@@ -1,9 +1,11 @@
 // BEDROCK VAULT — procedural pickaxe + gloved hand for the first-person viewmodel. OWNER: agent 1.
 //
-// buildPickaxe(THREE) → { group, head, parts }
+// buildPickaxe(THREE, M, variant?) → { group, head, parts }
 //   `group` follows docs/MODELS.md 'pickaxe': origin at the grip (bottom of the handle), handle along +Y
 //   (0.9 m), head crosses the top at y≈0.8 along Z — sharp pick point toward +Z, flat chisel toward −Z,
 //   head length 0.62. `head` is the steel head sub-group (scaled by the Heavy Head card).
+//   variant: 'copper' | 'cobalt' | 'ember' | 'sunforged' (the gear rarities, GLB pickaxe_<variant>) — same layout,
+//   own metal, arm lengths, ornaments and glow. Pass makeVariantMaterials(THREE, M, variant) as M.
 // buildFist(THREE, M) → gloved fist around the grip · buildForearm(THREE, M, dir) → sleeve in camera space.
 
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -75,14 +77,14 @@ function leatherTexture(THREE) {
  * center(t) → [y, z]; size(t) → [w (x extent), h (thickness across the curve)].
  * Each side gets its own vertices: smooth along the length, crisp forged edges across.
  */
-function sweepGeometry(THREE, { rings = 18, center, size, color }) {
+export function sweepGeometry(THREE, { rings = 18, center, size, color }) {
   const K = 8, chamfer = 0.36;
   const prof = (a, b, out) => {
     const ca = a * (1 - chamfer), cb = b * (1 - chamfer);
     out[0] = a; out[1] = cb; out[2] = ca; out[3] = b; out[4] = -ca; out[5] = b; out[6] = -a; out[7] = cb;
     out[8] = -a; out[9] = -cb; out[10] = -ca; out[11] = -b; out[12] = ca; out[13] = -b; out[14] = a; out[15] = -cb;
   };
-  const pos = [], col = [], idx = [];
+  const pos = [], col = [], idx = [], uvs = [];
   const P = new Float32Array(16);
   const ringData = [];
   for (let i = 0; i < rings; i++) {
@@ -103,16 +105,17 @@ function sweepGeometry(THREE, { rings = 18, center, size, color }) {
       const u = P[k * 2], v = P[k * 2 + 1];
       pts.push([u, cy + ny * v, cz + nz * v]);
     }
-    ringData.push({ pts, c });
+    ringData.push({ pts, c, t });
   }
   // flip handedness when travelling toward -Z so winding stays outward-facing
   for (let k = 0; k < K; k++) {
     const k2 = (k + 1) % K;
     const base = pos.length / 3;
     for (let i = 0; i < rings; i++) {
-      const { pts, c } = ringData[i];
+      const { pts, c, t } = ringData[i];
       pos.push(...pts[k], ...pts[k2]);
       col.push(...c, ...c);
+      uvs.push(k / K, t, k2 / K, t);
     }
     for (let i = 0; i < rings - 1; i++) {
       const a = base + i * 2, b = a + 1, cI = a + 2, d = a + 3;
@@ -122,6 +125,7 @@ function sweepGeometry(THREE, { rings = 18, center, size, color }) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(idx);
   geo.computeVertexNormals();
   // make sure faces point outward (compare a mid-ring normal with the radial direction)
@@ -154,9 +158,66 @@ export function makeMaterials(THREE) {
   };
 }
 
-export function buildPickaxe(THREE, M) {
+/** Gear-rarity pickaxe looks (steel ramps are linear RGB 0..1 multiplied into the steel material). */
+export const PICK_VARIANTS = {
+  copper: {
+    dark: [0.34, 0.12, 0.04], mid: [0.78, 0.38, 0.17], edge: [1.0, 0.82, 0.64], roughness: 0.34, metalness: 0.95,
+    iron: '#6e4428', brass: '#e8a15e', wood: '#f2cfa2', pickLen: 0.31, chiselLen: 0.29, thick: 1.1,
+  },
+  cobalt: {
+    dark: [0.04, 0.1, 0.28], mid: [0.18, 0.4, 0.86], edge: [0.82, 0.92, 1.0], roughness: 0.22, metalness: 0.95,
+    iron: '#28344e', brass: '#b8cce6', wood: '#9a7866', pickLen: 0.33, chiselLen: 0.3, thick: 0.9, gems: '#3f9bff',
+  },
+  ember: {
+    dark: [0.06, 0.045, 0.04], mid: [0.17, 0.12, 0.1], edge: [0.95, 0.5, 0.26], roughness: 0.5, metalness: 0.75,
+    iron: '#2a201c', brass: '#ff7a2a', wood: '#5e3c2a', pickLen: 0.34, chiselLen: 0.31, thick: 1.16,
+    emissive: '#ff5418', emissiveIntensity: 2.4, glowTips: true, core: '#ff6a1a',
+  },
+  sunforged: {
+    dark: [0.62, 0.38, 0.05], mid: [1.0, 0.76, 0.28], edge: [1.0, 0.97, 0.86], roughness: 0.2, metalness: 0.95,
+    iron: '#d9b062', brass: '#ffe28a', wood: '#b9a27a', pickLen: 0.36, chiselLen: 0.33, thick: 1.12,
+    emissive: '#ffb52e', emissiveIntensity: 0.55, glowTips: true, sun: '#ffc53d', glowIntensity: 1.5, plainWood: true,
+  },
+};
+
+let glowRamp = null;
+/** Vertical ramp (uv.y = position along an arm): dark at the eye, bright at the tips — for glowing edges. */
+function glowRampTexture(THREE) {
+  if (glowRamp) return glowRamp;
+  const c = document.createElement('canvas');
+  c.width = 4; c.height = 64;
+  const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 0, 64);
+  gr.addColorStop(0, '#000000'); gr.addColorStop(0.45, '#000000'); gr.addColorStop(0.75, '#5a5a5a'); gr.addColorStop(1, '#ffffff');
+  g.fillStyle = gr; g.fillRect(0, 0, 4, 64);
+  glowRamp = new THREE.CanvasTexture(c);
+  glowRamp.flipY = false; // uv.y 0 = eye (top of the canvas), 1 = tip
+  return glowRamp;
+}
+
+/** Materials for a rarity variant: own steel / iron / brass / wood (+ glow), the glove / sleeve / wrap shared with M. */
+export function makeVariantMaterials(THREE, M, variant) {
+  const V = PICK_VARIANTS[variant];
+  if (!V) return M;
+  const steel = new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: V.roughness, metalness: V.metalness });
+  if (V.emissive) {
+    steel.emissive.set(V.emissive);
+    steel.emissiveIntensity = V.emissiveIntensity;
+    if (V.glowTips) steel.emissiveMap = glowRampTexture(THREE);
+  }
+  const iron = new THREE.MeshStandardMaterial({ color: V.iron, roughness: 0.4, metalness: 0.85 });
+  const brass = new THREE.MeshStandardMaterial({ color: V.brass, roughness: 0.28, metalness: 1.0 });
+  const wood = M.wood.clone();
+  wood.color.set(V.wood);
+  if (V.plainWood) { wood.map = null; wood.roughness = 0.62; } // pale ivory haft
+  const glow = new THREE.MeshStandardMaterial({ color: '#000000', emissive: V.gems || V.core || V.sun || '#ffffff', emissiveIntensity: V.glowIntensity ?? 2.6, roughness: 0.25, metalness: 0.1 });
+  return { ...M, steel, iron, brass, wood, glow };
+}
+
+export function buildPickaxe(THREE, M, variant = null) {
+  const V = (variant && PICK_VARIANTS[variant]) || null;
   const group = new THREE.Group();
-  group.name = 'pickaxe';
+  group.name = V ? `pickaxe_${variant}` : 'pickaxe';
 
   // ---------------------------------------------------------------- handle (oval, tapered, flared butt)
   const prof = [
@@ -250,17 +311,20 @@ export function buildPickaxe(THREE, M) {
     }
   }
 
+  const SD = V ? V.dark : STEEL_DARK, SM = V ? V.mid : STEEL_MID, SE = V ? V.edge : STEEL_EDGE;
   const steelColor = (t, edgeBias) => {
-    const c = t < 0.6 ? mix(STEEL_DARK, STEEL_MID, t / 0.6) : mix(STEEL_MID, STEEL_EDGE, Math.min(1, (t - 0.6) / (0.4 * edgeBias)));
+    const c = t < 0.6 ? mix(SD, SM, t / 0.6) : mix(SM, SE, Math.min(1, (t - 0.6) / (0.4 * edgeBias)));
     return c;
   };
+  const th = V ? V.thick : 1;
 
   // pick arm → +Z, droops down toward the point
-  const pickLen = 0.34;
+  const pickLen = V ? V.pickLen : 0.34;
+  const droop = variant === 'cobalt' ? 0.07 : variant === 'sunforged' ? 0.095 : 0.085;
   const pickGeo = sweepGeometry(THREE, {
     rings: 22,
-    center: (t) => [-0.085 * t * t - 0.005 * t, 0.03 + (pickLen - 0.03) * t],
-    size: (t) => { const k = 1 - t; return [0.004 + 0.052 * Math.pow(k, 0.85), 0.004 + 0.07 * Math.pow(k, 0.8)]; },
+    center: (t) => [-droop * t * t - 0.005 * t, 0.03 + (pickLen - 0.03) * t],
+    size: (t) => { const k = 1 - t; return [(0.004 + 0.052 * Math.pow(k, 0.85)) * th, (0.004 + 0.07 * Math.pow(k, 0.8)) * th]; },
     color: (t) => steelColor(t, 1),
   });
   const pick = new THREE.Mesh(pickGeo, M.steel);
@@ -268,11 +332,12 @@ export function buildPickaxe(THREE, M) {
   head.add(pick);
 
   // chisel arm → −Z: flattens into a wide blade
-  const chiselLen = 0.28;
+  const chiselLen = V ? V.chiselLen : 0.28;
+  const flare = variant === 'sunforged' ? 0.05 : variant === 'ember' ? 0.04 : 0.03;
   const chiselGeo = sweepGeometry(THREE, {
     rings: 18,
     center: (t) => [-0.05 * t * t, -(0.03 + (chiselLen - 0.03) * t)],
-    size: (t) => [0.054 + 0.03 * t * t, 0.006 + 0.066 * Math.pow(1 - t, 0.9)],
+    size: (t) => [(0.054 + flare * t * t) * th, (0.006 + 0.066 * Math.pow(1 - t, 0.9)) * th],
     color: (t) => steelColor(t, 0.7),
   });
   const chisel = new THREE.Mesh(chiselGeo, M.steel);
@@ -286,8 +351,71 @@ export function buildPickaxe(THREE, M) {
     head.add(ring);
   }
 
+  if (V) addVariantOrnaments(THREE, M, variant, V, head, group);
+
   group.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
   return { group, head, parts: { handle, wrap, collar, pick, chisel } };
+}
+
+/** Per-rarity details: cobalt gem insets, the ember's glowing core, the sunforged sun discs and wings. */
+function addVariantOrnaments(THREE, M, variant, V, head, group) {
+  const cheek = (fn) => { for (const sx of [1, -1]) fn(sx); };
+  if (V.gems) {
+    // the cheek rivets become small glowing cobalt gems
+    for (const o of [...head.children]) if (o.userData.rivet) { o.material = M.brass; o.scale.setScalar(0.8); }
+    cheek((sx) => {
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.017, 0), M.glow);
+      gem.scale.set(0.55, 1.15, 1);
+      gem.position.set(sx * 0.039, 0, 0);
+      head.add(gem);
+    });
+  }
+  if (V.core) {
+    // a glowing slit through the eye: the head never cools
+    cheek((sx) => {
+      const slit = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.07, 0.016), M.glow);
+      slit.position.set(sx * 0.0375, 0, 0);
+      head.add(slit);
+    });
+    const ember = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.006, 0.07), M.glow);
+    ember.position.y = 0.072;
+    head.add(ember);
+  }
+  if (V.sun) {
+    // sun discs on the cheeks with rays (replacing the rivets), and small swept wings on the collar
+    for (const o of head.children) if (o.userData.rivet) o.visible = false;
+    cheek((sx) => {
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.006, 20), M.glow);
+      disc.rotation.z = Math.PI / 2;
+      disc.position.set(sx * 0.04, 0, 0);
+      head.add(disc);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.031, 0.004, 6, 24), M.brass);
+      ring.rotation.y = Math.PI / 2;
+      ring.position.set(sx * 0.041, 0, 0);
+      head.add(ring);
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        const ray = new THREE.Mesh(new THREE.ConeGeometry(0.006, 0.02, 4), M.brass);
+        ray.position.set(sx * 0.04, Math.sin(a) * 0.043, Math.cos(a) * 0.043);
+        ray.rotation.x = -a + Math.PI / 2;
+        head.add(ray);
+      }
+    });
+    for (const sz of [1, -1]) {
+      const wing = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.09, 4), M.brass);
+      wing.position.set(0, 0.075, sz * 0.045);
+      wing.rotation.x = sz * 0.9;
+      head.add(wing);
+    }
+    // gold bands down the handle
+    for (const yy of [0.46, 0.56]) {
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.0262, 0.004, 6, 18), M.brass);
+      band.rotation.x = Math.PI / 2;
+      band.scale.set(1.12, 0.92, 1);
+      band.position.y = yy;
+      group.add(band);
+    }
+  }
 }
 
 /**

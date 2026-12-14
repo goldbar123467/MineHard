@@ -1,20 +1,31 @@
-// BEDROCK VAULT — pickaxe viewmodel + swing. OWNER: agent 1 (first-person gameplay).
+// BEDROCK VAULT — pickaxe / weapon viewmodel + swing. OWNER: agent 1 (first-person gameplay); gear: gear agent.
 //
 //   ctx.pickaxe.swing()      start a swing if ready (click / hold calls this). Returns true if a swing started.
 //   ctx.pickaxe.object3D     the viewmodel root (child of the camera)
 //   ctx.pickaxe.isHolding()  mouse button held (auto-repeat)
-//   ctx.pickaxe.model        the docs/MODELS.md 'pickaxe' group (ctx.assets.swapIn('pickaxe', …) target)
-// Cadence = PLAYER.swingInterval / modifiers.swingSpeed. Anticipation → strike → impact at PLAYER.impactDelay
-// (ctx.combat.swingImpact(eye, lookDir), exactly once per swing) → hit: hit-stop + recoil + camera kick scaled by
-// damage, weak/crit/vein and how close the rock is to breaking; miss: whiff follow-through. Emits player:swing.
+//   ctx.pickaxe.model        the docs/MODELS.md 'pickaxe' group of the Iron Pickaxe (swapIn('pickaxe', …) target)
+//   ctx.pickaxe.held()       { key, kind, id, group, style } — what is in the hand right now
+// What is held follows the equipped gear: in the mine the equipped pickaxe (procedural rarity variant, then
+// swapIn('pickaxe_<copper|cobalt|ember|sunforged>')), in The Deep the equipped weapon (procedural, then
+// swapIn('weapon_<id>')) or the pickaxe when unarmed. Swaps on gear:changed / zone:enter (holsters, swaps, draws).
+// Cadence: mine = PLAYER.swingInterval / modifiers.swingSpeed; The Deep = WEAPONS[id].cooldown (UNARMED when none).
+// Swing styles: 'pick' (overhead pick), 'slash' (wide horizontal slash: blades + axes), 'smash' (overhead hammer).
+// Anticipation → strike → impact (ctx.combat.swingImpact in the mine, ctx.arena.playerAttack in The Deep, exactly
+// once per swing) → hit: hit-stop + recoil + camera kick scaled by damage, weak/crit/vein and how close the rock
+// is to breaking; in The Deep only the playerAttack result { hit, kills, damage, crit } counts (light shake on a hit,
+// heavier hit-stop on crit); miss: whiff follow-through. Emits player:swing in the mine (audio plays the pickaxe
+// whoosh); in The Deep it plays audio 'slash' ({ heavy } for the hammer / ember axe / greatsword) as the strike starts
+// and emits player:attack { swingIndex, weapon } instead, so the whoosh isn't doubled.
 //
 // Rendering: the viewmodel is drawn at 0.4 scale around the camera AND its depth is squeezed into the front 4% of
 // the depth buffer (vertex shader), so it never clips into the rock or a station, while still self-occluding.
 
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { PLAYER } from '../core/data.js';
-import { buildPickaxe, buildFist, buildForearm, makeMaterials } from './pickaxeModel.js';
+import { PLAYER, WEAPONS, UNARMED } from '../core/data.js';
+import { buildPickaxe, buildFist, buildForearm, makeMaterials, makeVariantMaterials, PICK_VARIANTS } from './pickaxeModel.js';
+import { buildWeapon } from '../gear/weaponModels.js';
+import { pickVariant, weaponType, PICK_LOOK, WEAPON_LOOK } from '../gear/gearLook.js';
 import { noise1, damp, springStep, clamp, lerp, easeOutCubic, easeInCubic, easeInOutSine } from './noise.js';
 
 const VM_SCALE = 0.4;
@@ -28,7 +39,27 @@ const P_IMPACT = [-0.236, 0.153, 0.144, -0.713, -0.866, -0.509];
 const P_FOLLOW = [-0.15, -0.034, -0.074, -0.94, -0.367, -0.421];
 const P_HOLSTER = [0.12, -0.5, 0.12, 0.5, 0, -0.3];
 const P_BOUNCE = [0.02, 0.05, 0.06, 0.34, 0.06, 0.08]; // recoil kick-back after a solid hit (scaled by power)
-const POSES = { P_REST, P_WIND, P_IMPACT, P_FOLLOW, P_HOLSTER, P_BOUNCE };
+// Weapon poses: [px, py, pz, rx, ry, rz] — hand offset + a camera-space rotation about the hand (order YXZ:
+// rx < 0 tips the blade forward, ry > 0 sweeps it to the left, rz > 0 rolls it counter-clockwise).
+const S_REST = [0.03, -0.03, 0.03, -0.52, 0.14, 0.1]; // ready: blade angled forward into the scene
+const S_WIND = [0.12, 0.14, 0.08, -1.2, -0.8, -0.3];
+const S_IMPACT = [-0.12, 0.3, -0.12, -1.38, 0.18, 0.22];
+const S_FOLLOW = [-0.5, 0.12, -0.04, -1.35, 1.05, 0.5];
+const S_BOUNCE = [0.04, 0.03, 0.05, 0.1, -0.14, -0.06];
+const H_REST = [0.04, -0.06, 0.05, -0.5, 0.12, 0.06];
+const H_WIND = [-0.04, 0.22, 0.2, 0.45, 0.08, 0.1];
+const H_IMPACT = [-0.12, 0.1, -0.16, -1.1, 0.08, 0.14];
+const H_FOLLOW = [-0.14, -0.12, -0.1, -1.42, 0.05, 0.12];
+const H_BOUNCE = [0.02, 0.06, 0.05, 0.3, 0, 0];
+const HEAVY_WEAPONS = new Set(['void_hammer', 'ember_axe', 'sunforged_greatsword']);
+const POSES = { P_REST, P_WIND, P_IMPACT, P_FOLLOW, P_HOLSTER, P_BOUNCE, S_REST, S_WIND, S_IMPACT, S_FOLLOW, S_BOUNCE, H_REST, H_WIND, H_IMPACT, H_FOLLOW, H_BOUNCE };
+/** Per swing style: poses, where the swing rotation goes ('swing' = the pick's own frame, 'hand' = camera space),
+ *  wind-up share of the time to impact, and trail strength. */
+const STYLES = {
+  pick:  { rest: P_REST, wind: P_WIND, impact: P_IMPACT, follow: P_FOLLOW, bounce: P_BOUNCE, rot: 'swing', windK: 0.56, trail: 0.42, trailDecay: 9 },
+  slash: { rest: S_REST, wind: S_WIND, impact: S_IMPACT, follow: S_FOLLOW, bounce: S_BOUNCE, rot: 'hand', windK: 0.5, trail: 0.36, trailDecay: 7 },
+  smash: { rest: H_REST, wind: H_WIND, impact: H_IMPACT, follow: H_FOLLOW, bounce: H_BOUNCE, rot: 'hand', windK: 0.64, trail: 0.34, trailDecay: 7 },
+};
 
 /** Rest placement of the hand + how the pickaxe sits in it (tunable at runtime through ctx.pickaxe.tune). */
 const TUNE = {
@@ -75,24 +106,28 @@ export function create(ctx) {
   }
 
   // ------------------------------------------------------------------ hierarchy
-  // camera → root (scale) → rig (rest + sway/bob) → pivot (swing) → pickRoot (rest orientation)
-  //   → inner (Ry π, grip offset) → [model (swap target), extras, fist]
+  // camera → root (scale) → rig (rest + sway/bob) → pivot (hand position + holster) → [forearm,
+  //   handRot (weapon swings, camera space) → pickRoot (rest orientation) → swingRot (pick swing)
+  //   → inner (Ry π, grip offset) → [holder (twist / scale) → held item group (swap target), extras, fist]]
   const root = new THREE.Group();
   root.name = 'viewmodel';
   root.scale.setScalar(VM_SCALE);
   camera.add(root);
   const rig = new THREE.Group();
   const pivot = new THREE.Group();
+  const handRot = new THREE.Group();
+  handRot.rotation.order = 'YXZ';
   const pickRoot = new THREE.Group();
   const swingRot = new THREE.Group();
   const inner = new THREE.Group();
   inner.rotation.y = Math.PI;
   inner.position.y = -GRIP_Y;
-  root.add(rig); rig.add(pivot); pivot.add(pickRoot); pickRoot.add(swingRot); swingRot.add(inner);
+  const holder = new THREE.Group();
+  root.add(rig); rig.add(pivot); pivot.add(handRot); handRot.add(pickRoot); pickRoot.add(swingRot); swingRot.add(inner); inner.add(holder);
 
   const built = buildPickaxe(THREE, M);
   const model = built.group;
-  inner.add(model);
+  holder.add(model);
   const fist = buildFist(THREE, M);
   fist.position.y = GRIP_Y;
   inner.add(fist);
@@ -146,7 +181,7 @@ export function create(ctx) {
   let trailEmit = 0;
   const tipLocal = new THREE.Vector3(0, 0.8 - 0.09, 0.33);  // pick point (spec space)
   const midLocal = new THREE.Vector3(0, 0.8 - 0.065, 0.285);
-  const trailColor = new THREE.Color('#ffd9a0');
+  const trailColor = new THREE.Color('#ffd9a0'); // follows the held item (rarity glow)
 
   function prepare(obj) {
     obj.traverse((o) => {
@@ -164,14 +199,106 @@ export function create(ctx) {
   }
   prepare(root);
 
+  // ------------------------------------------------------------------ held items (pickaxes + weapons)
+  // entry = { key, kind, id, group, head, glintMats, grip, tip, mid, style, trail, scale, twist, swapped }
+  const entries = new Map();
+  const ironEntry = { key: 'pickaxe:iron', kind: 'pickaxe', id: 'iron_pick', group: model, head: built.head, glintMats: [M.steel],
+    grip: GRIP_Y, tip: tipLocal, mid: midLocal, style: 'pick', trail: PICK_LOOK.iron_pick.trail, scale: 1, twist: 0, swapped: false };
+  entries.set(ironEntry.key, ironEntry);
+  let cur = ironEntry;
+  let pendingKey = null;
+
+  function swapGLB(entry, name) {
+    ctx.assets?.swapIn?.(name, entry.group).then((ok) => {
+      if (!ok) return;
+      entry.swapped = true;
+      // safety net: a GLB sword modelled with its edges along X instead of Z (older spec) is turned so the edge
+      // leads the slash. Measured in the item's own space, not through the viewmodel's rotations.
+      const glb = entry.group.children[0];
+      if (entry.kind === 'weapon' && weaponType(entry.id) === 'blade' && glb) {
+        entry.group.updateWorldMatrix(true, true);
+        const inv = entry.group.matrixWorld.clone().invert();
+        const box = new THREE.Box3(), b = new THREE.Box3(), mtx = new THREE.Matrix4();
+        glb.traverse((o) => {
+          if (!o.isMesh || !o.geometry) return;
+          if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+          box.union(b.copy(o.geometry.boundingBox).applyMatrix4(mtx.multiplyMatrices(inv, o.matrixWorld)));
+        });
+        const size = box.getSize(new THREE.Vector3());
+        if (size.x > size.z * 1.4) glb.rotation.y += Math.PI / 2;
+      }
+      prepare(entry.group);
+      applyCards();
+    }).catch(() => {});
+  }
   // optional Blender GLB (docs/MODELS.md 'pickaxe')
-  let swapped = false;
-  ctx.assets?.swapIn?.('pickaxe', model).then((ok) => {
-    if (!ok) return;
-    swapped = true;
-    prepare(model);
-    applyCards();
-  }).catch(() => {});
+  swapGLB(ironEntry, 'pickaxe');
+
+  function entryFor(key) {
+    if (entries.has(key)) return entries.get(key);
+    const [kind, id] = key.split(':');
+    let e;
+    if (kind === 'pickaxe') {
+      const VM = makeVariantMaterials(THREE, M, id);
+      const b = buildPickaxe(THREE, VM, id);
+      const pid = `${id}_pick`;
+      e = { key, kind, id: pid, group: b.group, head: b.head, glintMats: [VM.steel], grip: GRIP_Y, tip: tipLocal, mid: midLocal, style: 'pick',
+        trail: PICK_LOOK[pid]?.trail || '#ffd9a0', scale: 1, twist: 0, swapped: false, glbName: `pickaxe_${id}` };
+    } else {
+      const w = buildWeapon(THREE, id, M);
+      e = { key, kind, id, group: w.group, head: null, glintMats: w.glintMats, grip: 0, tip: w.tip, mid: w.mid, style: w.type === 'hammer' ? 'smash' : 'slash',
+        trail: w.trail || WEAPON_LOOK[id]?.trail || '#ffffff', scale: w.scale || 1, twist: w.twist || 0, swapped: false, glbName: `weapon_${id}` };
+    }
+    prepare(e.group);
+    entries.set(key, e);
+    swapGLB(e, e.glbName);
+    return e;
+  }
+
+  /** What should be in the hand: the equipped weapon in The Deep, else the equipped pickaxe. */
+  function desiredKey() {
+    const zone = ctx.zones?.current ?? 'mine';
+    if (zone === 'arena') {
+      const w = weaponDef();
+      if (w?.id && WEAPONS[w.id]) return `weapon:${w.id}`;
+    }
+    let pid = 'iron_pick';
+    try { pid = ctx.actions.equippedPickaxe?.()?.id || 'iron_pick'; } catch { /* default */ }
+    const v = pickVariant(pid);
+    return v === 'iron' || !PICK_VARIANTS[v] ? ironEntry.key : `pickaxe:${v}`;
+  }
+
+  function resetGlint(e) {
+    for (const m of e.glintMats) if (m.userData.baseEm) { m.emissive.copy(m.userData.baseEm); m.emissiveIntensity = m.userData.baseEI; }
+  }
+
+  function applyHeld(key) {
+    let e;
+    try { e = entryFor(key); } catch (err) { console.error('[pickaxe] could not build', key, err); e = ironEntry; }
+    pendingKey = null;
+    if (e === cur) return;
+    resetGlint(cur);
+    glint = 0;
+    holder.remove(cur.group);
+    holder.add(e.group);
+    cur = e;
+    holder.scale.setScalar(e.scale);
+    holder.rotation.y = e.twist;
+    inner.position.y = -e.grip * e.scale;
+    fist.position.y = e.grip * e.scale;
+    extras.visible = e.kind === 'pickaxe';
+    trailColor.set(e.trail);
+    for (const h of trailHist) h.life = 0;
+    for (const m of e.glintMats) if (!m.userData.baseEm) { m.userData.baseEm = m.emissive.clone(); m.userData.baseEI = m.emissiveIntensity; }
+  }
+
+  /** Swap now when holstered (panel open, zone fade) or `instant`; otherwise holster → swap → draw. */
+  function syncHeld(instant = false) {
+    const k = desiredKey();
+    if (k === cur.key) { pendingKey = null; return; }
+    if (instant || !started || draw > 0.9) applyHeld(k);
+    else pendingKey = k;
+  }
 
   // ------------------------------------------------------------------ state
   let holding = false;
@@ -179,7 +306,7 @@ export function create(ctx) {
   let cooldown = 0;
   let swingIndex = 0;
   // current swing
-  const sw = { active: false, t: 0, total: 0.5, impactT: 0.16, impactDone: false, hit: false, hitstop: 0, hsLeft: 0, power: 1, broke: false };
+  const sw = { active: false, t: 0, total: 0.5, impactT: 0.16, impactDone: false, hit: false, hitstop: 0, hsLeft: 0, power: 1, broke: false, style: 'pick', arena: false, sfx: false };
   let draw = 1; // 1 = holstered (below screen), 0 = ready
   let started = false;
   let time = 0;
@@ -190,6 +317,7 @@ export function create(ctx) {
   let echoFlash = 0;
   let heavyScale = 1;
   let glint = 0;
+  let glintOn = false;
   const glintColor = new THREE.Color('#ff7a2a');
 
   events.on('game:start', () => { started = true; });
@@ -205,7 +333,12 @@ export function create(ctx) {
   window.addEventListener('blur', () => { holding = false; });
 
   const mods = () => ctx.cards?.getModifiers?.() || { swingSpeed: 1 };
-  function interval() { return PLAYER.swingInterval / Math.max(0.1, mods().swingSpeed || 1); }
+  function weaponDef() { try { return ctx.actions.equippedWeapon?.() || UNARMED; } catch { return UNARMED; } }
+  const inArena = () => (ctx.zones?.current ?? 'mine') === 'arena';
+  function interval() {
+    if (inArena()) return Math.max(0.15, weaponDef().cooldown || UNARMED.cooldown);
+    return PLAYER.swingInterval / Math.max(0.1, mods().swingSpeed || 1);
+  }
 
   function swing() {
     const zz = ctx.zones?.current ?? 'mine';
@@ -217,14 +350,20 @@ export function create(ctx) {
     sw.active = true;
     sw.t = 0;
     sw.total = total;
-    sw.impactT = Math.min(PLAYER.impactDelay, total * 0.45);
+    sw.style = cur.style;
+    sw.impactT = sw.style === 'smash' ? clamp(total * 0.36, 0.2, 0.36)
+      : sw.style === 'slash' ? clamp(total * 0.32, 0.14, 0.28)
+        : Math.min(PLAYER.impactDelay, total * 0.45);
     sw.impactDone = false;
     sw.hit = false;
     sw.hitstop = 0;
     sw.hsLeft = 0;
     sw.broke = false;
+    sw.arena = inArena();
+    sw.sfx = false;
     trailEmit = 0;
-    events.emit('player:swing', { swingIndex: swingIndex++ });
+    if (sw.arena) events.emit('player:attack', { swingIndex: swingIndex++, weapon: weaponDef()?.id ?? null });
+    else events.emit('player:swing', { swingIndex: swingIndex++ });
     return true;
   }
 
@@ -245,6 +384,7 @@ export function create(ctx) {
       p.kick?.(-0.012, 0.006, 0.01);
       return;
     }
+    if (zone === 'arena') { arenaFeel(r, p); return; }
     // ---- how heavy did that feel?
     const rock = state.rock;
     const broke = rock.phase !== 'intact';
@@ -269,6 +409,27 @@ export function create(ctx) {
     recoil.v += 5 + 3 * Math.min(power, 3);
   }
 
+  /** Hit feel in The Deep: only the playerAttack result { hit, kills, damage, crit } — never the mine rock's state.
+   *  Light shake on a hit; crit (set on kills) gets the heavier hit-stop + FOV punch; the hammer lands a bit heavier. */
+  function arenaFeel(r, p) {
+    const heavy = sw.style === 'smash' || HEAVY_WEAPONS.has(cur.id);
+    const crit = !!r.crit;
+    const power = (crit ? 1.6 : 1) * (heavy ? 1.3 : 1);
+    sw.power = power;
+    sw.broke = false;
+    sw.hitstop = crit ? (heavy ? 0.085 : 0.072) : (heavy ? 0.05 : 0.04);
+    sw.hitstop = Math.min(sw.hitstop, (sw.total - sw.impactT) * 0.4);
+    sw.hsLeft = sw.hitstop;
+    vibrate = crit ? 1 : 0.6;
+    p.shake?.((crit ? 0.026 : 0.012) * (heavy ? 1.35 : 1), crit ? 0.2 : 0.12);
+    if (crit) p.punchFov?.(heavy ? -1.8 : -1.3);
+    glint = crit ? 0.95 : 0.5;
+    glintColor.set(crit ? '#ff7a2a' : cur.trail);
+    const kp = (crit ? 0.022 : 0.012) * (heavy ? 1.25 : 1);
+    p.kick?.(-kp, (Math.random() - 0.5) * kp * 0.6, (Math.random() < 0.5 ? -1 : 1) * kp * 0.35);
+    recoil.v += crit ? 7 : 4;
+  }
+
   // ------------------------------------------------------------------ cards → looks
   function applyCards() {
     const eq = ctx.cards?.equippedCards?.() || [];
@@ -285,39 +446,50 @@ export function create(ctx) {
     M.steel.color.set(lv.heavy_head ? '#c9ced8' : '#ffffff');
   }
   events.on('cards:changed', applyCards);
-  events.on('save:loaded', applyCards);
+  events.on('save:loaded', () => { applyCards(); syncHeld(true); });
+  events.on('gear:changed', () => syncHeld(false));
+  events.on('zone:enter', () => syncHeld(true));
   events.on('rock:hit', (e) => { if (e.source === 'echo') { echoFlash = 1; ctx.player?.kick?.(-0.01, 0, 0.012); ctx.player?.shake?.(0.02, 0.12); } });
 
   // ------------------------------------------------------------------ animation
   function setPose(a, b, k) { for (let i = 0; i < 6; i++) pose[i] = a[i] + (b[i] - a[i]) * k; }
 
   function swingPose(dt) {
-    if (!sw.active) { setPose(P_REST, P_REST, 0); return; }
+    const S = STYLES[sw.active ? sw.style : cur.style] || STYLES.pick;
+    if (!sw.active) { setPose(S.rest, S.rest, 0); return; }
     // hit-stop: the pose freezes (time doesn't advance for the animation) while the cooldown keeps ticking
     if (sw.hsLeft > 0) {
       sw.hsLeft -= dt;
-      setPose(P_IMPACT, P_IMPACT, 0);
+      setPose(S.impact, S.impact, 0);
       return;
     }
     sw.t += dt;
     const t = sw.t, I = sw.impactT, D = sw.total;
-    const W = I * 0.56;
+    const W = I * S.windK;
+    if (sw.arena && !sw.sfx && t >= W * 0.85) {
+      // The Deep: the weapon's slash sound as the strike starts (instead of the pickaxe whoosh)
+      sw.sfx = true;
+      const wid = weaponDef()?.id ?? null;
+      try { ctx.audio?.play?.('slash', { heavy: HEAVY_WEAPONS.has(wid) }); } catch { /* audio is optional */ }
+    }
     if (t < W) {
-      setPose(P_REST, P_WIND, easeOutCubic(t / W));
+      setPose(S.rest, S.wind, easeOutCubic(t / W));
     } else if (t < I) {
-      setPose(P_WIND, P_IMPACT, easeInCubic((t - W) / (I - W)));
+      setPose(S.wind, S.impact, easeInCubic((t - W) / (I - W)));
     } else {
-      if (!sw.impactDone) { impact(); if (sw.hsLeft > 0) { setPose(P_IMPACT, P_IMPACT, 0); return; } }
+      if (!sw.impactDone) { impact(); if (sw.hsLeft > 0) { setPose(S.impact, S.impact, 0); return; } }
       const rest = Math.max(0.05, D - I - sw.hitstop);
       const k = clamp((t - I) / rest, 0, 1);
-      if (sw.hit) {
-        setPose(P_IMPACT, P_REST, easeOutCubic(k));
+      if (sw.hit && sw.style === 'pick') {
+        setPose(S.impact, S.rest, easeOutCubic(k));
         const b = Math.sin(Math.min(1, k / 0.55) * Math.PI) * clamp(0.55 + 0.25 * sw.power, 0.6, 1.4);
-        for (let i = 0; i < 6; i++) pose[i] += P_BOUNCE[i] * b;
+        for (let i = 0; i < 6; i++) pose[i] += S.bounce[i] * b;
       } else {
-        const F = 0.38;
-        if (k < F) setPose(P_IMPACT, P_FOLLOW, easeOutCubic(k / F));
-        else setPose(P_FOLLOW, P_REST, easeInOutSine((k - F) / (1 - F)));
+        // weapons carry through the target even on a hit (a slash cuts through; the hammer follows into the ground)
+        const F = sw.style === 'pick' ? 0.38 : sw.hit ? 0.3 : 0.42;
+        if (k < F) setPose(S.impact, S.follow, easeOutCubic(k / F));
+        else setPose(S.follow, S.rest, easeInOutSine((k - F) / (1 - F)));
+        if (sw.hit) { const b = Math.sin(Math.min(1, k / 0.4) * Math.PI) * 0.6; for (let i = 0; i < 6; i++) pose[i] += S.bounce[i] * b; }
       }
       if (k >= 1) sw.active = false;
     }
@@ -325,12 +497,16 @@ export function create(ctx) {
 
   const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
   function updateTrail(dt) {
-    const emitting = sw.active && sw.t > sw.impactT * 0.72 && sw.t < sw.impactT + (sw.hit ? 0.02 : 0.12) && sw.hsLeft <= 0;
-    for (const h of trailHist) h.life = Math.max(0, h.life - dt * 9);
+    const S = STYLES[sw.style] || STYLES.pick;
+    const weapon = sw.style !== 'pick';
+    const from = sw.impactT * (weapon ? 0.68 : 0.72);
+    const until = sw.impactT + (weapon ? (sw.hit ? 0.07 : 0.12) : (sw.hit ? 0.02 : 0.12));
+    const emitting = sw.active && sw.t > from && sw.t < until && sw.hsLeft <= 0;
+    for (const h of trailHist) h.life = Math.max(0, h.life - dt * S.trailDecay);
     if (emitting) {
       root.updateMatrixWorld(true);
-      tmpA.copy(tipLocal); model.localToWorld(tmpA); root.worldToLocal(tmpA);
-      tmpB.copy(midLocal); model.localToWorld(tmpB); root.worldToLocal(tmpB);
+      tmpA.copy(cur.tip); cur.group.localToWorld(tmpA); root.worldToLocal(tmpA);
+      tmpB.copy(cur.mid); cur.group.localToWorld(tmpB); root.worldToLocal(tmpB);
       if (trailEmit === 0) for (const e of trailHist) { e.a.copy(tmpA); e.b.copy(tmpB); e.life = 0; }
       const h = trailHist[trailHead];
       h.a.copy(tmpA); h.b.copy(tmpB); h.life = 1;
@@ -343,7 +519,7 @@ export function create(ctx) {
       const o = i * 6;
       trailPos[o] = h.a.x; trailPos[o + 1] = h.a.y; trailPos[o + 2] = h.a.z;
       trailPos[o + 3] = h.b.x; trailPos[o + 4] = h.b.y; trailPos[o + 5] = h.b.z;
-      const l = h.life * h.life * h.life * 0.42;
+      const l = h.life * h.life * h.life * S.trail;
       if (l > 0.001) any = true;
       trailCol[o] = trailColor.r * l; trailCol[o + 1] = trailColor.g * l; trailCol[o + 2] = trailColor.b * l;
       trailCol[o + 3] = 0; trailCol[o + 4] = 0; trailCol[o + 5] = 0;
@@ -362,9 +538,10 @@ export function create(ctx) {
 
     swingPose(dt);
 
-    // ---- holster while a panel/overlay is up, draw on start
-    const wantDraw = started && !ctx.ui.isPanelOpen?.() ? 0 : 1;
-    draw += (wantDraw - draw) * damp(wantDraw ? 9 : 7, dt);
+    // ---- holster while a panel/overlay is up (or while swapping what's in the hand), draw on start
+    const wantDraw = started && !ctx.ui.isPanelOpen?.() && !pendingKey ? 0 : 1;
+    draw += (wantDraw - draw) * damp(wantDraw ? (pendingKey ? 14 : 9) : 7, dt);
+    if (pendingKey && draw > 0.9) applyHeld(pendingKey);
 
     // ---- feel layers on the rig
     const m = ctx.player?.motion;
@@ -375,10 +552,17 @@ export function create(ctx) {
     springStep(recoil, 0, 260, 18, dt);
     vibrate = Math.max(0, vibrate - dt * 9);
     echoFlash = Math.max(0, echoFlash - dt * 3);
-    if (glint > 0 || M.steel.emissiveIntensity > 0) {
+    if (glint > 0 || glintOn) {
       glint = Math.max(0, glint - dt * 3.2);
-      M.steel.emissive.copy(glintColor);
-      M.steel.emissiveIntensity = glint * glint * 1.4;
+      const g2 = glint * glint;
+      for (const m of cur.glintMats) {
+        if (!m.userData.baseEm) { m.userData.baseEm = m.emissive.clone(); m.userData.baseEI = m.emissiveIntensity; }
+        const base = m.userData.baseEm;
+        const dark = base.r + base.g + base.b < 0.01;
+        m.emissive.copy(base).lerp(glintColor, dark ? 1 : Math.min(1, g2 * 1.5));
+        m.emissiveIntensity = dark ? g2 * 1.4 : m.userData.baseEI + g2 * 1.4;
+      }
+      glintOn = glint > 0;
     }
 
     const breathe = Math.sin(time * 1.7);
@@ -405,12 +589,19 @@ export function create(ctx) {
       pose[2] + P_HOLSTER[2] * dk,
     );
     pivot.rotation.set(P_HOLSTER[3] * dk, P_HOLSTER[4] * dk, P_HOLSTER[5] * dk);
-    swingRot.rotation.set(pose[3] + recoil.x * 0.03, pose[4], pose[5]);
+    const S = STYLES[sw.active ? sw.style : cur.style] || STYLES.pick;
+    if (S.rot === 'swing') {
+      handRot.rotation.set(0, 0, 0);
+      swingRot.rotation.set(pose[3] + recoil.x * 0.03, pose[4], pose[5]);
+    } else {
+      handRot.rotation.set(pose[3] + recoil.x * 0.02, pose[4], pose[5]);
+      swingRot.rotation.set(0, 0, 0);
+    }
     pickRoot.rotation.set(-TUNE.tilt, TUNE.yaw, TUNE.roll, 'YZX');
     root.visible = draw < 0.98;
 
     // ---- card looks that animate
-    if (!swapped) built.head.scale.setScalar(lerp(built.head.scale.x, heavyScale, damp(10, dt)));
+    if (cur.head && !cur.swapped) cur.head.scale.setScalar(lerp(cur.head.scale.x, heavyScale, damp(10, dt)));
     if (lenses[0].visible) lensMat.emissiveIntensity = 1.6 + 0.9 * Math.sin(time * 4.2);
     if (echoRing.visible) {
       const every = mods().echoEvery || 0;
@@ -421,10 +612,14 @@ export function create(ctx) {
     updateTrail(dt);
   }
 
+  syncHeld(true);
+
   return {
     swing, update,
     object3D: root,
     model,
+    held: () => ({ key: cur.key, kind: cur.kind, id: cur.id, group: cur.group, style: cur.style, swapped: cur.swapped }),
+    setHeld: (key) => applyHeld(key), // debug: force an item into the hand ('pickaxe:cobalt', 'weapon:void_hammer')
     isHolding: () => holding,
     isSwinging: () => sw.active,
     tune: TUNE,
