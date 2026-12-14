@@ -34,7 +34,7 @@ const CSS = `
 #bv-xh.focus .t, #bv-xh.focus .b, #bv-xh.focus .l, #bv-xh.focus .r { opacity: 0; }
 @keyframes bv-xh-pulse { 50% { transform: scale(1.22); box-shadow: 0 0 18px rgba(255,210,94,0.95), inset 0 0 10px rgba(255,210,94,0.6); } }
 #bv-hm { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; --hc: #fff; }
-#bv-hm i { position: absolute; width: 2px; height: 9px; left: -1px; top: -4.5px; background: var(--hc); box-shadow: 0 0 3px rgba(0,0,0,0.8), 0 0 6px var(--hc); border-radius: 1px; }
+#bv-hm i { position: absolute; width: 3px; height: 10px; left: -1.5px; top: -5px; background: var(--hc); box-shadow: 0 0 3px rgba(0,0,0,0.8), 0 0 6px var(--hc); border-radius: 1px; }
 #bv-hm i:nth-child(1) { transform: rotate(45deg) translateY(-13px); } #bv-hm i:nth-child(2) { transform: rotate(135deg) translateY(-13px); }
 #bv-hm i:nth-child(3) { transform: rotate(225deg) translateY(-13px); } #bv-hm i:nth-child(4) { transform: rotate(315deg) translateY(-13px); }
 
@@ -124,11 +124,12 @@ const CSS = `
 #bv-echo.ready .ep { background: #c8fbff; box-shadow: 0 0 10px #5fe8ff; animation: bv-rk-pulse 0.5s ease-in-out infinite; }
 
 /* ---------------------------------------------------------------- key hints */
-#bv-keys { position: absolute; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 5px; align-items: flex-end; font-size: 12px; color: var(--bv-muted);
-  text-shadow: 0 1px 3px #000; opacity: 0.85; }
-#bv-keys div { display: flex; align-items: center; gap: 7px; }
-#bv-keys .kc { display: inline-flex; justify-content: center; min-width: 20px; padding: 1px 6px; border: 1px solid rgba(255,255,255,0.32); border-bottom-width: 2px; border-radius: 3px;
-  color: var(--bv-text); background: rgba(12,10,9,0.6); font-size: 11px; font-weight: 600; }
+#bv-keys { position: absolute; right: 14px; bottom: 12px; display: flex; gap: 12px; align-items: center; font-size: 11px; color: var(--bv-muted);
+  padding: 5px 10px; background: rgba(10,8,7,0.62); border-radius: 3px; text-shadow: 0 1px 2px #000; transition: opacity 1.2s; }
+#bv-keys.quiet { opacity: 0.45; }
+#bv-keys div { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+#bv-keys .kc { display: inline-flex; justify-content: center; min-width: 16px; padding: 0 5px; border: 1px solid rgba(255,255,255,0.32); border-bottom-width: 2px; border-radius: 3px;
+  color: var(--bv-text); background: rgba(255,255,255,0.06); font-size: 10px; font-weight: 700; line-height: 15px; }
 
 #bv-hud.panel #bv-xh, #bv-hud.panel #bv-hm, #bv-hud.panel #bv-prompt { opacity: 0 !important; }
 #bv-hud.panel #bv-keys, #bv-hud.panel #bv-rock { opacity: 0.35; }
@@ -193,7 +194,7 @@ export function create(ctx) {
   const dock = el('div', { id: 'bv-dock' }, mach, echo, eqh, eq);
 
   // ------------------------------------------------------------------ key hints
-  const kh = (k, t) => el('div', el('span', t), el('span.kc', k));
+  const kh = (k, t) => el('div', el('span.kc', k), el('span', t));
   const keys = el('div', { id: 'bv-keys' }, kh('E', 'Interact'), kh('Tab', 'Cards'), kh('Shift', 'Sprint'), kh('Esc', 'Pause'));
 
   hud.append(rock, res, dock, keys, prompt, hm, xh);
@@ -215,6 +216,7 @@ export function create(ctx) {
   let fillIntro = 1;
   let echoKey = -1;
   let machAcc = 1, machKey = '';
+  let keysQuiet = false;
   let t = 0;
 
   events.on('game:start', () => { started = true; hud.classList.remove('prestart'); });
@@ -270,7 +272,11 @@ export function create(ctx) {
     popup(gold, `${delta > 0 ? '+' : '−'}${fmt.int(Math.abs(delta))}`, delta < 0);
     if (delta > 0) bump(gold);
   });
-  events.on('shards:changed', ({ delta }) => { if (delta) { shard.pend += delta; } });
+  events.on('shards:changed', ({ delta }) => {
+    if (!delta) return;
+    if (delta < 0) { if (delta <= -1) popup(shard, `−${fmt.int(-delta)}`, true); return; }
+    shard.pend += delta;
+  });
 
   // ------------------------------------------------------------------ equipped cards
   let eqKey = '';
@@ -459,7 +465,12 @@ export function create(ctx) {
     updateRock(dt);
     updateEcho();
     machAcc += dt;
-    if (machAcc > 0.25) { machAcc = 0; updateMachines(); }
+    if (machAcc > 0.25) {
+      machAcc = 0;
+      updateMachines();
+      const quiet = (state.stats?.playTime || 0) > 90;
+      if (quiet !== keysQuiet) { keysQuiet = quiet; keys.classList.toggle('quiet', quiet); }
+    }
   }
 
   function start() { renderCards(true); updateMachines(); }

@@ -8,6 +8,7 @@
 //   ctx.player.shake(intensity, duration)  trauma-style camera shake. Stackable; intensity ≈ meters of jolt
 //                                          (0.02 light tap · 0.08 heavy hit · 0.3 layer break). Rotational + positional.
 //   ctx.player.kick(pitch, yaw, roll)      directional camera punch (radians) that springs back — used by the pickaxe.
+//   ctx.player.punchFov(deg)               brief FOV punch (negative = zoom in) that springs back.
 //   ctx.player.motion                      read-only feel state for the viewmodel/HUD: { speed, speed01, sprint01,
 //                                          grounded, bobPhase, bobAmount, yawVel, pitchVel, land }
 // Collides with enabled ctx.colliders (circles, radius may change at runtime) and LAYOUT.walkRadius.
@@ -50,6 +51,7 @@ export function create(ctx) {
   let roll = 0;
   const land = { x: 0, v: 0 };
   const kickP = { x: 0, v: 0 }, kickY = { x: 0, v: 0 }, kickR = { x: 0, v: 0 };
+  const fovKick = { x: 0, v: 0 };
   let lastStep = 0;
 
   // stackable trauma shake: fixed pool, no allocation per call
@@ -150,6 +152,8 @@ export function create(ctx) {
   }
 
   function kick(p = 0, y = 0, r = 0) { kickP.v += p; kickY.v += y; kickR.v += r; }
+  /** Brief FOV punch in degrees (negative = zoom in) that springs back — for heavy impacts. */
+  function punchFov(deg = -1.5) { fovKick.v += deg * 14; }
 
   // ------------------------------------------------------------------ update
   function update(dt) {
@@ -187,7 +191,7 @@ export function create(ctx) {
     if (!grounded) {
       vel.y -= GRAVITY * dt;
       position.y += vel.y * dt;
-      if (position.y <= 0) {
+      if (position.y <= 0 && vel.y < 0) {
         const impact = clamp(-vel.y / 7, 0, 1);
         position.y = 0; vel.y = 0; grounded = true;
         land.v -= 0.9 + impact * 1.6;
@@ -241,12 +245,14 @@ export function create(ctx) {
     springStep(kickP, 0, 220, 22, dt);
     springStep(kickY, 0, 220, 22, dt);
     springStep(kickR, 0, 220, 22, dt);
+    springStep(fovKick, 0, 160, 16, dt);
     motion.land = land.x;
 
     // sprint FOV
     const fovTarget = baseFov + SPRINT_FOV * motion.sprint01 * clamp(speed / PLAYER.sprintSpeed, 0, 1);
     fov += (fovTarget - fov) * damp(6, dt);
-    if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+    const fovNow = fov + fovKick.x;
+    if (Math.abs(camera.fov - fovNow) > 0.01) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
 
     // ---- compose camera: stable eye + bob + landing + shake
     const p = motion.bobPhase, b = motion.bobAmount;
@@ -289,6 +295,6 @@ export function create(ctx) {
     getYaw: () => yaw,
     getPitch: () => pitch,
     getVelocity: () => vel,
-    shake, kick,
+    shake, kick, punchFov,
   };
 }

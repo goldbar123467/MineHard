@@ -145,7 +145,7 @@ export function create(ctx) {
   let trailHead = 0;
   let trailEmit = 0;
   const tipLocal = new THREE.Vector3(0, 0.8 - 0.09, 0.33);  // pick point (spec space)
-  const midLocal = new THREE.Vector3(0, 0.8 - 0.05, 0.25);
+  const midLocal = new THREE.Vector3(0, 0.8 - 0.065, 0.285);
   const trailColor = new THREE.Color('#ffd9a0');
 
   function prepare(obj) {
@@ -189,6 +189,8 @@ export function create(ctx) {
   const pose = new Float64Array(6);
   let echoFlash = 0;
   let heavyScale = 1;
+  let glint = 0;
+  const glintColor = new THREE.Color('#ff7a2a');
 
   events.on('game:start', () => { started = true; });
   let lastClose = -1e9;
@@ -253,6 +255,9 @@ export function create(ctx) {
     vibrate = 1;
     p.shake?.(clamp(0.016 * power, 0.012, 0.11), 0.12 + 0.05 * Math.min(power, 3));
     if (broke) p.shake?.(0.09, 0.5);
+    if (r.crit || r.veinShatter || broke) p.punchFov?.(r.veinShatter || broke ? -2.6 : -1.6);
+    glint = r.veinShatter ? 1 : r.crit ? 0.85 : r.weak ? 0.6 : 0;
+    glintColor.set(r.veinShatter ? '#ffe680' : r.crit ? '#ff7a2a' : '#ffc040');
     const kp = clamp(0.016 * power, 0.01, 0.07);
     p.kick?.(-kp, (Math.random() - 0.5) * kp * 0.6, (Math.random() < 0.5 ? -1 : 1) * kp * 0.35);
     recoil.v += 5 + 3 * Math.min(power, 3);
@@ -315,7 +320,7 @@ export function create(ctx) {
   const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
   function updateTrail(dt) {
     const emitting = sw.active && sw.t > sw.impactT * 0.72 && sw.t < sw.impactT + (sw.hit ? 0.02 : 0.12) && sw.hsLeft <= 0;
-    for (const h of trailHist) h.life = Math.max(0, h.life - dt * 7);
+    for (const h of trailHist) h.life = Math.max(0, h.life - dt * 9);
     if (emitting) {
       root.updateMatrixWorld(true);
       tmpA.copy(tipLocal); model.localToWorld(tmpA); root.worldToLocal(tmpA);
@@ -332,7 +337,7 @@ export function create(ctx) {
       const o = i * 6;
       trailPos[o] = h.a.x; trailPos[o + 1] = h.a.y; trailPos[o + 2] = h.a.z;
       trailPos[o + 3] = h.b.x; trailPos[o + 4] = h.b.y; trailPos[o + 5] = h.b.z;
-      const l = h.life * h.life * 0.55;
+      const l = h.life * h.life * h.life * 0.42;
       if (l > 0.001) any = true;
       trailCol[o] = trailColor.r * l; trailCol[o + 1] = trailColor.g * l; trailCol[o + 2] = trailColor.b * l;
       trailCol[o + 3] = 0; trailCol[o + 4] = 0; trailCol[o + 5] = 0;
@@ -364,6 +369,11 @@ export function create(ctx) {
     springStep(recoil, 0, 260, 18, dt);
     vibrate = Math.max(0, vibrate - dt * 9);
     echoFlash = Math.max(0, echoFlash - dt * 3);
+    if (glint > 0 || M.steel.emissiveIntensity > 0) {
+      glint = Math.max(0, glint - dt * 3.2);
+      M.steel.emissive.copy(glintColor);
+      M.steel.emissiveIntensity = glint * glint * 1.4;
+    }
 
     const breathe = Math.sin(time * 1.7);
     const sprintPose = spr * (1 - swingK * 0.8);
@@ -371,14 +381,14 @@ export function create(ctx) {
     const hs = (sw.hsLeft > 0 ? 1 : 0) * vib;
 
     rig.position.set(
-      TUNE.hand[0] + Math.sin(ph) * 0.02 * bob + swayYaw.x * 0.22 + noise1(time * 60, 11) * hs + sprintPose * 0.04,
-      TUNE.hand[1] + breathe * 0.005 - Math.abs(Math.cos(ph)) * 0.024 * bob + swayPitch.x * 0.18 + (m?.land || 0) * 0.16 - sprintPose * 0.07 + noise1(time * 60, 12) * hs,
-      TUNE.hand[2] + sprintPose * 0.05,
+      TUNE.hand[0] + Math.sin(ph) * 0.02 * bob + swayYaw.x * 0.22 + noise1(time * 60, 11) * hs + sprintPose * 0.03,
+      TUNE.hand[1] + breathe * 0.005 - Math.abs(Math.cos(ph)) * 0.024 * bob + swayPitch.x * 0.18 + (m?.land || 0) * 0.16 - sprintPose * 0.035 + noise1(time * 60, 12) * hs,
+      TUNE.hand[2] + sprintPose * 0.03,
     );
     rig.rotation.set(
-      swayPitch.x * 0.9 + breathe * 0.008 + sprintPose * 0.38 + recoil.x * 0.012,
+      swayPitch.x * 0.9 + breathe * 0.008 + sprintPose * 0.16 + recoil.x * 0.012,
       swayYaw.x + Math.sin(ph) * 0.02 * bob,
-      -swayYaw.x * 0.5 + Math.sin(ph) * 0.03 * bob - sprintPose * 0.22,
+      -swayYaw.x * 0.5 + Math.sin(ph) * 0.03 * bob - sprintPose * 0.12,
     );
 
     // swing + holster offsets on the pivot

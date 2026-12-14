@@ -4,7 +4,9 @@
 //   `group` follows docs/MODELS.md 'pickaxe': origin at the grip (bottom of the handle), handle along +Y
 //   (0.9 m), head crosses the top at y≈0.8 along Z — sharp pick point toward +Z, flat chisel toward −Z,
 //   head length 0.62. `head` is the steel head sub-group (scaled by the Heavy Head card).
-// buildHand(THREE) → Group: a leather work glove wrapped around the handle at the grip point + forearm.
+// buildFist(THREE, M) → gloved fist around the grip · buildForearm(THREE, M, dir) → sleeve in camera space.
+
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const STEEL_DARK = [0.36, 0.37, 0.4];
 const STEEL_MID = [0.62, 0.64, 0.68];
@@ -139,13 +141,13 @@ const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[
 
 export function makeMaterials(THREE) {
   return {
-    wood: new THREE.MeshStandardMaterial({ color: '#c9a582', map: woodTexture(THREE), roughness: 0.68, metalness: 0.0 }),
+    wood: new THREE.MeshStandardMaterial({ color: '#e2bf96', map: woodTexture(THREE), roughness: 0.64, metalness: 0.0 }),
     leather: new THREE.MeshStandardMaterial({ color: '#5a3520', map: leatherTexture(THREE), roughness: 0.82, metalness: 0.0 }),
     wrap: new THREE.MeshStandardMaterial({ color: '#3d2416', map: leatherTexture(THREE), roughness: 0.78, metalness: 0.0 }),
     steel: new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.3, metalness: 0.92 }),
-    iron: new THREE.MeshStandardMaterial({ color: '#4a4c52', roughness: 0.48, metalness: 0.85 }),
+    iron: new THREE.MeshStandardMaterial({ color: '#767a82', roughness: 0.42, metalness: 0.85 }),
     brass: new THREE.MeshStandardMaterial({ color: '#c99a45', roughness: 0.3, metalness: 1.0 }),
-    glove: new THREE.MeshStandardMaterial({ color: '#8a5a33', map: leatherTexture(THREE), roughness: 0.86, metalness: 0.0 }),
+    glove: new THREE.MeshStandardMaterial({ color: '#6e4527', map: leatherTexture(THREE), roughness: 0.8, metalness: 0.0 }),
     gloveDark: new THREE.MeshStandardMaterial({ color: '#4e301c', map: leatherTexture(THREE), roughness: 0.9, metalness: 0.0 }),
     sleeve: new THREE.MeshStandardMaterial({ color: '#39404a', roughness: 0.95, metalness: 0.0 }),
     stitch: new THREE.MeshStandardMaterial({ color: '#d8c49a', roughness: 0.9 }),
@@ -220,7 +222,7 @@ export function buildPickaxe(THREE, M) {
   group.add(head);
 
   // collar / eye block
-  const collarGeo = new THREE.BoxGeometry(0.074, 0.13, 0.1, 1, 2, 1);
+  const collarGeo = new RoundedBoxGeometry(0.074, 0.13, 0.1, 2, 0.009);
   const collar = new THREE.Mesh(collarGeo, M.iron);
   head.add(collar);
   // chamfer look: thin bevel plates top & bottom
@@ -297,32 +299,45 @@ export function buildFist(THREE, M) {
   fist.name = 'fist';
   const R = 0.026;
   const back = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), M.glove);
-  back.scale.set(0.034, 0.058, 0.05);
-  back.position.set(-0.03, -0.004, 0.004);
+  back.scale.set(0.04, 0.062, 0.052);
+  back.position.set(-0.034, -0.004, 0.006);
   fist.add(back);
-  const fingerGeo = new THREE.TorusGeometry(R + 0.011, 0.0124, 7, 14, Math.PI * 1.3);
-  const knuckleGeo = new THREE.SphereGeometry(0.0128, 8, 6);
+  // four curled fingers: each wraps from the back of the hand (−X) round the pick side (+Z) to the near side (+X),
+  // ending in a rounded fingertip that faces the camera
+  const ARC = Math.PI * 1.18, START = -Math.PI * 0.18, RR = R + 0.012;
+  const fingerGeo = new THREE.TorusGeometry(RR, 0.0148, 8, 14, ARC);
+  const tipGeo = new THREE.SphereGeometry(0.0146, 10, 8);
+  const knuckleGeo = new THREE.SphereGeometry(0.0155, 8, 6);
   for (let i = 0; i < 4; i++) {
-    const y = 0.036 - i * 0.0235;
+    const y = 0.034 - i * 0.0225;
+    const sc = 1 - i * 0.035;
     const f = new THREE.Mesh(fingerGeo, M.glove);
     f.rotation.x = Math.PI / 2;
-    f.rotation.z = -Math.PI * 0.66;
+    f.rotation.z = START;
     f.position.y = y;
-    f.scale.set(1.1 - i * 0.03, 0.95 - i * 0.03, 1);
+    f.scale.set(1.1 * sc, 0.95 * sc, 1);
     fist.add(f);
+    const tip = new THREE.Mesh(tipGeo, M.glove);
+    tip.position.set(Math.cos(START) * RR * 1.1 * sc, y, Math.sin(START) * RR * 0.95 * sc);
+    tip.scale.set(1, 0.95, 1.05);
+    fist.add(tip);
     const k = new THREE.Mesh(knuckleGeo, M.glove);
-    k.position.set(-0.022, y, 0.036);
+    k.position.set(-0.03, y, 0.026);
     fist.add(k);
   }
   // stitched seam across the knuckles
   const seam = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.09, 0.004), M.stitch);
-  seam.position.set(-0.033, 0.0, 0.04);
+  seam.position.set(-0.042, 0.0, 0.03);
   fist.add(seam);
-  // thumb wrapping over the index finger on the near-left side
-  const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.0128, 0.04, 4, 8), M.glove);
-  thumb.position.set(0.01, 0.052, -0.03);
-  thumb.rotation.set(0.0, 0.6, 1.25);
+  // thumb: from the heel of the palm across the near side, pressing over the index + middle fingers
+  const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.0138, 0.042, 4, 10), M.glove);
+  thumb.position.set(0.039, 0.036, -0.024);
+  thumb.rotation.set(-1.05, 0.0, 0.42);
   fist.add(thumb);
+  const thumbBase = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), M.glove);
+  thumbBase.scale.set(0.9, 1.25, 1);
+  thumbBase.position.set(0.026, 0.012, -0.044);
+  fist.add(thumbBase);
   fist.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
   return fist;
 }
