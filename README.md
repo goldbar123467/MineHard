@@ -84,6 +84,11 @@ resolution, the game switches to Low on the spot and remembers it.
 
 The dev server picks new files up on reload; `npm run build` inlines them into the single file.
 
+## Where it's headed
+
+The end goal — an 8-player game with a shared hub, one mine room per player, extra unlockable rooms and a monster
+open world — is described in [docs/VISION.md](docs/VISION.md) (with the rough sketch). Not built yet.
+
 ## Project layout
 
 See `docs/ARCHITECTURE.md`. Short version: `src/core` (shared state, balance data, combat, progression, save),
