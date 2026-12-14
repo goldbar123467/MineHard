@@ -452,7 +452,7 @@ export const MARKET = {
 
 // ---------------------------------------------------------------- The Deep: monster rounds
 export const MONSTERS = {
-  crawler: { name: 'Cave Crawler', hp: 22, damage: 6, speed: 3.4, attackRange: 1.3, attackCooldown: 0.9, radius: 0.45, gold: 3, shards: 4, fromRound: 1 },
+  crawler: { name: 'Cave Crawler', hp: 20, damage: 6, speed: 3.4, attackRange: 1.3, attackCooldown: 0.9, radius: 0.45, gold: 3, shards: 4, fromRound: 1 },
   brute:   { name: 'Rock Brute', hp: 90, damage: 16, speed: 1.7, attackRange: 1.9, attackCooldown: 1.6, radius: 0.8, gold: 10, shards: 12, fromRound: 3 },
   wraith:  { name: 'Shaft Wraith', hp: 45, damage: 10, speed: 2.6, attackRange: 1.6, attackCooldown: 1.1, radius: 0.55, gold: 7, shards: 8, fromRound: 5, floats: true },
 };
@@ -462,7 +462,7 @@ export const ARENA = {
   roundBreak: 6,                         // seconds between rounds
   count: (round) => 4 + round * 2,       // monsters per round
   maxAlive: { low: 8, medium: 12, high: 16 },
-  hpScale: (round) => 1 + 0.12 * (round - 1),
+  hpScale: (round) => 1 + 0.1 * (round - 1),
   damageScale: (round) => 1 + 0.06 * (round - 1),
   mix: (round) => ({ crawler: 1, brute: round >= 3 ? 0.25 + 0.03 * round : 0, wraith: round >= 5 ? 0.2 + 0.02 * round : 0 }),
   roundBonusGold: (round) => 15 * round,

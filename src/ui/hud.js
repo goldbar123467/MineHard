@@ -12,6 +12,9 @@ import { layerDef, CARDS, RARITIES, VEINS_PER_LAYER, LAYERS, PLAYER, MAX_CARD_LE
 const CSS = `
 #bv-hud { position: absolute; inset: 0; pointer-events: none; transition: opacity 0.35s; }
 #bv-hud.prestart { opacity: 0; }
+/* The Deep has its own HUD at the top: hide the mine's objective + card dock, move tips down out of its way */
+body[data-zone="arena"] #bv-objective, body[data-zone="arena"] #bv-dock { display: none; }
+body[data-zone="arena"] #bv-tip:not(.low) { top: auto; bottom: 110px; }
 #bv-hud .tnum { font-variant-numeric: tabular-nums; }
 
 /* ---------------------------------------------------------------- crosshair */
@@ -149,7 +152,11 @@ function svg(html) { const d = document.createElement('span'); d.innerHTML = htm
 
 export function create(ctx) {
   // the rock bar / machine status belong to the mine; rooms show their own HUD
-  ctx.events.on('zone:enter', ({ id }) => { const r = document.getElementById('bv-rock'); if (r) r.style.display = id === 'mine' ? '' : 'none'; });
+  ctx.events.on('zone:enter', ({ id }) => {
+    const r = document.getElementById('bv-rock'); if (r) r.style.display = id === 'mine' ? '' : 'none';
+    document.body.dataset.zone = id;
+  });
+  document.body.dataset.zone = 'mine';
   /** Cards you own that could go into an empty slot (distinct kinds not already equipped). */
   function waitingCards() {
     const st = ctx.state;
