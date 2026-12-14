@@ -6,6 +6,39 @@
 > JS code disagree, the code wins. All balance numbers are exported to **`docs/roblox/balance.json`**
 > (regenerate with `node scripts/export-balance.mjs`) — never invent or retune numbers while porting.
 > Long-term direction (hub, extra rooms, monsters, battle area): `docs/VISION.md`.
+>
+> **Start with §0 (Phase 1): the map, the 8-player claim and the mining loop only.** Everything else comes after,
+> one iteration at a time.
+
+---
+
+## 0. BUILD THIS FIRST — Phase 1: map + 8-player claim + mining loop
+
+**Only these three things, playable and working, before anything else.** Everything after Phase 1 is added by
+iterating on a game that already runs.
+
+| Build now (Phase 1) | Not yet (later iterations) |
+|---|---|
+| **Map:** hub in the middle, 8 tunnels (spokes), 8 mining spaces — greybox first, Blender models once it plays | Forge, Sell Counter, Card Fuser (the hub just has empty spots reserved for them) |
+| **8-player claim:** 8-player servers, claim gate per space, one space per player, owner-only mining, leave/rejoin | Chests and cards, equip slots, upgrades |
+| **Mining loop:** pickaxe swing → server-validated hits → rock HP bar with 4 veins → rock splits → next, tougher layer rises with a random rarity rock type → ore shards counted | Auto-miners and machine pads |
+| **Minimal save:** rock tier/layer/HP + ore shards per player (DataStore, session lock), so rejoining continues where you left off | Tutorial, music/SFX polish, Crystal Core payoff, monsters, battle area, extra rooms |
+
+**Phase 1 rules** (all from `balance.json` / the JS reference): pickaxe base damage, swing cadence and reach
+(`player`), layer HP by depth + tier scaling (`layers`, `constants.TIER_HP_MULT`), 4 veins per layer, the
+random rock-type roll per save seed (`rockTypes`, `rockRarity`, port of `rockTypeKey`), ore shards per HP and
+break shards. **No cards yet** — so no damage multipliers: every swing deals the base damage (the starting
+pickaxe "always works" rule).
+
+**Phase 1 is done when** (test in Studio with Test → Clients and Servers, 8 players):
+1. All 8 players spawn in the hub, see the 8 tunnels, and each can claim a **different** free space; a 9th join is
+   impossible (server holds 8); claiming a taken space is refused.
+2. Each player mines **only their own** rock (other players' swings do nothing there); HP bar and veins update; the
+   first rock (120 HP) breaks after ~24 swings; the split plays and the next layer rises with its rock type name.
+3. Ore shards count up with every hit and on each break.
+4. A player leaves → their space resets and becomes free; they rejoin, claim any space, and their rock layer, HP
+   and shards are exactly as they left them.
+5. No errors in the server or client output during a 10-minute 8-player session.
 
 ---
 
@@ -225,15 +258,23 @@ Roblox scales graphics with the player's own quality slider, but the content bud
 
 ## 10. Milestones (each ends with a playable, testable build)
 
-1. **M0 Setup** — Rojo project, `Balance.luau` generated, empty hub + 1 space template, Remotes module.
-2. **M1 Mine** — swing + server-validated hits on a placeholder rock, HP bar, shards, 4 veins, split, layer advance.
-3. **M2 Chest & cards** — chest prompt, first fixed chest, drops, reveal UI, auto-equip, Cards panel, Equip best.
-4. **M3 Stations** — Forge (upgrade preview + cost), Sell Counter (values, duplicates), Card Fuser — in the hub.
-5. **M4 Machines** — 4 pads per space, buy/place/upgrade, server cycles, Overclock/Foreman, idle while broken.
-6. **M5 Rocks & feel** — Blender rock styles, random rarity types, damage stages, weak spots, hit/split FX, banners.
-7. **M6 Claim & multiplayer** — 8 spaces, claim gates, ownership rules, leave/rejoin.
-8. **M7 Saves** — DataStore + session lock, autosave, migrations; leave → rejoin → identical state.
-9. **M8 Onboarding & polish** — objective tracker, tutorial guide + tips, audio, lighting moods, Crystal Core payoff.
+**Phase 1 — build first (see §0):**
+1. **M0 Setup** — Rojo project, `Balance.luau` generated, Remotes module, empty place.
+2. **M1 Map** — greybox hub + 8 tunnels + 8 identical mining spaces (one space template cloned 8×), spawn in the hub,
+   reserved empty spots in the hub for the future stations.
+3. **M2 8-player claim** — `MaxPlayers = 8`, claim gates + "Claim my mine" / "Go to my mine" buttons, ownership
+   rules, owner name sign, leave → reset + free.
+4. **M3 Mining loop** — swing (client) → server-validated hit on the owner's rock → HP bar + 4 veins → split → next
+   layer rises with a random rarity rock type (deterministic per save seed) → ore shards.
+5. **M4 Minimal save** — DataStore + session lock for rock tier/layer/HP/phase + shards + seed; rejoin restores it.
+   → **Phase 1 acceptance test (§0). Stop and play it before going further.**
+
+**Later iterations (in this order, each one playable):**
+6. **M5 Chest & cards** — chest prompt, first fixed chest, drops, reveal UI, auto-equip, Cards panel, Equip best.
+7. **M6 Hub stations** — Forge, Sell Counter, Card Fuser in the reserved hub spots.
+8. **M7 Machines** — 4 pads per space, buy/place/upgrade, server cycles, Overclock/Foreman.
+9. **M8 Rocks & feel** — Blender rock styles, damage stages, weak spots, hit/split FX, banners, lighting moods.
+10. **M9 Onboarding & polish** — objective tracker, tutorial + tips, audio, Crystal Core payoff.
 
 ---
 
