@@ -19,9 +19,9 @@ const isGlow = (m) => /^Emissive/i.test(m?.name || '');
 
 function bakeColor(m, out, tint) {
   if (isGlow(m) && m.emissive) {
-    const k = m.emissiveIntensity ?? 1;
+    const k = Math.min(1.5, m.emissiveIntensity ?? 1); // GLB emissive strengths can be large: keep bloom gentle
     const t = tint && Object.keys(tint).find((p) => (m.name || '').startsWith(p));
-    if (t) { out.set(tint[t]).multiplyScalar(Math.max(1, k) * 1.4); return out; }
+    if (t) { out.set(tint[t]).multiplyScalar(1.25); return out; }
     out.setRGB(m.emissive.r * k, m.emissive.g * k, m.emissive.b * k);
     if (m.color) { out.r += m.color.r * 0.35; out.g += m.color.g * 0.35; out.b += m.color.b * 0.35; }
     if (out.r + out.g + out.b < 0.02 && m.color) out.copy(m.color);

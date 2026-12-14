@@ -278,7 +278,7 @@ export function buildMarket(ctx, Z, group, live, anim, npcs) {
     swap('market_stall', s);
     for (const o of [-0.85, 0, 0.85]) collide(n.x + o, sz - 0.05, 0.5);
     keepClear.push({ x: n.x, z: sz, r: 1.6 });
-    stallPos.push(W(n.x, 2.3, sz + 0.5));
+    stallPos.push(W(n.x, 2.2, sz + 1.9)); // in front of the counter: lights the trader, no hotspot on the awning
     // a lantern hanging under the canopy front
     K.lantern(W(n.x + 0.9, 2.5, sz + 0.62), 0.22, n.name === 'collector' ? '#9ff0ff' : undefined);
   });
@@ -372,7 +372,7 @@ export function buildMarket(ctx, Z, group, live, anim, npcs) {
       fill: { pos: C(2, 5.6, 7.0), target: C(-1, 0.6, -4), color: '#ffc8a0', intensity: 70, angle: 1.0, penumbra: 1, distance: 24 },
       points: [
         { pos: C(0, 3.3, 0.6), color: '#ffb8f0', intensity: 9, distance: 9, flicker: 0.1 },
-        ...stallPos.map((p, i) => ({ pos: p, color: ['#ffcf7a', '#bff5ff', '#ffb36a'][i] ?? '#ffcf7a', intensity: 12, distance: 7.5, flicker: 0.5 })),
+        ...stallPos.map((p, i) => ({ pos: p, color: ['#ffcf7a', '#bff5ff', '#ffb36a'][i] ?? '#ffcf7a', intensity: 7, distance: 7, flicker: 0.5 })),
         ...lanterns.map((p) => ({ pos: p, color: '#ff9a48', intensity: 12, distance: 9, flicker: 1 })),
       ],
     },

@@ -19,7 +19,7 @@ import {
   comboBest, comboCheck, comboCanAdd, comboPayout, comboMissing, listBase, toSellList, RARITY_ORDER,
 } from './pricing.js';
 
-const NPC_BACK = 1.05; // NPCs stand this far behind their anchor (the stall counter sits on the anchor)
+const NPC_BACK = 0.05; // NPCs stand in front of their stall (its counter starts ~0.5 m behind the anchor), fully visible
 const KINDS = ['jeweler', 'collector', 'trader'];
 const ACCENT = { jeweler: '#ff7ac8', collector: '#ffd25e', trader: '#6ee3c4' };
 const LINES = {
@@ -187,7 +187,7 @@ export function createMarket(ctx) {
       npcs[kind] = npc;
       ctx.addCollider({ x: w.x, z: w.z, r: 0.42, zone: 'market' });
       ctx.interact.register({
-        id: `npc-${kind}`, zone: 'market', position: new THREE.Vector3(a.x, 0.6, a.z), radius: 3.1,
+        id: `npc-${kind}`, zone: 'market', position: new THREE.Vector3(w.x, 1.0, w.z), radius: 3.1,
         prompt: () => prompt(kind), onInteract: () => open(kind),
       });
     }

@@ -209,6 +209,7 @@ export function createPolishing(ctx) {
       const bay = buildMachine(i);
       const local = root === ctx.scene ? a.clone() : root.worldToLocal(a.clone());
       bay.root.position.copy(local);
+      bay.root.position.y += 0.026; // sit on the bay plate (rooms: 2.6 cm tall)
       bay.root.rotation.y = MACHINE_YAW[i] ?? -0.5; // 3/4 view: the wheel's face shows from the entrance
       root.add(bay.root);
       bay.world = a.clone();
