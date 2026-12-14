@@ -33,7 +33,7 @@ export const STYLE_INDEX = { strata: 0, blocky: 1, columnar: 2, crystal: 3 };
 /** Icosphere subdivision per style — set from the graphics tier (ctx.quality) by rock.js. */
 export const ROCK_DETAIL = { rock: 46, crystal: 34 };
 
-export function styleFor(L) { return L.isCore ? 'crystal' : STYLE_BY_LAYER[L.index % 3]; }
+export function styleFor(L) { return L.style || (L.isCore ? 'crystal' : STYLE_BY_LAYER[L.index % 3]); }
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 

@@ -79,18 +79,96 @@ export const LAYERS = [
   },
 ];
 
-/** Layer definition for a given tier (1-based) and layer index, with HP scaled by tier. */
+// ---------------------------------------------------------------------------
+// Rock types. Every rock that rises rolls a random type: the rarer the type, the less often it appears and the
+// more it pays (gold, shards, card odds). HP depends only on depth (LAYERS slots), so mining speed is unchanged.
+// Slots 1-3 of a tier roll a stone type; the tier's last slot (isCore) rolls a crystal core type.
+// The roll is deterministic per save (state.seed → setRunSeed), so a reload shows the same rock.
+// ---------------------------------------------------------------------------
+export const ROCK_RARITY = {
+  common:    { name: 'Common',    color: '#a9b4bf', weight: 62,  gold: 1,   shards: 1,   luck: 0 },
+  rare:      { name: 'Rare',      color: '#3fa7ff', weight: 27,  gold: 1.4, shards: 1.3, luck: 1 },
+  epic:      { name: 'Epic',      color: '#c061ff', weight: 9,   gold: 2,   shards: 1.7, luck: 2 },
+  legendary: { name: 'Legendary', color: '#ffb52e', weight: 2,   gold: 3,   shards: 2.5, luck: 3 },
+};
+
+export const ROCK_TYPES = {
+  // ---- stone (slots 1-3)
+  copper_shale:  { name: 'Copper Shale',   rarity: 'common', style: 'strata',   mineral: 'Copper',      colors: { rock: '#6b6660', rockDark: '#3a3632', vein: '#d9822b', glow: '#ff9a3c' } },
+  iron_slate:    { name: 'Iron Slate',     rarity: 'common', style: 'blocky',   mineral: 'Iron',        colors: { rock: '#5c5550', rockDark: '#2a2522', vein: '#c2603a', glow: '#ff7a4a' } },
+  tin_basalt:    { name: 'Tin Basalt',     rarity: 'common', style: 'columnar', mineral: 'Tin',         colors: { rock: '#4c4e50', rockDark: '#202224', vein: '#aebdca', glow: '#e2f1ff' } },
+  cobalt_granite:{ name: 'Cobalt Granite', rarity: 'rare',   style: 'blocky',   mineral: 'Cobalt',      colors: { rock: '#5d6470', rockDark: '#2e333c', vein: '#2f7bff', glow: '#5aa2ff' } },
+  emerald_basalt:{ name: 'Emerald Basalt', rarity: 'rare',   style: 'columnar', mineral: 'Emerald',     colors: { rock: '#3c4240', rockDark: '#1c201f', vein: '#1fd17a', glow: '#4dffa6' } },
+  frost_shale:   { name: 'Frost Shale',    rarity: 'rare',   style: 'strata',   mineral: 'Frost Quartz', colors: { rock: '#7a8590', rockDark: '#3a4048', vein: '#7fe6ff', glow: '#b8f6ff' } },
+  ruby_magma:    { name: 'Ruby Magmarock', rarity: 'epic',   style: 'columnar', mineral: 'Ruby',        colors: { rock: '#3e2c2a', rockDark: '#1a0f0e', vein: '#ff2d3d', glow: '#ff6a5a' } },
+  void_granite:  { name: 'Void Granite',   rarity: 'epic',   style: 'blocky',   mineral: 'Voidstone',   colors: { rock: '#3a3448', rockDark: '#1a1624', vein: '#a64dff', glow: '#c98bff' } },
+  gold_lode:     { name: 'Sungold Lode', rarity: 'legendary', style: 'strata', mineral: 'Sun Gold', colors: { rock: '#5a4a32', rockDark: '#2a2014', vein: '#ffc531', glow: '#ffe28a' } },
+  // ---- crystal cores (last slot of each tier)
+  amethyst_core: { name: 'Amethyst Core',  rarity: 'common',    style: 'crystal', core: true, mineral: 'Aether Amethyst', colors: { rock: '#4a3a66', rockDark: '#22183a', vein: '#d46bff', glow: '#ff9cf5' } },
+  sapphire_core: { name: 'Sapphire Core',  rarity: 'rare',      style: 'crystal', core: true, mineral: 'Star Sapphire',   colors: { rock: '#2c3c6a', rockDark: '#101a3a', vein: '#4d8bff', glow: '#a8caff' } },
+  ruby_core:     { name: 'Ruby Core',      rarity: 'epic',      style: 'crystal', core: true, mineral: 'Heart Ruby',      colors: { rock: '#5a2030', rockDark: '#2a0c14', vein: '#ff3b5c', glow: '#ffa0b0' } },
+  sunstone_core: { name: 'Sunstone Heart', rarity: 'legendary', style: 'crystal', core: true, mineral: 'Sunstone',        colors: { rock: '#6a4a20', rockDark: '#2e1c08', vein: '#ffb52e', glow: '#ffe7a0' } },
+};
+const RARITY_ORDER = ['common', 'rare', 'epic', 'legendary'];
+
+let RUN_SEED = 1;
+/** Set from state.seed after the save loads (main.js). */
+export function setRunSeed(seed) { RUN_SEED = (seed >>> 0) || 1; }
+
+function hash01(a, b, c, d) {
+  let h = (a * 374761393 + b * 668265263 + c * 2147483647 + d * 1274126177) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+  h = (h ^ (h >>> 16)) >>> 0;
+  return h / 4294967296;
+}
+function rawRockType(tier, layerIndex, salt = 0) {
+  const isCore = !!LAYERS[layerIndex]?.isCore;
+  let r = hash01(RUN_SEED, tier, layerIndex, 17 + salt) * RARITY_ORDER.reduce((a, k) => a + ROCK_RARITY[k].weight, 0);
+  let rarity = 'common';
+  for (const k of RARITY_ORDER) { if ((r -= ROCK_RARITY[k].weight) <= 0) { rarity = k; break; } }
+  const pool = Object.keys(ROCK_TYPES).filter((k) => !!ROCK_TYPES[k].core === isCore && ROCK_TYPES[k].rarity === rarity);
+  return pool[Math.floor(hash01(RUN_SEED, tier, layerIndex, 91 + salt) * pool.length)] || (isCore ? 'amethyst_core' : 'copper_shale');
+}
+/** The rock type key for a slot — never the same type twice in a row. */
+export function rockTypeKey(tier, layerIndex) {
+  let k = rawRockType(tier, layerIndex);
+  const prev = layerIndex > 0 ? rawRockType(tier, layerIndex - 1) : tier > 1 ? rawRockType(tier - 1, LAYERS.length - 1) : null;
+  for (let salt = 1; k === prev && salt < 6; salt++) k = rawRockType(tier, layerIndex, salt);
+  return k;
+}
+
+/** Layer definition for a given tier (1-based) and layer index: depth slot (HP, rewards) + rolled rock type (look, rarity). */
 export function layerDef(tier, layerIndex) {
   const base = LAYERS[layerIndex];
+  const typeKey = rockTypeKey(tier, layerIndex);
+  const type = ROCK_TYPES[typeKey];
+  const R = ROCK_RARITY[type.rarity];
   const mult = Math.pow(TIER_HP_MULT, tier - 1);
+  // rarer rocks shift card odds toward rare / epic
+  const drops = { ...base.drops };
+  if (R.luck) {
+    drops.common = Math.max(5, drops.common * (1 - 0.18 * R.luck));
+    drops.rare = drops.rare * (1 + 0.3 * R.luck);
+    drops.epic = drops.epic * (1 + 0.9 * R.luck) + 2 * R.luck;
+  }
   return {
     ...base,
     index: layerIndex,
     tier,
+    typeKey,
+    name: type.name,
+    mineral: type.mineral,
+    style: type.style,
+    colors: type.colors,
+    rockRarity: type.rarity,
+    rarityName: R.name,
+    rarityColor: R.color,
+    drops,
     hp: Math.round(base.hp * mult),
-    chestGold: Math.round(base.chestGold * (1 + 0.8 * (tier - 1))),
-    breakShards: Math.round(base.breakShards * (1 + 0.6 * (tier - 1))),
-    displayName: tier > 1 ? `${base.name} ${roman(tier)}` : base.name,
+    shardsPerHp: base.shardsPerHp * R.shards,
+    chestGold: Math.round(base.chestGold * (1 + 0.8 * (tier - 1)) * R.gold),
+    breakShards: Math.round(base.breakShards * (1 + 0.6 * (tier - 1)) * R.shards),
+    displayName: tier > 1 ? `${type.name} ${roman(tier)}` : type.name,
   };
 }
 
@@ -277,5 +355,5 @@ export function machineUnlocked(type, state) {
 export function machineUnlockText(type) {
   const d = MACHINES[type].unlockDepth;
   if (d === 0) return 'Available';
-  return `Unlocks at ${LAYERS[d % LAYERS.length].name}`;
+  return LAYERS[d % LAYERS.length].isCore ? 'Unlocks at the Crystal Core' : `Unlocks at layer ${d + 1}`;
 }

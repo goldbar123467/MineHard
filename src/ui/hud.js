@@ -415,6 +415,8 @@ export function create(ctx) {
       const Ld = layerDef(r.tier, r.layer);
       rock.style.setProperty('--lc', Ld.colors.glow);
       rk.name.textContent = Ld.displayName;
+      rk.name.title = `${Ld.rarityName} rock`;
+      rk.name.style.color = Ld.rockRarity && Ld.rockRarity !== 'common' ? Ld.rarityColor : '';
       rk.tier.textContent = `Tier ${roman(r.tier)} · Layer ${r.layer + 1}/${LAYERS.length}`;
       veinsDone = -1;
     }

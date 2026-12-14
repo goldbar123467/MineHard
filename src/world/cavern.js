@@ -15,7 +15,7 @@
 
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { LAYOUT, LAYERS } from '../core/data.js';
+import { LAYOUT, LAYERS, layerDef } from '../core/data.js';
 import { buildTerrain } from './terrain.js';
 import { placeProps, oreMat, crystalMat, makeCrystalCluster } from './props.js';
 import { wallRadiusAt, floorY, ceilingAt } from './terrain.js';
@@ -221,10 +221,16 @@ export function create(ctx) {
   let target = MOODS.shale;
   let targetGlow = new THREE.Color(LAYERS[0].colors.glow);
   let surge = 0; // brief brightening when a new layer rises / the core is breached
-  function setLayer(layerIndex, instant) {
-    const L = LAYERS[layerIndex] || LAYERS[0];
-    target = MOODS[L.key] || MOODS.shale;
+  // mood follows the rolled rock type: base mood by style, accent / tint / glow from the type's own colours
+  const STYLE_MOOD = { strata: 'shale', blocky: 'granite', columnar: 'basalt', crystal: 'core' };
+  function setLayer(layerIndex, instant, tier = state.rock?.tier ?? 1) {
+    const L = layerDef(tier, layerIndex);
+    const base = MOODS[STYLE_MOOD[L.style]] || MOODS[L.key] || MOODS.shale;
+    target = L.style === 'crystal' || L.rockRarity !== 'common'
+      ? { ...base, accent: L.colors.glow, tint: L.colors.vein, shaft: base.shaft }
+      : base;
     targetGlow = new THREE.Color(L.colors.glow);
+    if (L.style === 'crystal') { coreMat.emissive.set(L.colors.vein); coreMat.color.set(L.colors.rockDark); }
     if (instant) blendMood(1);
   }
   const tmpC = new THREE.Color();
@@ -238,7 +244,7 @@ export function create(ctx) {
     mood.core += ((target.core || 0) - mood.core) * k;
     mood.hemi += ((target.hemi ?? 1) - mood.hemi) * k;
   }
-  ctx.events.on('rock:layerStart', ({ layerIndex, fromLoad }) => { setLayer(layerIndex, !!fromLoad); if (!fromLoad) surge = 1; });
+  ctx.events.on('rock:layerStart', ({ layerIndex, tier, fromLoad }) => { setLayer(layerIndex, !!fromLoad, tier); if (!fromLoad) surge = 1; });
   ctx.events.on('tier:complete', () => { surge = 1.6; });
   setLayer(state.rock?.layer ?? 0, true);
 

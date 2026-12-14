@@ -667,7 +667,12 @@ export function create(ctx) {
       startRise(cur);
       shake(0.06, RISE_DELAY + RISE_DUR);
       const n = depthOf(rs.tier, rs.layer) + 1;
-      try { ctx.ui?.banner?.(`Layer ${n} — ${L.displayName}`, `${L.mineral} veins · ${Math.round(rs.maxHp).toLocaleString('en-US')} HP`, { color: L.colors.glow }); } catch { /* optional */ }
+      const rare = L.rockRarity && L.rockRarity !== 'common';
+      try { ctx.ui?.banner?.(`Layer ${n} — ${L.displayName}`, `${rare ? `${L.rarityName} rock · ` : ''}${L.mineral} veins · ${Math.round(rs.maxHp).toLocaleString('en-US')} HP`, { color: rare ? L.rarityColor : L.colors.glow }); } catch { /* optional */ }
+      if (rare) {
+        const R = { rare: 'better loot', epic: 'rich loot', legendary: 'huge loot' }[L.rockRarity];
+        try { ctx.ui?.toast?.(`${L.rarityName} rock! ${L.name} — ${R}`, L.rockRarity === 'rare' ? 'info' : 'gold', 4200); } catch { /* optional */ }
+      }
     }
   }
 

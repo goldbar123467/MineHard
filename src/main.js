@@ -91,6 +91,7 @@ ctx.save = createSaveSystem(state, events);
 let hadSave = false;
 if (params.has('fresh')) { try { localStorage.removeItem(data.SAVE_KEY); } catch { /* storage unavailable */ } }
 else hadSave = ctx.save.load();
+data.setRunSeed(state.seed); // random rock types are rolled from the save's seed
 ctx.actions = createActions(ctx);
 ctx.combat = createCombat(ctx);
 ctx.progression = createProgression(ctx);

@@ -25,6 +25,7 @@ export function freshState() {
   const L = layerDef(1, 0);
   return {
     version: SAVE_VERSION,
+    seed: (Math.random() * 2 ** 31) >>> 0, // rolls this save's random rock types
     gold: 0,
     shards: 0,
     cards: [],
@@ -63,6 +64,7 @@ function hydrate(raw) {
   const uids = new Set(s.cards.map((c) => c.uid));
   s.equipped = s.equipped.map((u) => (u != null && uids.has(u) ? u : null));
   if (!['intact', 'broken', 'opened'].includes(s.rock.phase)) s.rock.phase = 'intact';
+  if (!(s.seed > 0)) s.seed = (Math.random() * 2 ** 31) >>> 0;
   const L = layerDef(s.rock.tier, s.rock.layer);
   s.rock.maxHp = L.hp;
   if (!(s.rock.hp >= 0) || s.rock.hp > L.hp) s.rock.hp = L.hp;
