@@ -3,13 +3,17 @@
 // OWNER: agent 2 (rock & rewards).
 //
 // Timeline (seconds after E): 0 panel opens (mouse released, translucent) + cards launch · 0.5 hand-off ·
-// flips at 0.7 / 1.12 / 1.54 (0.5 s each) → all three face-up by ~2.05 s · info + equip buttons fade in.
+// flips at 0.7 / 1.12 / 1.54 (0.5 s each) → all three face-up by ~2.05 s · info + equip buttons fade in ·
+// then the extras row (gear tiles with Equip — hook gear-equip-<uid> — and raw gem chips; from chest:open's
+// gear / gems; gear agent) slides in under the cards.
 // E / Enter / Space during the reveal skips to the end; afterwards they collect.
 
 import * as THREE from 'three';
 import * as cardArt from '../cards/cardArt.js';
 import { el, injectStyle } from '../ui/dom.js';
-import { CARDS, RARITIES, cardSellValue, cardText } from '../core/data.js';
+import { CARDS, RARITIES, cardSellValue, cardText, GEMS } from '../core/data.js';
+import { gearTile, gemChip, gearName } from '../gear/gearArt.js';
+import { gearScore } from '../gear/gearLook.js';
 
 const T_FLIGHT = 0.5;
 const T_FLIP0 = 0.7;
@@ -31,6 +35,14 @@ const CSS = `
 @media (max-height: 540px) { .bv-panel.bv-cr-panel { zoom: 0.62; } }
 @media (max-height: 460px) { .bv-panel.bv-cr-panel { zoom: 0.52; } }
 @media (max-width: 860px) and (min-height: 541px) { .bv-panel.bv-cr-panel { zoom: 0.72; max-height: none; } }
+/* the extras row (gear + gems) adds ~100 px: shrink a step further on short screens */
+@media (max-height: 900px) and (min-height: 781px) { .bv-panel.bv-cr-panel.has-extras { zoom: 0.92; max-height: none; } }
+@media (max-height: 780px) { .bv-panel.bv-cr-panel.has-extras { zoom: 0.8; } }
+@media (max-height: 700px) { .bv-panel.bv-cr-panel.has-extras { zoom: 0.72; } }
+@media (max-height: 620px) { .bv-panel.bv-cr-panel.has-extras { zoom: 0.63; } }
+@media (max-height: 540px) { .bv-panel.bv-cr-panel.has-extras { zoom: 0.55; } }
+@media (max-height: 460px) { .bv-panel.bv-cr-panel.has-extras { zoom: 0.46; } }
+@media (max-width: 860px) and (min-height: 541px) { .bv-panel.bv-cr-panel.has-extras { zoom: 0.66; } }
 .bv-cr { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .bv-cr-gold { display: flex; align-items: center; gap: 10px; font-size: 26px; font-weight: 800; letter-spacing: 0.06em; color: var(--bv-gold);
   text-shadow: 0 0 18px rgba(255,200,80,0.45); opacity: 0; transform: translateY(-6px); transition: opacity 0.35s, transform 0.35s; }
@@ -87,6 +99,21 @@ const CSS = `
 .bv-cr-fallback { width: 200px; height: 280px; border-radius: 10px; border: 2px solid var(--rc); background: linear-gradient(160deg, #2a2622, #15120f);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--bv-text); padding: 12px; box-sizing: border-box; text-align: center; }
 .bv-cr-fallback .g { font-size: 56px; color: var(--rc); text-shadow: 0 0 18px var(--rc); }
+/* extras: gear + raw gems found with the cards */
+.bv-cr-extras { display: flex; flex-direction: column; align-items: center; gap: 7px; width: 100%; opacity: 0; transform: translateY(10px);
+  transition: opacity 0.35s ease, transform 0.35s ease; }
+.bv-cr-extras.show { opacity: 1; transform: none; }
+.bv-cr-extras .lbl { display: flex; align-items: center; gap: 12px; width: min(760px, 100%); font-size: 11px; font-weight: 700; letter-spacing: 0.26em;
+  text-transform: uppercase; color: var(--bv-muted); }
+.bv-cr-extras .lbl::before, .bv-cr-extras .lbl::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, transparent, rgba(255,210,94,0.35), transparent); }
+.bv-cr-extras .items { display: flex; flex-wrap: wrap; gap: 10px 12px; justify-content: center; align-items: center; }
+.bv-cr-extras .items > * { opacity: 0; transform: translateY(6px) scale(0.96); transition: opacity 0.3s ease, transform 0.3s cubic-bezier(.2,1.4,.4,1); }
+.bv-cr-extras.show .items > * { opacity: 1; transform: none; }
+.bv-cr-extras .gems { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; max-width: 330px; }
+.bv-cr-extras .up { font-size: 11.5px; color: var(--bv-good); align-self: center; }
+.bv-cr-extras.show .bvg-tile.r-epic, .bv-cr-extras.show .bvg-tile.r-legendary { animation: bv-cr-gearpop 0.9s ease-out 0.15s both; }
+.bv-cr-extras.calm .bvg-tile { animation: none !important; }
+@keyframes bv-cr-gearpop { 0% { box-shadow: 0 0 0 0 var(--rc), 0 0 40px 10px var(--rc); filter: brightness(1.7); } 100% { filter: none; } }
 `;
 
 function frontElement(card) {
@@ -126,6 +153,24 @@ export function createReveal(ctx) {
   })();
 
   let run = null; // current reveal
+  // chest:open carries the gear + gems granted with the cards. This listener is registered before chest.js's own
+  // chest:open handler (which calls open()), so the extras are known by the time the reveal opens.
+  let lastExtras = null;
+  ctx.events.on('chest:open', (e) => { lastExtras = { gear: (e?.gear || []).filter((g) => g?.item), gems: e?.gems || [] }; });
+
+  /** Fallback when open() was called without a chest:open payload: match the chest's ids to the newest owned items. */
+  function deriveExtras(chest) {
+    const gear = [];
+    for (const [kind, ids] of [['pickaxe', chest?.pickaxes], ['weapon', chest?.weapons]]) {
+      const list = ctx.state.gear?.[kind === 'pickaxe' ? 'pickaxes' : 'weapons'] || [];
+      const used = new Set();
+      for (const id of ids || []) {
+        const item = [...list].reverse().find((g) => g.id === id && !used.has(g.uid));
+        if (item) { used.add(item.uid); gear.push({ kind, item }); }
+      }
+    }
+    return { gear, gems: (chest?.gems || []).filter((g) => GEMS[g.id]) };
+  }
 
   function open({ cards, chest, origin, onCollect }) {
     close(true);
@@ -173,6 +218,29 @@ export function createReveal(ctx) {
       r.cols.push({ card, col, flip, burst, rays, info, btns, front, w, h, rarity: def.rarity, dupTag });
     });
     measure.remove();
+    // ---------------------------------------------------------------- extras: gear + raw gems
+    const extras = lastExtras || deriveExtras(chest);
+    lastExtras = null;
+    r.extras = extras;
+    r.gearCols = [];
+    let extrasRow = null;
+    if (extras.gear.length || extras.gems.length) {
+      const items = el('div.items');
+      for (const g of extras.gear) {
+        const slot = el('div.bv-cr-gear');
+        r.gearCols.push({ ...g, slot, isNew: !(ctx.state.gear?.[g.kind === 'pickaxe' ? 'pickaxes' : 'weapons'] || []).some((x) => x.id === g.item.id && x.uid !== g.item.uid) });
+        items.appendChild(slot);
+      }
+      if (extras.gems.length) items.appendChild(el('div.gems', ...extras.gems.map((g) => gemChip(g.id, g.n || 1))));
+      [...items.children].forEach((c, i) => { c.style.transitionDelay = `${0.08 + i * 0.12}s`; });
+      const what = [
+        extras.gear.length ? (extras.gear.length === 1 ? (extras.gear[0].kind === 'pickaxe' ? 'a pickaxe' : 'a weapon') : `${extras.gear.length} items`) : null,
+        extras.gems.length ? `${extras.gems.reduce((a, g) => a + (g.n || 1), 0)} raw gem${extras.gems.reduce((a, g) => a + (g.n || 1), 0) > 1 ? 's' : ''}` : null,
+      ].filter(Boolean).join(' + ');
+      extrasRow = el('div.bv-cr-extras', el('div.lbl', `Also inside · ${what}`), items);
+      r.extrasRow = extrasRow;
+    }
+
     const collect = el('button.bv-btn.gold', { 'data-test': 'chest-collect', onclick: () => doCollect() }, 'Collect & dig deeper');
     const sellAll = el('button.bv-btn.bv-cr-sellall', { 'data-test': 'chest-sell-dupes', style: { display: 'none' }, onclick: () => {
       let total = 0, n = 0;
@@ -182,22 +250,30 @@ export function createReveal(ctx) {
     } });
     r.sellAll = sellAll;
     const foot = el('div.bv-cr-foot', collect, sellAll, el('span.hint', 'E / Enter'));
-    const body = el('div.bv-cr', goldRow, row, foot);
+    const body = el('div.bv-cr', goldRow, row, extrasRow, foot);
     r.goldNum = goldNum; r.goldRow = goldRow;
 
     const L = ctx.progression?.currentLayer?.();
+    const plus = [
+      extras.gear.filter((g) => g.kind === 'pickaxe').length ? 'a pickaxe' : null,
+      extras.gear.filter((g) => g.kind === 'weapon').length ? 'a weapon' : null,
+      extras.gems.length ? 'gems' : null,
+    ].filter(Boolean);
     r.panel = ctx.ui.openPanel({
       id: 'chest', title: L?.isCore ? 'Crystal Core Vault' : 'Vault Chest', accent: '#ffd25e', closeOnE: false,
-      subtitle: `${L ? `${L.displayName} · ` : ''}${ordered.length} cards inside`,
+      subtitle: `${L ? `${L.displayName} · ` : ''}${ordered.length} cards inside${plus.length ? ` + ${plus.join(', ')}` : ''}`,
       render(b) { if (!b.contains(body)) b.appendChild(body); },
       onClose: () => { finishCleanup(); try { ctx.progression.closeChest(); } catch (err) { console.error(err); } },
     });
     if (r.panel?.el) {
       r.panel.el.classList.add('bv-cr-panel', 'intro');
+      if (extrasRow) r.panel.el.classList.add('has-extras');
       r.panel.el.parentElement?.classList.add('bv-cr-wrap');
     }
     r.offs.push(ctx.events.on('cards:changed', () => refreshButtons()));
+    r.offs.push(ctx.events.on('gear:changed', () => refreshGear()));
     refreshButtons();
+    refreshGear();
 
     // ---------------------------------------------------------------- 3D cards
     const cam = ctx.camera;
@@ -286,6 +362,35 @@ export function createReveal(ctx) {
     }
   }
 
+  /** (Re)build the gear tiles of the extras row: rarity tile + Equip (gear-equip-<uid>) / ✓ Equipped. */
+  function refreshGear() {
+    const r = run;
+    if (!r?.gearCols?.length) return;
+    const st = ctx.state;
+    if (r.extrasRow?.classList.contains('show')) r.extrasRow.classList.add('calm'); // the reveal pop plays once
+    for (const g of r.gearCols) {
+      const { kind, item } = g;
+      const owned = ctx.actions.findGear?.(kind, item.uid);
+      const equipped = st.gear?.[kind] === item.uid;
+      const cur = st.gear?.[kind] != null ? ctx.actions.findGear?.(kind, st.gear[kind]) : null;
+      const curScore = gearScore(kind, cur?.id ?? null);
+      const acts = [];
+      if (!owned) acts.push(el('span.up', { style: { color: 'var(--bv-gold)' } }, 'Sold'));
+      else if (equipped) acts.push(el('button.bv-btn.good', { disabled: true, 'data-test': `gear-equip-${item.uid}` }, '✓ Equipped'));
+      else {
+        acts.push(el('button.bv-btn.good', { 'data-test': `gear-equip-${item.uid}`, onclick: () => {
+          const res = ctx.actions.equipGear(kind, item.uid);
+          if (res?.ok) ctx.ui.toast(`Equipped ${gearName(kind, item.id)}`, 'good');
+          else ctx.ui.toast(res?.reason || 'Cannot equip', 'bad');
+        } }, 'Equip'));
+        if (gearScore(kind, item.id) > curScore + 1e-9) acts.push(el('span.up', { title: `Better than your ${gearName(kind, cur?.id ?? null)}` }, '▲ Better than equipped'));
+      }
+      const tile = gearTile({ kind, id: item.id, uid: item.uid, equipped, compact: true, actions: acts,
+        callout: g.isNew ? (kind === 'pickaxe' ? 'New pickaxe!' : 'New weapon!') : null });
+      g.slot.replaceChildren(tile);
+    }
+  }
+
   function sell(col) {
     const res = ctx.actions.sellCard(col.card.uid);
     if (res.ok) { col.soldFor = res.gold; ctx.ui.toast(`Sold ${CARDS[col.card.id].name} for ${res.gold}g`, 'gold'); }
@@ -334,6 +439,7 @@ export function createReveal(ctx) {
     r.cols.forEach((c) => c.info.classList.add('show'));
     r.goldNum.textContent = String(r.chest.gold);
     r.goldRow.classList.add('show');
+    r.extrasRow?.classList.add('show');
     r.done = true;
   }
 
@@ -415,6 +521,8 @@ export function createReveal(ctx) {
     }
     // flips
     for (let i = 0; i < r.cols.length; i++) if (r.t >= T_FLIP0 + T_FLIP_GAP * i) flipCol(r, i);
+    // extras slide in once the last card has turned
+    if (r.extrasRow && r.t >= T_FLIP0 + T_FLIP_GAP * Math.max(0, r.cols.length - 1) + FLIP_DUR * 0.7) r.extrasRow.classList.add('show');
     if (!r.done && r.flipped === r.cols.length && r.t >= T_FLIP0 + T_FLIP_GAP * (r.cols.length - 1) + FLIP_DUR) r.done = true;
   }
 

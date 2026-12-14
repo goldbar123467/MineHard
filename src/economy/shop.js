@@ -1,25 +1,27 @@
 // BEDROCK VAULT — the Sell Counter: sell cards for gold, buy and upgrade auto-miners. OWNER: agent 4 (economy).
 // The counter 3D model is built by agent 5 (world) at LAYOUT.shop; this module owns the interaction + panel.
 //
-//   ctx.shop.open(tab?)   tab: 'sell' | 'buy' | 'upgrades' (defaults to the last tab used)
+//   ctx.shop.open(tab?)   tab: 'sell' | 'gear' | 'buy' | 'upgrades' (defaults to the last tab used)
 //
 // Panel id 'shop'. Test hooks: sell-<uid>, confirm-yes, sell-dupes, buy-<type>, machine-upgrade-<uid>,
-// shop-tab-<sell|buy|upgrades>. The "next goal" strip at the top carries buy-<type> / machine-upgrade-<uid> for the
+// shop-tab-<sell|gear|buy|upgrades>, gear-sell-<uid>, gear-sell-spares (Gear tab: pickaxes + weapons, gear agent). The "next goal" strip at the top carries buy-<type> / machine-upgrade-<uid> for the
 // next sensible purchase on every tab where that button isn't already shown.
 
 import * as THREE from 'three';
 import { el, injectStyle } from '../ui/dom.js';
 import {
   LAYOUT, CARDS, RARITIES, LEVEL_VALUE_MULT, MACHINES, MACHINE_ORDER,
-  cardSellValue, machineUpgradeCost, machineUnlocked, machineUnlockText, layerDef,
+  cardSellValue, machineUpgradeCost, machineUnlocked, machineUnlockText, layerDef, GEAR_SELL, gearSellValue,
 } from '../core/data.js';
+import { gearTile, sellConfirm, gearName } from '../gear/gearArt.js';
+import { gearScore, rarityOf } from '../gear/gearLook.js';
 import { cardElement } from '../cards/cardArt.js';
 import {
   injectEconStyle, effectiveStats, statTable, bonusLine, machineArt, levelPips, padName, num,
   createGoldCounter, coinBurst, spendFloat, coinIcon, machineColor,
 } from './econ.js';
 
-const TABS = ['sell', 'buy', 'upgrades'];
+const TABS = ['sell', 'gear', 'buy', 'upgrades'];
 const RARITY_ORDER = { legendary: 0, epic: 1, rare: 2, common: 3 };
 
 const CSS = `
@@ -111,6 +113,10 @@ const CSS = `
 .bvs-urow .act { display: flex; flex-direction: column; gap: 6px; align-items: stretch; text-align: center; }
 .bvs-urow .act .bv-btn { padding: 10px 12px; font-size: 15px; }
 .bvs-urow.stock { grid-template-columns: 150px 1fr auto; opacity: 0.9; border-left-color: var(--bv-shard); }
+.bvs-gsec { margin: 4px 0 10px; font-size: 12px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--bv-muted); display: flex; gap: 10px; align-items: baseline; }
+.bvs-gsec b { color: var(--bv-amber); font-weight: 700; }
+.bvs-ggrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 12px; margin-bottom: 18px; }
+.bvs-ggrid .bvg-tile.sold { animation: bvs-sold 0.3s ease-in forwards; }
 `;
 
 export function create(ctx) {
@@ -122,6 +128,8 @@ export function create(ctx) {
   let tab = 'sell';
   let opened = false;
   let confirmUid = null;
+  let gearConfirm = null; // uid of a pickaxe / weapon waiting for "sell anyway?"
+  const gearFx = !ctx.quality?.tier?.lambert; // legendary shimmer only above the low tier
   let rig = null;       // live DOM refs for the rig strip
   let goalRefs = null;  // live DOM refs for the goal strip (hover preview)
   let lastRigText = '';
@@ -142,14 +150,15 @@ export function create(ctx) {
     else if (!opened && !state.cards.length) tab = 'buy';
     opened = true;
     confirmUid = null;
+    gearConfirm = null;
     gold.snap();
     const h = ctx.ui.openPanel({
       id: 'shop', title: 'Sell Counter', accent: '#ffd25e', wide: true,
-      subtitle: 'Cash in spare cards · buy and upgrade auto-miners',
+      subtitle: 'Cash in spare cards and gear · buy and upgrade auto-miners',
       footer: 'Machines keep mining while you shop',
-      refreshOn: ['cards:changed', 'gold:changed', 'machine:bought', 'machine:placed', 'machine:upgraded', 'rock:layerStart'],
+      refreshOn: ['cards:changed', 'gold:changed', 'machine:bought', 'machine:placed', 'machine:upgraded', 'rock:layerStart', 'gear:changed'],
       render,
-      onClose() { rig = null; confirmUid = null; },
+      onClose() { rig = null; confirmUid = null; gearConfirm = null; },
     });
     // ui.js sets --bv-accent through Object.assign(style), which drops custom properties; set it properly here
     h?.el?.style?.setProperty?.('--bv-accent', '#ffd25e');
@@ -160,6 +169,7 @@ export function create(ctx) {
     if (tab === t) return;
     tab = t;
     confirmUid = null;
+    gearConfirm = null;
     ctx.ui.currentPanel?.()?.rerender();
   }
 
@@ -170,10 +180,11 @@ export function create(ctx) {
     goalRefs = null;
     body.append(renderTop(), renderTabs());
     if (tab === 'sell') body.appendChild(renderSell());
+    else if (tab === 'gear') body.appendChild(renderGear());
     else if (tab === 'buy') body.appendChild(renderBuy());
     else body.appendChild(renderUpgrades());
     updateLive(true);
-    const c = body.querySelector('.bvs-confirm');
+    const c = body.querySelector('.bvs-confirm, .bvg-confirm');
     if (c) requestAnimationFrame(() => c.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }));
   }
 
@@ -186,6 +197,7 @@ export function create(ctx) {
       label, n != null ? el(`span.n${hot ? '.hot' : ''}`, String(n)) : null);
     return el('div.bve-tabs',
       tb('sell', 'Sell cards', state.cards.length, d > 0),
+      tb('gear', 'Sell gear', gearCount() || null, gearSpares().length > 0),
       tb('buy', 'Auto-miners', affordable ? '!' : null, affordable),
       tb('upgrades', 'Upgrades', machines || null, upgradable));
   }
@@ -397,6 +409,98 @@ export function create(ctx) {
     if (g && g.kind === 'buy' && before < g.cost && state.gold >= g.cost) {
       setTimeout(() => ctx.ui.toast(`You can afford a ${MACHINES[g.type].name} now!`, 'good'), 450);
     }
+  }
+
+  // ----- GEAR tab (pickaxes + weapons; the Iron Pickaxe starter can't be sold)
+
+  const gearLists = () => [['pickaxe', state.gear?.pickaxes || []], ['weapon', state.gear?.weapons || []]];
+  function gearCount() { return gearLists().reduce((n, [, l]) => n + l.length, 0); }
+  /** Spare gear: unequipped copies of an item you own more than once (the equipped / first copy stays). */
+  function gearSpares() {
+    const out = [];
+    for (const [kind, list] of gearLists()) {
+      const byId = new Map();
+      for (const g of list) { if (!byId.has(g.id)) byId.set(g.id, []); byId.get(g.id).push(g); }
+      for (const copies of byId.values()) {
+        if (copies.length < 2) continue;
+        const keep = copies.find((g) => state.gear[kind] === g.uid) || copies[0];
+        for (const g of copies) if (g !== keep && state.gear[kind] !== g.uid) out.push({ kind, item: g });
+      }
+    }
+    return out;
+  }
+
+  function renderGear() {
+    const wrap = el('div.bvs-gear');
+    const spares = gearSpares();
+    const spareGold = spares.reduce((a, s) => a + gearSellValue(s.kind, s.item.id), 0);
+    wrap.appendChild(el('div.bvs-toolbar',
+      el('button.bv-btn.gold', {
+        dataset: { test: 'gear-sell-spares' }, disabled: !spares.length,
+        onclick: (e) => sellGearSpares(e.currentTarget),
+        onmouseenter: () => spares.length && preview(spareGold), onmouseleave: () => preview(0),
+      }, spares.length ? `Sell ${spares.length} spare cop${spares.length === 1 ? 'y' : 'ies'} (+${spareGold}g)` : 'No spare copies'),
+      el('div.bve-hint', { style: { maxWidth: '380px' } }, 'Pickaxes and weapons from vault chests and The Deep. Equip them with ', el('span.bv-kbd', 'G'), '. Equipped and legendary items ask first.'),
+      el('div.bvs-legend', 'Gear sells by rarity · ',
+        ...['common', 'rare', 'epic', 'legendary'].flatMap((r, i) => [i ? ' · ' : null, el('b', { style: { color: RARITIES[r].color } }, `${RARITIES[r].name} ${GEAR_SELL[r]}g`)]).filter(Boolean))));
+    if (!gearCount()) {
+      wrap.appendChild(el('div.bve-empty', el('b', 'No gear yet.'), el('br'),
+        'Vault chests sometimes hold a pickaxe or a weapon, and The Deep drops weapons. Sell the ones you don\'t use here.'));
+      return wrap;
+    }
+    for (const [kind, list] of gearLists()) {
+      if (!list.length) continue;
+      const cur = state.gear[kind];
+      const sorted = [...list].sort((a, b) => (b.uid === cur) - (a.uid === cur) || gearScore(kind, b.id) - gearScore(kind, a.id) || a.uid - b.uid);
+      wrap.appendChild(el('div.bvs-gsec', el('b', kind === 'pickaxe' ? 'Pickaxes' : 'Weapons'), `${list.length} owned`));
+      const grid = el(`div.bvs-ggrid${gearFx ? '.bvg-fx' : ''}`);
+      for (const item of sorted) grid.appendChild(gearSellTile(kind, item));
+      wrap.appendChild(grid);
+    }
+    return wrap;
+  }
+
+  function gearSellTile(kind, item) {
+    const equipped = state.gear[kind] === item.uid;
+    const value = gearSellValue(kind, item.id);
+    const needsConfirm = equipped || rarityOf(kind, item.id) === 'legendary';
+    const rerender = () => ctx.ui.currentPanel?.()?.rerender();
+    let actions;
+    if (gearConfirm === item.uid) {
+      actions = [sellConfirm({ kind, id: item.id, equipped, onYes: (b) => sellGearOne(kind, item, b), onNo: () => { gearConfirm = null; rerender(); } })];
+    } else {
+      actions = [el('button.bv-btn.gold', {
+        dataset: { test: `gear-sell-${item.uid}` },
+        onclick: (e) => { if (needsConfirm) { gearConfirm = item.uid; rerender(); return; } sellGearOne(kind, item, e.currentTarget); },
+        onmouseenter: () => preview(value), onmouseleave: () => preview(0),
+      }, `Sell +${value}g`)];
+    }
+    return gearTile({ kind, id: item.id, uid: item.uid, equipped, actions });
+  }
+
+  function sellGearOne(kind, item, fromEl) {
+    const rect = fromEl?.getBoundingClientRect?.();
+    const before = state.gold;
+    gearConfirm = null;
+    gold.hold(520);
+    const r = ctx.actions.sellGear(kind, item.uid);
+    if (!r.ok) { ctx.ui.toast(r.reason || 'Could not sell', 'bad'); ctx.ui.currentPanel?.()?.rerender(); return; }
+    preview(0);
+    ctx.ui.toast(`Sold ${gearName(kind, item.id)} for ${r.gold}g`, 'gold');
+    celebrate(rect, r.gold, before);
+  }
+
+  function sellGearSpares(fromEl) {
+    const rect = fromEl?.getBoundingClientRect?.();
+    const before = state.gold;
+    const spares = gearSpares();
+    if (!spares.length) return;
+    gold.hold(520);
+    let total = 0, n = 0;
+    for (const s of spares) { const r = ctx.actions.sellGear(s.kind, s.item.uid); if (r.ok) { total += r.gold; n++; } }
+    preview(0);
+    ctx.ui.toast(`Sold ${n} spare item${n === 1 ? '' : 's'} for ${total}g`, 'gold');
+    celebrate(rect, total, before);
   }
 
   // ----- BUY tab
