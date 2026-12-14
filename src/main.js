@@ -16,6 +16,7 @@ import { createCombat } from './core/combat.js';
 import { createProgression } from './core/progression.js';
 import { createAssets } from './core/assets.js';
 import { createQuality } from './core/quality.js';
+import { createHoloCardMesh } from './cards/cardArt.js';
 import { createUI } from './ui/ui.js';
 import { createObjectives } from './ui/objectives.js';
 
@@ -179,6 +180,41 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 ctx.ui.showTitle(hadSave);
+
+// ---------------------------------------------------------------------------- shader prewarm
+// Compile every program the game will need while the title screen is up — including objects that only appear later
+// (the chest, its light shaft, particle bursts, the 3D reveal cards). Otherwise the first rock break / chest open
+// compiles them mid-game, which is the big hitch on Chromebooks. One synchronous compile() with everything briefly
+// visible, then visibility is restored before any frame is drawn.
+function prewarmShaders() {
+  const t0 = performance.now();
+  const hidden = [];
+  scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+  const extras = [];
+  try {
+    for (const id of ['heavy_head', 'fault_finder', 'motherlode', 'heart_of_vault']) {
+      const m = createHoloCardMesh({ id, level: 1 });
+      m.position.set(0, -50, 0);
+      scene.add(m); extras.push(m);
+    }
+    // the chest reveal's flying cards: transparent unlit textured planes
+    const tex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    tex.needsUpdate = true;
+    const basic = new THREE.Mesh(new THREE.PlaneGeometry(1, 1.4), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, transparent: true }));
+    basic.position.set(0, -50, 0);
+    basic.userData.dispose = () => { basic.geometry.dispose(); basic.material.dispose(); tex.dispose(); };
+    scene.add(basic); extras.push(basic);
+  } catch (err) { console.warn('[prewarm] reveal cards', err); }
+  try { renderer.compile(scene, camera); } catch (err) { console.warn('[prewarm] compile failed', err); }
+  for (const m of extras) {
+    m.removeFromParent();
+    if (m.userData.dispose) m.userData.dispose(); else { m.geometry?.dispose(); m.material?.dispose?.(); }
+  }
+  for (const o of hidden) o.visible = false;
+  if (params.has('bvprof')) console.log(`[prewarm] ${renderer.info.programs?.length} programs in ${(performance.now() - t0).toFixed(0)} ms`);
+}
+// after the GLBs land and the static batch is built (materials final), but before the player can start
+Promise.resolve(ctx.world?.batched).then(() => prewarmShaders()).catch(() => {});
 
 // ---------------------------------------------------------------------------- debug / test API
 // Used by tests/playtest.mjs. Harmless in normal play.

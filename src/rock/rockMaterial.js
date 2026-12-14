@@ -67,8 +67,15 @@ float bv_voronoiEdge(vec3 x, out float pairHash){
     if (d < md) { md = d; mr = r; mb = b; }
   }
   md = 8.0; vec3 mb2 = mb;
+#ifdef BV_LOW
+  // low tier: only the 2x2x2 neighbours on the side the shading point lies (relative to its nearest feature point)
+  vec3 sd = step(0.0, -mr) * 2.0 - 1.0;
+  for (int k = 0; k <= 1; k++) for (int j = 0; j <= 1; j++) for (int i = 0; i <= 1; i++) {
+    vec3 b = mb + vec3(float(i), float(j), float(k)) * sd;
+#else
   for (int k = -1; k <= 1; k++) for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
     vec3 b = mb + vec3(float(i), float(j), float(k));
+#endif
     vec3 r = b + bv_hash33(p + b) * 0.85 + 0.075 - f;
     vec3 dr = r - mr;
     if (dot(dr, dr) > 0.00001) {
@@ -291,15 +298,27 @@ const FRAG_MAIN = /* glsl */ `
 
   // ---------------------------------------------------------------- split cap: the rock's insides
   if (capM > 0.001) {
+#ifdef BV_LOW
+    float on2 = n1;
+    float ore = smoothstep(0.35, 0.65, on2), oreCore = smoothstep(0.6, 0.85, on2);
+    vec3 inner = mix(uColDark * 0.75, uColRock * 0.62, 0.5 + 0.5 * n2);
+    inner *= 0.8 + 0.35 * smoothstep(-0.5, 1.0, grain);
+    float layers = 0.5 + 0.5 * sin(P.y * 9.0 + n1 * 3.0);
+#else
     float on2 = bv_snoise(Pn * 1.05 + 120.0);
     float ore = smoothstep(0.35, 0.65, on2), oreCore = smoothstep(0.6, 0.85, on2);
     vec3 inner = mix(uColDark * 0.75, uColRock * 0.62, 0.5 + 0.5 * bv_snoise(Pn * 1.6 + 90.0));
     inner *= 0.8 + 0.35 * smoothstep(-0.5, 1.0, grain);
     float layers = 0.5 + 0.5 * sin(P.y * 9.0 + bv_snoise(Pn * 0.8) * 3.0);
+#endif
     inner *= 0.88 + 0.18 * layers;
     float pd = length((P - vec3(0.0, 0.6, uChestZ)) * vec3(1.0, 0.9, 0.75));
     float pocket = 1.0 - smoothstep(0.6, 2.2, pd);
+#ifdef BV_LOW
+    float sp = smoothstep(0.84, 0.96, fract(dot(floor(Pn * 30.0), vec3(0.137, 0.271, 0.419)) * 43.7)) * max(ore, pocket * 0.6);
+#else
     float sp = smoothstep(0.84, 0.96, bv_snoise(Pn * 30.0 + 5.0)) * max(ore, pocket * 0.6);
+#endif
     inner = mix(inner, uColVein * 0.42, max(ore * 0.32, pocket * 0.1));
     inner = mix(inner, uColGlow * 0.8, sp * 0.6);
     col = mix(col, inner, capM);

@@ -72,13 +72,18 @@ export function create(ctx) {
   // ------------------------------------------------------------------ build / dispose
   // Geometry + ray grid for a layer is a time-sliced job. The NEXT layer is prebuilt in the background
   // (≈3 ms per frame) while the player mines, so a new layer appears without a hitch.
-  const seedFor = (tier, layerIndex) => ((tier * 7919) ^ (layerIndex * 104729) ^ 0x5bd1e995) >>> 0;
+  const seedFor = (tier, layerIndex) => ((tier * 7919) ^ (layerIndex * 104729) ^ 0x5bd1e995 ^ ((state.seed || 0) * 2654435761)) >>> 0;
   function* layerJob(tier, layerIndex) {
     const L = layerDef(tier, layerIndex);
     const seed = seedFor(tier, layerIndex);
     const shape = yield* generateRockJob(L, seed);
     const grid = yield* triGridJob(shape.geometry, { cell: 0.5, pad: MAX_DENT + 0.02 });
-    return { L, seed, shape, grid };
+    // the two split halves are cut here, in the background, so the moment the rock breaks costs (almost) nothing
+    yield;
+    const halfL = splitGeometry(shape.geometry, shape.cutX, -1);
+    yield;
+    const halfR = splitGeometry(shape.geometry, shape.cutX, 1);
+    return { L, seed, shape, grid, preHalves: [halfL, halfR] };
   }
   let pre = null; // { key, it, result }
   function runSync(it) { let r = it.next(); while (!r.done) r = it.next(); return r.value; }
@@ -89,7 +94,7 @@ export function create(ctx) {
       pre = null;
       return d;
     }
-    if (pre) { pre.result?.shape.geometry.dispose(); pre = null; }
+    if (pre) { pre.result?.shape.geometry.dispose(); pre.result?.preHalves?.forEach((g) => g.dispose()); pre = null; }
     return runSync(layerJob(tier, layerIndex));
   }
   function nextLayerKey() {
@@ -113,7 +118,7 @@ export function create(ctx) {
   }
 
   function buildLayer(tier, layerIndex) {
-    const { L, seed, shape, grid } = layerData(tier, layerIndex);
+    const { L, seed, shape, grid, preHalves } = layerData(tier, layerIndex);
     const { material, uniforms } = createRockMaterial(L, STYLE_INDEX[shape.style], seed);
     uniforms.uChestZ.value = LAYOUT.chestPos.z;
     const group = new THREE.Group();
@@ -176,7 +181,7 @@ export function create(ctx) {
     for (let i = 0; i < P.length / 3; i += 7) if (P[i * 3 + 1] > 1.4) dustVerts.push(i);
 
     return {
-      L, tier, layerIndex, seed, shape, mesh, material, uniforms, grid, group, shake, veinMeshes, crystal, spikeMeshes, spikeMat,
+      L, tier, layerIndex, seed, shape, mesh, material, uniforms, grid, group, shake, veinMeshes, crystal, spikeMeshes, spikeMat, preHalves,
       dustVerts, state: 'ready', readyAt: time, t: 0, damage: 0, kick: new THREE.Vector3(), kickV: new THREE.Vector3(),
       veinAlive: [1, 1, 1, 1], veinFlash: [0, 0, 0, 0], hitSlot: 0, seeds: [], dentDirty: false,
       halves: null, halfColliders: [], shudderT: 2, dustAcc: 0, splitAt: -1,
@@ -188,6 +193,7 @@ export function create(ctx) {
     lay.group.removeFromParent();
     lay.shape.geometry.dispose();
     lay.halves?.forEach((h) => h.mesh.geometry.dispose());
+    if (!lay.halves) lay.preHalves?.forEach((g) => g.dispose());
     lay.material.dispose();
     lay.crystal.material.dispose();
     lay.spikeMat?.material.dispose();
@@ -425,7 +431,7 @@ export function create(ctx) {
       const w = c.position.clone().add(off);
       debris.spawn({ kind: 'shard', position: w, velocity: c.dir.clone().multiplyScalar(3.5 + Math.random() * 2), spread: 2.5, up: 2.5, color: L.colors.glow, size: 0.09 * c.scale + 0.05, count: 1, life: 1.4 });
       if (k % 4 === 0) fxBurst({ position: w, normal: c.dir, color: L.colors.glow, count: 8, speed: 4, size: 0.07, gravity: 6, life: 0.8, kind: 'glint' });
-      for (let j = 0; j < 4; j++) motes.emit({ position: w, velocity: c.dir.clone().multiplyScalar(2), spread: 1.8, color: L.colors.glow, size: 0.11, sizeEnd: 0.02, alpha: 1, life: 0.9, gravity: 0.8, drag: 1.6 });
+      for (let j = 0; j < ((ctx.quality?.tier?.particles ?? 1) < 1 ? 1 : 4); j++) motes.emit({ position: w, velocity: c.dir.clone().multiplyScalar(2), spread: 1.8, color: L.colors.glow, size: 0.11, sizeEnd: 0.02, alpha: 1, life: 0.9, gravity: 0.8, drag: 1.6 });
     });
     // chunks spray from the vein seam on the front
     const front = crystals.filter((c) => c.position.z > 0);
@@ -452,7 +458,7 @@ export function create(ctx) {
     lay.mesh.visible = false;
     lay.veinMeshes.forEach((m) => { m.visible = false; });
     lay.halves = [-1, 1].map((side) => {
-      const hg = splitGeometry(g, lay.shape.cutX, side);
+      const hg = lay.preHalves ? lay.preHalves[side < 0 ? 0 : 1] : splitGeometry(g, lay.shape.cutX, side);
       const pivot = new THREE.Group();
       pivot.position.set(side * pivotX, 0, 0);
       const m = new THREE.Mesh(hg, lay.material);
@@ -487,30 +493,31 @@ export function create(ctx) {
     flashAt(L.colors.glow, 38, new THREE.Vector3(0, 2.5, R * 0.6));
     shake(L.isCore ? 0.42 : 0.3, L.isCore ? 1.3 : 0.95);
     const dc = dustColor(L);
-    for (let k = 0; k < 44; k++) {
+    const PB = ctx.quality?.tier?.particles ?? 1; // low tier: fewer, cheaper bursts (fill rate on Chromebooks)
+    for (let k = 0; k < Math.round(44 * PB); k++) {
       const y = 0.3 + Math.random() * (H - 0.5);
       const z = (Math.random() * 1.6 - 0.4) * lay.shape.radiusProfile(y);
       const side = Math.random() < 0.5 ? -1 : 1;
       debris.spawn({ kind: 'rock', position: new THREE.Vector3(lay.shape.cutX(y, z), y, z), velocity: new THREE.Vector3(side * 3, 1.5, 2.2), spread: 4, up: 3, color: L.colors.rock, size: 0.2 + Math.random() * 0.3, count: 1, life: 5 });
     }
     debris.spawn({ kind: 'shard', position: new THREE.Vector3(0, 1.4, R * 0.5), velocity: new THREE.Vector3(0, 3, 3), spread: 6, up: 4, color: L.colors.glow, size: 0.16, count: L.isCore ? 36 : 14, life: 2.2 });
-    for (let k = 0; k < 140; k++) {
+    for (let k = 0; k < Math.round(140 * PB * PB); k++) {
       const a = Math.random() * Math.PI * 2, rr = lay.shape.radiusProfile(0.2) * (0.8 + Math.random() * 0.4);
       dust.emit({ position: new THREE.Vector3(Math.sin(a) * rr, 0.2 + Math.random() * 0.6, Math.cos(a) * rr), velocity: new THREE.Vector3(Math.sin(a) * 2.6, 0.5, Math.cos(a) * 2.6), spread: 0.8, color: dc, size: 0.6, sizeEnd: 2.2, alpha: 0.45, life: 2.8, drag: 1.4, gravity: -0.05, jitter: 0.5 });
     }
-    for (let k = 0; k < 70; k++) {
+    for (let k = 0; k < Math.round(70 * PB * PB); k++) {
       const y = Math.random() * H;
       const z = (Math.random() * 2 - 1) * lay.shape.radiusProfile(y) * 0.9;
       dust.emit({ position: new THREE.Vector3(lay.shape.cutX(y, z), y, z), velocity: new THREE.Vector3((Math.random() - 0.5) * 2, 0.3, 1.2), spread: 0.6, color: dc, size: 0.4, sizeEnd: 1.6, alpha: 0.4, life: 2.2, drag: 1.8, gravity: 0.15 });
     }
-    for (let k = 0; k < 80; k++) {
+    for (let k = 0; k < Math.round(80 * PB); k++) {
       motes.emit({ position: new THREE.Vector3((Math.random() - 0.5) * 2, 0.5 + Math.random() * H * 0.7, R * 0.3 + Math.random() * R * 0.4), velocity: new THREE.Vector3((Math.random() - 0.5) * 3, 1 + Math.random() * 2, 1.5), spread: 1, color: L.colors.glow, size: 0.1, sizeEnd: 0.02, alpha: 1, life: 1.6, gravity: 0.4, drag: 1 });
     }
     fxBurst({ position: new THREE.Vector3(0, 1.8, R * 0.7), normal: new THREE.Vector3(0, 0.4, 1), color: L.colors.rock, count: 30, speed: 7, size: 0.14, gravity: 10, life: 1.4 });
     if (L.isCore) {
       lay.uniforms.uFlashAll.value = 1.2;
       flashAt('#ffffff', 90, new THREE.Vector3(0, 3, 2));
-      for (let k = 0; k < 160; k++) {
+      for (let k = 0; k < Math.round(160 * PB); k++) {
         const a = Math.random() * Math.PI * 2;
         motes.emit({ position: new THREE.Vector3(Math.sin(a) * 1.5, 2 + Math.random() * 3, Math.cos(a) * 1.5), velocity: new THREE.Vector3(Math.sin(a) * 4, 2 + Math.random() * 4, Math.cos(a) * 4), spread: 1.5, color: Math.random() < 0.5 ? L.colors.glow : '#ffffff', size: 0.14, sizeEnd: 0.03, alpha: 1, life: 2.4, gravity: 1.2, drag: 0.8 });
       }
