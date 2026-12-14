@@ -1,0 +1,471 @@
+// BEDROCK VAULT — Foreman Pip's quest chain: every system in the game, chapter by chapter. OWNER: tutorial agent.
+//
+// CHAPTERS = [{ id, n, title, art, blurb, intro: [lines], outro, reward, steps: [step] }]
+// step = {
+//   id            unique; also the tracker key (Ch1 keeps the classic keys tests/playtest.mjs checks: mine, chest, equip,
+//                 upgrade, sell, buy, place, layer2 · later chapters are exploring rooms → keys start with 'visit-')
+//   text, hint    tracker title + help (hint may be a function (ctx) → string)
+//   target(ctx)   → { zone, x, y, z, label } | null  — the waypoint (the engine routes through tunnels to other zones)
+//   check(ctx)    state predicate: true → the step is done (also checked when the step becomes current)
+//   on            { eventName: true | (payload, ctx) → bool }  — event predicates; a match before the step is current is
+//                 remembered (state.tutorial.early) and completes it the moment it comes up
+//   near          { zone, at(ctx) → {x,z}, r }  — standing this close counts as done (visiting a building)
+//   reward        { gold, shards, tickets }
+//   say           Pip's lines when the step comes up · praise: his line when it is done
+//   spot          { panel: RegExp, sel: (ctx) → [css selectors], text }  — UI spotlight inside that panel
+//   show(ctx)     what "Show me" does (open a panel …); default: pulse the waypoint
+// }
+// Rewards are small and never gold before the first chest is collected (the playtest checks the first chest's gold).
+
+import {
+  LAYOUT, TUNNELS, ZONES, TOWN, MACHINES, RAILS, GACHA, POLISH, GEMS, DAY, tunnelPos,
+} from '../core/data.js';
+
+// ------------------------------------------------------------------------------------------------ positions
+export const TUNNEL_WHERE = { undertown: 'right behind the spawn', arena: 'behind the rock', factory: 'past the Forge', market: 'past the Sell Counter' };
+
+export function tunnelTarget(zone) {
+  const t = TUNNELS.find((x) => x.to === zone);
+  if (!t) return null;
+  const p = tunnelPos(t);
+  const r = Math.hypot(p.x, p.z) || 1;
+  const k = (r - 0.6) / r;
+  return { zone: 'mine', x: p.x * k, y: 3.1, z: p.z * k, label: `${t.label} tunnel`, tunnel: zone };
+}
+export function exitTarget(zone) {
+  const Z = ZONES[zone];
+  if (!Z?.exit) return null;
+  return { zone, x: Z.exit.x, y: 2.6, z: Z.exit.z - 0.4, label: 'Tunnel to the mine', exit: true };
+}
+const mine = (x, y, z, label) => ({ zone: 'mine', x, y, z, label });
+
+/** A building's door in Undertown (world): the undertown module's when it exists, else computed from TOWN. */
+export function townFront(ctx, id) {
+  try {
+    const f = ctx.undertown?.building?.(id)?.front;
+    if (f && Number.isFinite(f.x)) return { x: f.x, z: f.z };
+  } catch { /* fall back */ }
+  const b = TOWN.buildings[id];
+  if (!b) return null;
+  const C = ZONES.undertown.center;
+  const d = b.size.d / 2 + 0.9;
+  return { x: C.x + b.pos.x + Math.sin(b.facing) * d, z: C.z + b.pos.z + Math.cos(b.facing) * d };
+}
+/** A station platform's cell centre (world). */
+export function townStation(ctx, id) {
+  try {
+    const s = ctx.undertown?.stationWorld?.(id);
+    if (s && Number.isFinite(s.x)) return { x: s.x, z: s.z };
+  } catch { /* fall back */ }
+  const C = ZONES.undertown.center;
+  const st = TOWN.buildings[id]?.station || TOWN.stations[id];
+  return st ? { x: C.x + st.x, z: C.z + st.z } : null;
+}
+const town = (ctx, id, y = 4.2) => { const p = townFront(ctx, id); return p ? { zone: 'undertown', x: p.x, y, z: p.z, label: TOWN.buildings[id]?.name || id } : null; };
+const station = (ctx, id, label) => { const p = townStation(ctx, id); return p ? { zone: 'undertown', x: p.x, y: 2.2, z: p.z, label: label || `${TOWN.buildings[id]?.name || id} platform` } : null; };
+const roomAnchor = (ctx, zone, name, label, y = 2.4) => {
+  let p = null;
+  try { p = ctx.rooms?.anchor?.(zone, name) || null; } catch { p = null; }
+  if (!p) { const Z = ZONES[zone]; p = { x: Z.center.x, z: Z.center.z }; }
+  return { zone, x: p.x, y, z: p.z, label };
+};
+
+const sum = (o) => Object.values(o || {}).reduce((a, n) => a + (n || 0), 0);
+const visited = (ctx, id) => !!ctx.state.flags?.visited?.[id];
+
+// ------------------------------------------------------------------------------------------------ the chain
+export const CHAPTERS = [
+  // ============================================================================================ 1 · the rock
+  {
+    id: 'mining', n: 1, title: 'The Rock', art: 'mining', icon: '⛏',
+    blurb: 'Mining, chests, cards, the Forge, the Sell Counter and your first machine — the heart of the vault.',
+    intro: ['Oi! You must be the new digger. I\'m Foreman Pip — I run this pit, and today I\'m showing you the ropes.'],
+    outro: 'That\'s the whole core loop! Mine, loot, upgrade, sell, build. Now let\'s see what\'s past those tunnels.',
+    reward: { gold: 50, tickets: 1 },
+    steps: [
+      {
+        id: 'mine', text: 'Break the giant rock', icon: '⛏',
+        hint: 'Aim at the rock and click (or hold) to swing. Every hit mines ore shards.',
+        target: (ctx) => { const r = ctx.rock?.getRadius?.() ?? 5; return mine(0, Math.min(8.6, r * 1.35 + 1.2), 0, 'The rock'); },
+        check: (ctx) => ctx.state.stats.layersBroken >= 1 || ctx.state.rock.phase !== 'intact',
+        on: { 'rock:break': true },
+        reward: { shards: 15 },
+        say: ['See that big boulder? Walk up close and swing at it — click, or hold the mouse to keep swinging.', 'The glowing lines are ore veins. Each one that cracks off might spit out a raw gem!'],
+        praise: 'Crack! Listen to that. Lovely swinging.',
+      },
+      {
+        id: 'chest', text: 'Open the vault chest', icon: '◈',
+        hint: 'Walk into the split rock and press E on the chest.',
+        target: () => mine(LAYOUT.chestPos.x, 1.6, LAYOUT.chestPos.z, 'Vault chest'),
+        check: (ctx) => ctx.state.stats.chestsOpened >= 1,
+        on: { 'chest:open': true },
+        reward: { shards: 15 },
+        say: ['There\'s always a vault chest inside! Hop into the gap and press E on it.'],
+        praise: 'Ooh, three shiny cards!',
+      },
+      {
+        id: 'equip', text: 'Equip a card', icon: '🂠',
+        hint: 'Press Tab to open your cards and click one into an equip slot.',
+        check: (ctx) => ctx.state.stats.firstEquipAt != null || ctx.state.equipped.some((u) => u != null),
+        on: { 'card:equipped': true },
+        reward: { shards: 10 },
+        say: ['Cards change how you mine — but only the two you equip do anything. Press Tab to slot one in.'],
+        praise: 'I popped your new cards into your two slots. Press Tab any time to swap them!',
+        spot: { panel: /^(chest|cards)$/, sel: () => ['[data-test^="chest-equip-"]:not(:disabled)', '[data-test="equip-best"]:not(:disabled)', '[data-test^="equip-"]:not(:disabled)'], text: 'Click to equip this card' },
+        show: (ctx) => ctx.cards?.openInventory?.(),
+      },
+      {
+        id: 'upgrade', text: 'Upgrade a card at the Forge', icon: '⚒',
+        hint: (ctx) => `The Forge glows on your right. Upgrades cost ore shards — you have ${Math.floor(ctx.state.shards)}.`,
+        target: () => mine(LAYOUT.forge.x, 2.9, LAYOUT.forge.z, 'The Forge'),
+        check: (ctx) => ctx.state.stats.upgrades >= 1,
+        on: { 'card:upgraded': true },
+        reward: { gold: 15 },
+        say: ['See the Forge glowing over on the right? It turns ore shards into card levels. Go give a card a level!'],
+        praise: 'Hear that hiss? That card is properly tempered now.',
+        spot: { panel: /^forge$/, sel: () => ['[data-test="forge-upgrade"]:not(:disabled)', '[data-test^="forge-upgrade-"]:not(:disabled)', '[data-test^="forge-select-"]'], text: 'Pick a card, then press Upgrade' },
+        open: (ctx) => ctx.forge?.open?.(),
+      },
+      {
+        id: 'sell', text: 'Sell a spare card', icon: '◎',
+        hint: `The Sell Counter is on your left. A Piston Hammer costs ${MACHINES.piston.cost}g.`,
+        target: () => mine(LAYOUT.shop.x, 2.9, LAYOUT.shop.z, 'Sell Counter'),
+        check: (ctx) => ctx.state.stats.cardsSold >= 1,
+        on: { 'card:sold': true },
+        reward: { gold: 10 },
+        say: [`Gold buys machines. The Sell Counter on the left shows what every card is worth — sell one you don't need.`],
+        praise: 'Ka-ching! Every coin counts down here.',
+        spot: { panel: /^shop$/, sel: () => ['[data-test="confirm-yes"]', '[data-test^="sell-"]:not([data-test="sell-dupes"]):not(:disabled)', '[data-test="sell-dupes"]:not(:disabled)', '[data-test="shop-tab-sell"]'], text: 'Sell a spare card for gold' },
+        open: (ctx) => ctx.shop?.open?.('sell'),
+      },
+      {
+        id: 'buy', text: 'Buy a Piston Hammer', icon: '⚙',
+        hint: (ctx) => `At the Sell Counter (Auto-miners tab) or on any machine pad. ${ctx.state.gold}g / ${MACHINES.piston.cost}g`,
+        target: () => mine(LAYOUT.shop.x, 2.9, LAYOUT.shop.z, 'Sell Counter'),
+        check: (ctx) => ctx.state.machines.length + ctx.state.machineStock.length >= 1,
+        on: { 'machine:bought': true },
+        reward: { shards: 20 },
+        say: [`Now the fun part: machines that mine for you! A Piston Hammer costs ${MACHINES.piston.cost}g at the counter.`],
+        praise: 'A Piston Hammer! She\'s a beauty.',
+        spot: { panel: /^(shop|pad)$/, sel: () => ['[data-test="buy-piston"]:not(:disabled)', '[data-test="pad-buy-piston"]:not(:disabled)', '[data-test="shop-tab-buy"]'], text: 'Buy a Piston Hammer' },
+        open: (ctx) => ctx.shop?.open?.('buy'),
+      },
+      {
+        id: 'place', text: 'Place it on a machine pad', icon: '⬡',
+        hint: 'Walk to a glowing pad around the rock and press E.',
+        target: (ctx) => {
+          const free = ctx.actions.freePads?.() || [0];
+          const P = ctx.player?.position;
+          let best = free[0] ?? 0, bd = Infinity;
+          for (const i of free) { const p = LAYOUT.pads[i]; const d = P ? Math.hypot(p.x - P.x, p.z - P.z) : i; if (d < bd) { bd = d; best = i; } }
+          const p = LAYOUT.pads[best];
+          return mine(p.x, 1.7, p.z, 'Machine pad');
+        },
+        check: (ctx) => ctx.state.machines.length >= 1,
+        on: { 'machine:placed': true },
+        reward: { gold: 20 },
+        say: ['Carry it to one of the glowing pads around the rock and press E to set it down.'],
+        praise: 'Thump, thump, thump! It mines even while you shop.',
+        spot: { panel: /^(pad|shop)$/, sel: () => ['[data-test="pad-place-piston"]', '[data-test^="pad-place-"]', '[data-test="shop-go-place"]'], text: 'Place it here' },
+      },
+      {
+        id: 'gem', text: 'Find a raw gem in a cracked vein', icon: '◆',
+        hint: 'Every vein that cracks off the rock may drop a raw gem — yours or your machine\'s.',
+        target: (ctx) => { const r = ctx.rock?.getRadius?.() ?? 5; return mine(0, Math.min(8.6, r * 1.35 + 1.2), 0, 'The rock'); },
+        on: { 'gem:found': true },
+        reward: { shards: 15 },
+        say: ['Keep an eye on the veins: when one cracks off, sometimes a raw gem pops out. Polish them later for big gold!'],
+        praise: 'A gem! Pocket it — the Polishing Works will make it sparkle.',
+      },
+      {
+        id: 'layer2', text: 'Break the next layer together', icon: '⛰',
+        hint: 'Each layer is tougher. Your machine keeps swinging while you work.',
+        target: (ctx) => (ctx.state.rock.phase === 'intact' ? { ...mine(0, Math.min(8.6, (ctx.rock?.getRadius?.() ?? 5) * 1.35 + 1.2), 0, 'The rock') } : null),
+        check: (ctx) => ctx.state.stats.layersBroken >= 2,
+        reward: { gold: 25 },
+        say: ['Now you and your machine work together. Break this tougher layer!'],
+        praise: 'Teamwork! You and that hammer make a fine crew.',
+      },
+    ],
+  },
+
+  // ============================================================================================ 2 · gear & the deep
+  {
+    id: 'deep', n: 2, title: 'Gear & The Deep', art: 'deep', icon: '⚔',
+    blurb: 'Weapons and pickaxes, and the monster rounds in The Deep behind the rock.',
+    intro: ['Your first chest had a sword in it, remember? Time to put it to use — carefully!'],
+    outro: 'You came back in one piece! The Deep is there whenever you fancy gold, gems and new weapons.',
+    reward: { gold: 80 },
+    steps: [
+      {
+        id: 'visit-deep-gear', text: 'Equip a weapon (G)', icon: '⚔',
+        hint: 'Press G to open your Gear and equip your sword.',
+        check: (ctx) => ctx.state.gear?.weapon != null,
+        on: { 'ui:panelOpen': (p, ctx) => p.id === 'gear' && !(ctx.state.gear?.weapons?.length) },
+        reward: { shards: 15 },
+        say: ['Press G to open your Gear bag. Pickaxes help you mine; weapons are for The Deep. Equip that sword!'],
+        praise: 'Looking dangerous! In a friendly way.',
+        spot: { panel: /^gear$/, sel: (ctx) => { const w = ctx.state.gear?.weapons?.[0]; return [...(w ? [`[data-test="gear-equip-${w.uid}"]:not(:disabled)`] : []), '[data-test="gear-best-weapon"]:not(:disabled)']; }, text: 'Equip your weapon' },
+        show: (ctx) => ctx.gear?.openGear?.(),
+      },
+      {
+        id: 'visit-deep-enter', text: 'Enter The Deep', icon: '☠',
+        hint: 'The tunnel behind the rock leads down to the monster rounds. Press E at the tunnel.',
+        target: () => tunnelTarget('arena'),
+        check: (ctx) => visited(ctx, 'arena'),
+        on: { 'zone:enter': (p) => p.id === 'arena' },
+        reward: { gold: 15 },
+        say: ['The Deep is through the tunnel behind the rock. Crawlers come in rounds — swing, then step back when they wind up.'],
+        praise: 'Brave! Mind the crawlers.',
+      },
+      {
+        id: 'visit-deep-round2', text: 'Survive round 2', icon: '🛡',
+        hint: 'Clear two rounds. Step back when a monster winds up — your health comes back when you rest.',
+        check: (ctx) => (ctx.state.arena?.bestRound || 0) >= 3,
+        on: { 'arena:cleared': (p) => (p.round || 0) >= 2 },
+        reward: { gold: 40 },
+        say: ['Clear two rounds! Swing, back off when they wind up, swing again. You\'ve got this.'],
+        praise: 'Round two, done and dusted!',
+      },
+      {
+        id: 'visit-deep-leave', text: 'Head back to the mine', icon: '⤺',
+        hint: 'Leave any time through the tunnel you came in by — you keep everything you earned.',
+        target: () => exitTarget('arena'),
+        check: (ctx) => ctx.zones?.current !== 'arena' && visited(ctx, 'arena'),
+        on: { 'zone:enter': (p) => p.id === 'mine' && p.from === 'arena' },
+        reward: { shards: 30 },
+        say: ['Good fighting! Head back out through the tunnel behind you — you keep all your loot.'],
+        praise: 'Home sweet pit.',
+      },
+    ],
+  },
+
+  // ============================================================================================ 3 · gems
+  {
+    id: 'gems', n: 3, title: 'Gems', art: 'gems', icon: '◆',
+    blurb: 'Polish raw gems at the Polishing Works and sell them at the Gem Market.',
+    intro: ['Remember those raw gems? Raw ones sell for pebbles. Polished ones sell for a small fortune!'],
+    outro: 'Look at you, a proper gem dealer! Sets and combos pay the most — keep an eye on what the traders want.',
+    reward: { gold: 100, tickets: 1 },
+    steps: [
+      {
+        id: 'visit-gems-works', text: 'Visit the Polishing Works', icon: '⚙',
+        hint: 'The lantern-lit tunnel past the Forge. Press E at the tunnel.',
+        target: () => tunnelTarget('factory'),
+        check: (ctx) => visited(ctx, 'factory'),
+        on: { 'zone:enter': (p) => p.id === 'factory' },
+        reward: { gold: 10 },
+        say: ['The Polishing Works is through the tunnel past the Forge. Let\'s go make something sparkle.'],
+        praise: 'Smell that? Polish and hot stone.',
+      },
+      {
+        id: 'visit-gems-polish', text: 'Polish a raw gem', icon: '✦',
+        hint: `Press E on a polishing bay and pick a raw gem. ${POLISH.freeBays} bays are free.`,
+        target: (ctx) => roomAnchor(ctx, 'factory', 'bay0', 'Polishing bay', 2.6),
+        check: (ctx) => (ctx.state.polish?.bays || []).some((b) => b) || sum(ctx.state.gems?.polished) > 0,
+        on: { 'polish:started': true },
+        reward: { shards: 20 },
+        say: [`Press E on a polishing bay and pick a raw gem. It keeps polishing while you're off mining.`],
+        praise: 'The wheel\'s spinning. Patience makes the sparkle!',
+        spot: { panel: /^polish$/, sel: () => ['[data-test^="polish-start-"]:not(:disabled)'], text: 'Pick a raw gem to polish' },
+      },
+      {
+        id: 'visit-gems-collect', text: 'Collect your polished gem', icon: '💎',
+        hint: (ctx) => {
+          const b = (ctx.state.polish?.bays || []).find((x) => x);
+          return b && b.left > 0 ? `Polishing… ${Math.ceil(b.left)}s left. Mine a bit, then come back and press E on the bay.` : 'It\'s done! Press E on the bay to collect it.';
+        },
+        target: (ctx) => roomAnchor(ctx, 'factory', 'bay0', 'Polishing bay', 2.6),
+        check: (ctx) => sum(ctx.state.gems?.polished) > 0,
+        on: { 'polish:collected': true },
+        reward: { gold: 15 },
+        say: [`Quartz takes ${GEMS.quartz.polishTime}s. Wander off if you like — come back and collect it when the bay glows.`],
+        praise: 'Now THAT is a gem.',
+        spot: { panel: /^polish$/, sel: () => ['[data-test="polish-collect-all"]:not(:disabled)', '[data-test^="polish-collect-"]:not(:disabled)'], text: 'Collect your polished gem' },
+      },
+      {
+        id: 'visit-gems-sell', text: 'Sell a gem at the Gem Market', icon: '⚖',
+        hint: 'The Gem Market is past the Sell Counter. Mara the Jeweler buys anything.',
+        target: (ctx) => roomAnchor(ctx, 'market', 'jeweler', 'Mara the Jeweler', 2.6),
+        on: { 'gems:sold': true },
+        reward: { gold: 15 },
+        say: ['Take it to the Gem Market, past the Sell Counter. Mara the Jeweler will buy anything you bring her.'],
+        praise: 'Mara drives a fair bargain, doesn\'t she?',
+        spot: { panel: /^(jeweler|collector|trader)$/, sel: () => ['[data-test^="jeweler-sell1-"]:not(:disabled)', '[data-test="jeweler-sell-polished"]:not(:disabled)', '[data-test="jeweler-sell-raw"]:not(:disabled)'], text: 'Sell a gem to Mara' },
+      },
+      {
+        id: 'visit-gems-set', text: 'Fill a collector set or a trader combo', icon: '★',
+        hint: 'Old Brann pays big for gem SETS; Quill pays extra for RARITY COMBOS of polished gems. Takes a few gems!',
+        target: (ctx) => roomAnchor(ctx, 'market', 'collector', 'Old Brann the Collector', 2.6),
+        on: { 'gems:sold': (p) => p.npc === 'collector' || p.npc === 'trader' },
+        reward: { gold: 60 },
+        say: ['Here\'s the trick: Brann wants whole sets, Quill wants rarity combos. They pay double — or more! This one takes a few gems, no rush.'],
+        praise: 'A full set! Old Brann nearly smiled.',
+        spot: { panel: /^(collector|trader)$/, sel: () => ['[data-test^="collector-fill-"]:not(:disabled)', '[data-test^="trader-combo-"]:not(:disabled)', '[data-test^="trader-auto-"]:not(:disabled)'], text: 'Hand in the set' },
+      },
+    ],
+  },
+
+  // ============================================================================================ 4 · undertown & rails
+  {
+    id: 'undertown', n: 4, title: 'Undertown & Rails', art: 'undertown', icon: '🏘',
+    blurb: 'The company town: the Mine Lift, track building, minecarts, haul routes and the Ore Depot.',
+    intro: ['Ready for the big leagues? Undertown is our company town — the tunnel is right behind where you started.'],
+    outro: 'A working railway! Your ore now rolls to market on its own. You\'re running a real business now.',
+    reward: { gold: 150, tickets: 2 },
+    steps: [
+      {
+        id: 'visit-town-enter', text: 'Visit Undertown', icon: '🏘',
+        hint: 'Undertown is through the tunnel right behind the spawn. Press E at the tunnel.',
+        target: () => tunnelTarget('undertown'),
+        check: (ctx) => visited(ctx, 'undertown'),
+        on: { 'zone:enter': (p) => p.id === 'undertown' },
+        reward: { gold: 20 },
+        say: ['Turn around! The tunnel right behind the spawn leads to Undertown. I\'ll meet you at the entrance.'],
+        praise: 'Welcome to Undertown! Mind the chimney smoke.',
+      },
+      {
+        id: 'visit-town-lift', text: 'Visit the Mine Lift', icon: '⇡',
+        hint: 'Ore from your machines comes up the Mine Lift on the left side of town.',
+        target: (ctx) => town(ctx, 'lift'),
+        near: { zone: 'undertown', at: (ctx) => townFront(ctx, 'lift'), r: 4.2 },
+        on: { 'ui:panelOpen': (p) => /lift/i.test(p.id || '') },
+        reward: { gold: 10 },
+        say: ['Every swing your machines make knocks loose some ore. It all comes up the Mine Lift — over on the left.'],
+        praise: 'Look at all that ore piling up! Now, how to get it to market…',
+      },
+      {
+        id: 'visit-town-build', text: 'Open build mode (B)', icon: '▦',
+        hint: `Press B in Undertown to lay minecart track. Each tile costs ${RAILS.tileCost}g; removing one refunds it.`,
+        check: (ctx) => !!ctx.rails?.building,
+        on: { 'rails:build': (p) => !!p.on },
+        reward: { gold: 20 },
+        say: [`Press B to open build mode. Track costs ${RAILS.tileCost}g a tile, and you get it all back if you remove it.`],
+        praise: 'There\'s the grid! Every cell is one piece of track.',
+      },
+      {
+        id: 'visit-town-track', text: 'Lay track: Mine Lift → Ore Depot', icon: '═',
+        hint: (ctx) => `Connect the Mine Lift platform to the Ore Depot platform across the yard. ${ctx.state.rails?.tiles?.length || 0} tiles laid.`,
+        target: (ctx) => station(ctx, (ctx.state.rails?.tiles?.length || 0) > 0 ? 'depot' : 'lift'),
+        check: (ctx) => { try { return !!ctx.rails?.connected?.('lift', 'depot'); } catch { return false; } },
+        on: { 'rails:placed': (p, ctx) => { try { return !!ctx.rails?.connected?.('lift', 'depot'); } catch { return false; } } },
+        reward: { gold: 40 },
+        say: ['Start at the Mine Lift\'s platform and lay track all the way across to the Ore Depot\'s platform on the right.'],
+        praise: 'Connected! A proper line, end to end.',
+      },
+      {
+        id: 'visit-town-ride', text: 'Ride your line', icon: '🛤',
+        hint: 'Press E on a station platform to hop in a cart and ride.',
+        target: (ctx) => station(ctx, 'lift'),
+        on: { 'rails:ride': true },
+        reward: { gold: 15 },
+        say: [`Hop on! Press E at a platform and ride — ${RAILS.rideSpeed} m/s of pure joy.`],
+        praise: 'Wheee! Never gets old.',
+      },
+      {
+        id: 'visit-town-cart', text: 'Buy a haul cart at the Rail Shed', icon: '🛒',
+        hint: `Haul carts carry ore for you. The first one costs ${RAILS.cartCost[0]}g.`,
+        target: (ctx) => town(ctx, 'shed'),
+        check: (ctx) => (ctx.state.rails?.carts?.length || 0) > 0,
+        on: { 'cart:bought': true },
+        reward: { gold: 40 },
+        say: [`Riding is fun, but hauling pays. Buy a haul cart at the Rail Shed — your first is ${RAILS.cartCost[0]}g.`],
+        praise: 'Your very own haul cart! Give her a name. Or don\'t.',
+        spot: { panel: /shed|rail|cart/i, sel: () => ['[data-test^="cart-buy"]:not(:disabled)', '[data-test^="shed-buy"]:not(:disabled)', '[data-test*="buy-cart"]:not(:disabled)', '[data-test*="cart-buy"]:not(:disabled)'], text: 'Buy a haul cart' },
+      },
+      {
+        id: 'visit-town-route', text: 'Route the cart: Lift → Depot', icon: '⇄',
+        hint: 'Give the cart a route from the Mine Lift to the Ore Depot. It loads, rolls and unloads on its own.',
+        target: (ctx) => town(ctx, 'shed'),
+        check: (ctx) => (ctx.state.rails?.carts || []).some((c) => c.route),
+        on: { 'cart:routed': (p) => !!(p.route || p.cart?.route) },
+        reward: { gold: 20 },
+        say: ['Now give it a job: route it from the Mine Lift to the Ore Depot. It\'ll shuttle ore all day long.'],
+        praise: 'Off she goes! Clickety-clack.',
+        spot: { panel: /shed|rail|cart/i, sel: () => ['[data-test^="cart-route"]', '[data-test*="route"]'], text: 'Set the route Lift → Depot' },
+      },
+      {
+        id: 'visit-town-sell', text: 'Sell ore at the Ore Depot', icon: '⚖',
+        hint: 'Ore prices move all day — sell when the chalkboard shows green arrows.',
+        target: (ctx) => town(ctx, 'depot'),
+        on: { 'ore:sold': true },
+        reward: { gold: 30 },
+        say: ['Cart-hauled ore lands in the Depot warehouse. Sell it there — prices go up and down, so watch the board!'],
+        praise: 'Sold! That\'s the ore business in a nutshell.',
+        spot: { panel: /depot/i, sel: () => ['[data-test^="ore-sell"]:not(:disabled)', '[data-test^="depot-sell"]:not(:disabled)', '[data-test*="sell"]:not(:disabled)'], text: 'Sell some ore' },
+      },
+    ],
+  },
+
+  // ============================================================================================ 5 · business
+  {
+    id: 'business', n: 5, title: 'Running the Business', art: 'contracts', icon: '📜',
+    blurb: 'Contracts and the ledger at the Company Office, Crew Capsules, crew jobs and the Gem Vault.',
+    intro: ['Last chapter! A real Foreman takes contracts, hires a crew and keeps the books. Let\'s get you set up.'],
+    outro: 'That\'s everything I know. You\'re the Foreman now — I\'ll be by the rock if you need me!',
+    reward: { gold: 250, tickets: 3 },
+    steps: [
+      {
+        id: 'visit-biz-contract', text: 'Accept a contract at the Company Office', icon: '📜',
+        hint: 'Clients post jobs on the Office board. Finish them before the deadline for gold, reputation and tickets.',
+        target: (ctx) => town(ctx, 'office'),
+        check: (ctx) => (ctx.state.business?.contracts?.length || 0) > 0,
+        on: { 'contract:accepted': true },
+        reward: { gold: 20 },
+        say: ['The Company Office has a board full of contracts. Pick one that suits you — they pay gold, reputation and tickets.'],
+        praise: 'Signed and sealed! Don\'t miss the deadline.',
+        spot: { panel: /office|contract/i, sel: () => ['[data-test^="contract-accept"]:not(:disabled)', '[data-test*="accept"]:not(:disabled)'], text: 'Accept a contract' },
+      },
+      {
+        id: 'visit-biz-ledger', text: 'Check the ledger after a day ends', icon: '📒',
+        hint: (ctx) => (ctx.state.tutorial?.seen?.dayEnd || (ctx.state.day?.n || 1) >= 2
+          ? 'A day has ended — open the ledger at the Company Office to see your profit.'
+          : `A day lasts ${Math.round(DAY.length / 60)} minutes (${DAY.startHour}:00 → ${DAY.endHour - 12}:00 PM). When it ends, check the ledger at the Office.`),
+        target: (ctx) => town(ctx, 'office'),
+        on: { 'ui:panelOpen': (p, ctx) => /office|ledger|day|summary/i.test(p.id || '') && (!!ctx.state.tutorial?.seen?.dayEnd || (ctx.state.day?.n || 1) >= 2) },
+        reward: { gold: 20 },
+        say: ['At the end of every day the ledger shows what came in and what went out. When the day ends, have a look at it in the Office.'],
+        praise: 'Income up, costs down — that\'s the whole secret.',
+        spot: { panel: /office|ledger/i, sel: () => ['[data-test*="ledger"]', '[data-test*="tab-ledger"]'], text: 'Open the ledger' },
+      },
+      {
+        id: 'visit-biz-pull', text: 'Pull a Crew Capsule at the Hiring Hall', icon: '🎟',
+        hint: `Crew Tickets open capsules. Odds and pity are shown in the Hall — a legendary is guaranteed by pull ${GACHA.pity.legendaryAt}.`,
+        target: (ctx) => town(ctx, 'hall'),
+        check: (ctx) => (ctx.state.crew?.pulls || 0) > 0 || (ctx.state.crew?.members?.length || 0) > 0,
+        on: { 'crew:pulled': true },
+        reward: { gold: 20 },
+        say: [`Time to hire a crew! Here — ${GACHA.startTickets} Crew Tickets, on the house. Spend them at the Hiring Hall.`],
+        praise: 'Welcome aboard, new crew!',
+        spot: { panel: /hall|gacha|capsule/i, sel: () => ['[data-test="pull-1"]:not(:disabled)', '[data-test*="pull-1"]:not(:disabled)', '[data-test^="pull"]:not(:disabled)', '[data-test*="pull"]:not(:disabled)'], text: 'Pull a capsule!' },
+      },
+      {
+        id: 'visit-biz-assign', text: 'Give your crew a job in the Bunkhouse', icon: '🛏',
+        hint: 'Miners boost a machine pad, haulers a cart, cutters a polishing bay, clerks a counter, guards help in The Deep.',
+        target: (ctx) => town(ctx, 'bunkhouse'),
+        check: (ctx) => (ctx.state.crew?.members || []).some((m) => m.job),
+        on: { 'crew:assigned': (p) => !!(p.job || p.member?.job) },
+        reward: { gold: 25 },
+        say: ['A crew member with nothing to do is just a very expensive guest. Give them a job in the Bunkhouse!'],
+        praise: 'Look at them go! Wages are paid daily, mind.',
+        spot: { panel: /bunk|crew|roster/i, sel: () => ['[data-test^="assign"]:not(:disabled)', '[data-test*="assign"]:not(:disabled)'], text: 'Assign a job' },
+      },
+      {
+        id: 'visit-biz-vault', text: 'See your gems in the Gem Vault', icon: '🏛',
+        hint: 'Every gem you own sits on display in the Gem Vault, at the top of the town square.',
+        target: (ctx) => town(ctx, 'vault'),
+        near: { zone: 'undertown', at: (ctx) => townFront(ctx, 'vault'), r: 3.6 },
+        on: { 'ui:panelOpen': (p) => /vault/i.test(p.id || '') },
+        reward: { gold: 25 },
+        say: ['Last stop: the Gem Vault. Every gem you\'ve found sits on its shelves — have a look!'],
+        praise: 'Quite the collection, eh?',
+      },
+    ],
+  },
+];
+
+export const STEP_INDEX = (() => {
+  const m = new Map();
+  CHAPTERS.forEach((ch, ci) => ch.steps.forEach((s, si) => m.set(s.id, { ch, ci, s, si })));
+  return m;
+})();

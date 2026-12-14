@@ -1,6 +1,6 @@
 // BEDROCK VAULT — cavern props built as part groups per docs/MODELS.md (origin/pivot/front +Z), each swappable
 // for a Blender GLB through ctx.assets.swapIn(name, group). Placement + colliders + lantern lights live in
-// placeProps(). OWNER: agent 5.
+// placeProps(). OWNER: undertown agent (round 3; written by agent 5 / the rooms agent).
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -235,8 +235,9 @@ export function placeProps(ctx, root) {
   const polar = (deg, r) => { const th = THREE.MathUtils.degToRad(deg); return new THREE.Vector3(Math.sin(th) * r, 0, Math.cos(th) * r); };
   const faceCenter = (obj) => { obj.rotation.y = Math.atan2(-obj.position.x, -obj.position.z); };
 
-  // ---- timber supports along the walls, each with a hanging lantern (180° is The Deep's tunnel mouth now)
-  const supportAngles = [0, 92, -92, 148, -148];
+  // ---- timber supports along the walls, each with a hanging lantern (180° is The Deep's tunnel mouth, 0° — right
+  // behind the spawn — is Undertown's: that support moved to −28°, between the mouth and the Sell Counter)
+  const supportAngles = [-28, 92, -92, 148, -148];
   for (const a of supportAngles) {
     const th = THREE.MathUtils.degToRad(a);
     const r = Math.min(15.25, wallRadiusAt(1.8, th) - 0.45);

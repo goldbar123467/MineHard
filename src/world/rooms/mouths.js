@@ -1,10 +1,14 @@
-// BEDROCK VAULT — tunnel mouths in the mine's cavern wall: shared geometry helpers. OWNER: rooms agent.
+// BEDROCK VAULT — tunnel mouths in the mine's cavern wall: shared geometry helpers. OWNER: undertown agent (round 3;
+// written by the rooms agent in round 2).
 //
 // A tunnel "frame" is a local coordinate system at a mouth: origin on the floor at the arch centre, +Z pointing OUT of
 // the tunnel (toward the space it opens into), +X to the right when looking into the tunnel from outside... (X = Y × Z),
 // +Y up. Tunnels run along −Z into the rock. The same frame type is used for the rooms' exit tunnels.
 //
-//   mouthFrames()                 → [{ t, angle, R0, frame }] for every TUNNELS entry (cached)
+//   allMouthFrames()              → [{ t, angle, R0, frame }] for every TUNNELS entry (cached) — carving / floors use it
+//   mouthFrames()                 → the mouths rooms.js builds: every tunnel EXCEPT Undertown's (src/world/undertown.js
+//                                   builds that one in its own warm "town" style)
+//   townMouthFrame()              → the Undertown mouth entry (right behind the spawn, angle 0)
 //   groundY(x, z)                 → mine floor height with the tunnel corridors flattened (rails / props use this)
 //   nearMouth(deg, margin)        → true if a wall angle (deg from +z) is within `margin` degrees of a mouth
 //   carveTerrain(terrain)         → cut the cave shell open behind each arch, flatten the floor, clear rubble
@@ -30,8 +34,8 @@ export function makeFrame(origin, yaw) {
   };
 }
 
-let cache = null;
-export function mouthFrames() {
+let cache = null, roomCache = null;
+export function allMouthFrames() {
   if (cache) return cache;
   cache = TUNNELS.map((t) => {
     const a = THREE.MathUtils.degToRad(t.angle);
@@ -44,6 +48,12 @@ export function mouthFrames() {
   });
   return cache;
 }
+/** The mouths the rooms module builds (Undertown's own mouth is built by src/world/undertown.js). */
+export function mouthFrames() {
+  if (!roomCache) roomCache = allMouthFrames().filter((m) => m.t.to !== 'undertown');
+  return roomCache;
+}
+export function townMouthFrame() { return allMouthFrames().find((m) => m.t.to === 'undertown') || null; }
 
 const tmp = new THREE.Vector3();
 /**
@@ -82,7 +92,7 @@ export function flattenFloor(geo, frames, floorLevel = -0.04) {
 /** Mine floor height with the tunnel corridors flattened (y ≈ 0 inside the arches). */
 export function groundY(x, z) {
   let y = floorY(x, z);
-  for (const m of mouthFrames()) {
+  for (const m of allMouthFrames()) {
     const { flat } = corridorWeights(m.frame, x, z);
     if (flat > 0) y += (Math.min(y, -0.03) - y) * flat;
   }
@@ -142,7 +152,7 @@ function hideInstances(im, test) {
 
 /** Cut the mine's cave shell open at every mouth, flatten the corridor floors and clear rubble from the paths. */
 export function carveTerrain(terrain) {
-  const frames = mouthFrames().map((m) => m.frame);
+  const frames = allMouthFrames().map((m) => m.frame);
   const stats = { shell: 0, floor: 0, rubble: 0 };
   if (terrain?.shell?.geometry) {
     stats.shell = carveShellGeometry(terrain.shell.geometry, frames);

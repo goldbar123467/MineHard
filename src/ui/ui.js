@@ -124,8 +124,13 @@ export function createUI(ctx) {
   function clearOverlay() { if (overlay) { overlay.remove(); overlay = null; } }
 
   let lastHasSave = false;
+  // The title screen lives in src/ui/title.js (ctx.title: live 3D fly-through + menu). The overlay below is only the
+  // fallback if that module failed to load.
   function showTitle(hasSave = lastHasSave) {
     lastHasSave = hasSave;
+    if (!started && ctx.title?.show) {
+      try { clearOverlay(); ctx.title.show({ hasSave }); return; } catch (err) { console.error('[ui] title.show failed', err); }
+    }
     clearOverlay();
     const keys = el('div.bv-keys',
       el('b', '', kbd('W'), kbd('A'), kbd('S'), kbd('D')), el('span', 'Move  (Shift to sprint)'),
@@ -154,6 +159,7 @@ export function createUI(ctx) {
     if (started) return;
     started = true;
     clearOverlay();
+    try { ctx.title?.hide?.(); } catch (err) { console.error('[ui] title.hide failed', err); } // emits title:closed if the menu didn't
     ctx.events.emit('game:start', {});
     requestLock();
   }
@@ -285,6 +291,7 @@ export function createUI(ctx) {
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Tab') e.preventDefault();
     if (!started && !panel) {
+      if (ctx.title?.active) return; // the title module handles its own keys (↑/↓/Enter/Esc, press any key)
       if (e.code === 'Enter' || e.code === 'Space') start();
       else if (e.code === 'KeyH' && !e.repeat) ctx.tutorial?.openGuide?.();
       return;
@@ -323,6 +330,7 @@ export function createUI(ctx) {
   return {
     root, layer, debug,
     showTitle, start, resume,
+    graphicsRows, // [Graphics row (select), note, Show FPS row] — the pause menu and the title's Settings page
     openPanel, closePanel,
     isPanelOpen: (id) => (id ? panel?.id === id : !!panel),
     currentPanel: () => panel,
