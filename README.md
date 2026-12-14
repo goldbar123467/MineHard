@@ -38,9 +38,11 @@ npm run build
 |---|---|
 | Mouse | Look (click the game to capture the mouse) |
 | W A S D | Move · Shift sprints |
-| Left click / hold | Swing the pickaxe |
-| E | Interact: chest, forge, sell counter, machine pads |
+| Left click / hold | Swing the pickaxe (your weapon in The Deep) |
+| E | Interact: chest, forge, sell counter, machine pads, tunnels, polishing bays, traders |
 | Tab | Your cards and the two equip slots |
+| G | Your gear: pickaxes, weapons and gems |
+| H | How to Play guide |
 | Esc | Close a panel and return to mining (or pause) |
 
 Chests, the forge, the counter and machine pads release the mouse while open; press **Back to mining**, Esc or E
@@ -75,6 +77,24 @@ resolution, the game switches to Low on the spot and remembers it.
    Laser Cutter. Place them on the glowing pads around the rock; they keep working while you shop.
 6. Each chest exposes a tougher layer: Shale Crust → Cobalt Granite → Emerald Basalt → **Crystal Core**.
    Breaching the core completes tier 1; deeper tiers follow.
+
+### Tunnels, gear and gems
+
+Three lantern-lit tunnels lead out of the mine (walk up, press E; press E at the tunnel behind you to come back):
+
+- **The Deep** (behind the rock): monster rounds, zombies-style. Crawlers, brutes and wraiths climb out of the
+  burrows in growing waves. Clear a round for bonus gold, every 5th round drops a weapon, kills drop gold, shards and
+  sometimes a raw gem. Leave any time and keep everything; if you fall you wake up in the mine minus 20% of your gold
+  and ore shards.
+- **Polishing Works** (past the Forge): put raw gems in a polishing bay (ore shards + time) — polished gems are worth
+  ~3.5× more. Bays keep working while you mine. A third bay unlocks for gold.
+- **Gem Market** (past the Sell Counter): Mara buys any gem, Old Brann pays a big multiplier for complete gem sets,
+  Quill pays extra for rarity combos (Triple Match, Twin Gems, Full Spectrum).
+
+Chests now also drop **raw gems** and sometimes **pickaxes** (Copper → Cobalt → Ember → Sunforged: more damage, speed,
+crits, shards) and **weapons** (Rusty Shortsword … Void Hammer, Sunforged Greatsword). Press **G** to equip; rarer rocks
+roll better gear and gems. Every new model (gear, gems, monsters, traders, room props) is built in Blender from the
+scripts in `tools/blender/models/`.
 
 ## Custom art (optional)
 

@@ -130,7 +130,13 @@ current zone is drawn. **Colliders and interactables take `zone`** (default `'mi
 active. Never change the scene's light count at runtime; rooms add no lights on the low tier.
 
 **Rooms API** (`ctx.rooms`): `root(zone)` → group to add room objects to, `anchor(zone, name)` → Vector3 for
-`spawn0..5` (arena), `bay0..2` (factory), `jeweler|collector|trader` (market).
+`spawn0..5` (arena), `bay0..2` (factory), `jeweler|collector|trader` (market); `mood(zone)` → the room's fog /
+hemisphere / light-slot mood; `mineStatic` (tunnel-mouth decor the cavern batches with its own props); `batched`
+(Promise: room decor merged). **Lights:** rooms add none — `cavern.js` moves the mine's own lights into the current
+room and applies its mood, so the light count never changes (4 low, 8 medium, 20 high).
+**Draw calls on Lambert tiers (low / safe):** `batchStatic(..., { bakeColors: true })` writes plain (untextured,
+non-glowing) material colours into vertex colours so all of them share one draw call; the polishers and NPCs are
+collapsed per joint the same way (`src/gems/bake.js`); the first-person glove is one mesh.
 
 **Gear / gems actions** (`ctx.actions`): `grantGear(kind, id)`, `equipGear(kind, uid|null)`, `sellGear(kind, uid)`,
 `equippedPickaxe()`, `equippedWeapon()`, `findGear`, `gemCount(id, polished)`, `grantGems(id, n, polished)`,
