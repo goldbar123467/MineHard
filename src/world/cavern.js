@@ -25,6 +25,7 @@ import { createPost } from './post.js';
 import { batchStatic } from './batch.js';
 import { createSimplifier } from './simplify.js';
 import { focusRingMaterial } from './shaders.js';
+import { carveTerrain, nearMouth } from './rooms/mouths.js';
 
 const SPAWN_FOCUS = new THREE.Vector3(0, 2, 6);
 
@@ -95,6 +96,8 @@ export function create(ctx) {
   mark('env');
   // ------------------------------------------------------------------------------------------ geometry
   const terrain = buildTerrain(ctx);
+  // tunnel mouths (rooms.js builds the portals): open the wall behind each arch, flatten the corridor floor
+  try { const st = carveTerrain(terrain); if (prof) console.log('[cavern] tunnel carve', st); } catch (e) { console.warn('[cavern] tunnel carve failed', e); }
   // medium tier: the cave shell + floor fill most of the screen → Lambert (normal map kept) instead of full PBR
   if (Q.lambertTerrain && !Q.lambert) createSimplifier(terrain.group, { keepNormalMap: true });
   mark('terrain');
@@ -116,7 +119,9 @@ export function create(ctx) {
   const coreMat = crystalMat.clone(); coreMat.emissive.set('#ff5ae8'); coreMat.color.set('#3a1240');
   const coreCrystals = [];
   for (let i = 0; i < 18; i++) {
-    const a = (i / 18) * Math.PI * 2 + 0.17 * Math.sin(i * 7.1);
+    let a = (i / 18) * Math.PI * 2 + 0.17 * Math.sin(i * 7.1);
+    // keep the tunnel mouths clear
+    for (let k = 0; k < 4 && nearMouth(THREE.MathUtils.radToDeg(a), 13); k++) a += THREE.MathUtils.degToRad(9);
     const onFloor = i % 3 !== 0;
     const y = onFloor ? 0 : 1.2 + (i % 5) * 0.9;
     const r = onFloor ? 14.4 + (i % 4) * 0.35 : wallRadiusAt(y, a) - 0.2;
@@ -262,10 +267,12 @@ export function create(ctx) {
     try {
       // lower tiers freeze the lantern sway so the lanterns batch too (their glass still flickers per material)
       const swing = (Q.decor ?? 1) >= 1;
-      batchStats = batchStatic(batchRoots, root, { exclude: swing ? props.lanterns.map((l) => l.group) : [] });
+      // + the tunnel portals' static decor (rooms.js) — it shares most materials with the cave props
+      const extra = ctx.rooms?.mineStatic ? [ctx.rooms.mineStatic] : [];
+      batchStats = batchStatic([...batchRoots, ...extra], root, { exclude: swing ? props.lanterns.map((l) => l.group) : [] });
       if (ctx.params?.has?.('bvprof')) console.log('[cavern] static batch', batchStats);
     } catch (err) { console.warn('[cavern] static batching skipped', err); }
-  });
+  }).then(() => ctx.rooms?.batched);
 
   // ------------------------------------------------------------------------------------------ post
   let post = null;
@@ -315,12 +322,94 @@ export function create(ctx) {
     return (state.machines || []).some((m) => m.pad === i);
   }
 
+  // ------------------------------------------------------------------------------------------ rooms (zones)
+  // While the player is in a room (ctx.zones.current !== 'mine'), the mine's own lights move there and take the
+  // room's mood (ctx.rooms.mood(zone)): the key spot (+ its shadows) and fill become the room's top light, the rim
+  // directional tints it, and the point lights (vein glow, forge / counter lamps, accents, lantern lights — whatever
+  // this tier has) become the room's braziers / lamps. The light COUNT never changes, so no shader recompiles, and the
+  // rooms add no lights of their own (low tier: key + vein glow + hemisphere only).
+  let roomZone = null;
+  let roomMood = null;
+  const saved = new Map();
+  const roomPoints = () => [veinGlow, lights.forge, lights.counter, ...accents, ...lights.lanterns.map((l) => l.light)].filter((l) => l && l.parent);
+  const remember = (L) => {
+    if (saved.has(L)) return;
+    saved.set(L, { pos: L.position.clone(), target: L.target?.position?.clone(), distance: L.distance, decay: L.decay, angle: L.angle, penumbra: L.penumbra, near: L.shadow?.camera?.near });
+  };
+  const toLocal = (L, p) => (L.parent && L.parent !== scene ? L.parent.worldToLocal(p.clone()) : p);
+  function aimSpot(L, def) {
+    if (!def || !L.parent) { L.intensity = 0; return; }
+    L.position.copy(toLocal(L, def.pos));
+    L.target.position.copy(def.target);
+    L.color.set(def.color);
+    L.angle = def.angle ?? L.angle; L.penumbra = def.penumbra ?? L.penumbra; L.distance = def.distance ?? L.distance;
+    if (L.shadow?.camera) { L.shadow.camera.near = 0.6; L.shadow.camera.updateProjectionMatrix(); }
+  }
+  function enterRoom(zone) {
+    roomMood = ctx.rooms?.mood?.(zone) || null;
+    roomZone = zone;
+    if (!roomMood) return;
+    for (const L of [key, fill, rim, ...roomPoints()]) remember(L);
+    aimSpot(key, roomMood.key);
+    aimSpot(fill, roomMood.fill);
+    rim.position.copy(roomMood.rim?.from ?? rim.position); rim.target.position.copy(roomMood.rim?.to ?? rim.target.position);
+    const pts = roomPoints();
+    pts.forEach((L, i) => {
+      const slot = roomMood.points?.[i];
+      L.userData.roomSlot = slot || null;
+      if (!slot) { L.intensity = 0; return; }
+      L.position.copy(toLocal(L, slot.pos)); L.color.set(slot.color); L.distance = slot.distance ?? 9; L.decay = 2;
+    });
+    focusRing.visible = false;
+    renderer.toneMappingExposure = roomMood.exposure ?? 1.12;
+  }
+  function leaveRoom() {
+    for (const [L, s] of saved) {
+      L.position.copy(s.pos);
+      if (s.target && L.target) L.target.position.copy(s.target);
+      if (s.distance !== undefined) L.distance = s.distance;
+      if (s.decay !== undefined) L.decay = s.decay;
+      if (s.angle !== undefined) L.angle = s.angle;
+      if (s.penumbra !== undefined) L.penumbra = s.penumbra;
+      if (s.near !== undefined && L.shadow?.camera) { L.shadow.camera.near = s.near; L.shadow.camera.updateProjectionMatrix(); }
+      L.userData.roomSlot = null;
+    }
+    saved.clear();
+    key.color.set('#ffd9b0'); key.intensity = Q.fill !== false ? 420 : 420 * 1.25;
+    fill.color.set('#ffe6c8'); fill.intensity = 170;
+    renderer.toneMappingExposure = 1.12;
+    roomZone = null; roomMood = null;
+  }
+  const tmpFog = new THREE.Color();
+  function updateRoom(dt, t) {
+    const R = roomMood;
+    if (!R) return;
+    if (scene.fog?.isFogExp2) { scene.fog.color.set(R.fog); scene.fog.density = R.density; }
+    scene.background?.copy?.(tmpFog.set(R.fog)).multiplyScalar(0.5);
+    hemi.color.set(R.sky); hemi.groundColor.set(R.ground);
+    hemi.intensity = 2.4 * (R.hemi ?? 1) * hemiBoost;
+    rim.color.set(R.rim?.color ?? '#000000'); rim.intensity = R.rim?.intensity ?? 0;
+    const slow = 0.92 + 0.08 * Math.sin(t * 0.9);
+    if (R.key) key.intensity = R.key.intensity * (Q.fill !== false ? 1 : 1.25) * (R.key.flicker ? flick(t * 0.7, 3.3) : slow);
+    if (R.fill && fill.parent) fill.intensity = R.fill.intensity * slow;
+    for (const L of roomPoints()) {
+      const s = L.userData.roomSlot;
+      if (!s) { L.intensity = 0; continue; }
+      const f = s.flicker ? 1 - s.flicker + s.flicker * flick(t * 1.15, L.id * 1.7) : 1;
+      L.intensity = s.intensity * f;
+    }
+    if (post) { post.bloom.strength = R.bloom ?? 0.8; post.grade.uniforms.uTint.value.set(R.tint ?? '#ffffff'); }
+  }
+
   // low tier: Lambert everywhere except custom shaders (created lazily so every module's materials exist)
   let simplifier = null;
 
   function update(dt, t) {
     clock.t = t;
     if (Q.lambert) { if (!simplifier) simplifier = createSimplifier(scene); simplifier.update(dt); }
+    const zone = ctx.zones?.current ?? 'mine';
+    if (zone !== (roomZone ?? 'mine')) { if (roomZone) leaveRoom(); if (zone !== 'mine') enterRoom(zone); }
+    if (roomZone) { updateRoom(dt, t); return; }
     blendMood(1 - Math.exp(-dt * 1.4));
     surge = Math.max(0, surge - dt * 0.5);
 
@@ -451,5 +540,6 @@ export function create(ctx) {
     lights: { key, fill, rim, hemi, veinGlow, accents },
     get post() { return post; },
     batched, get batchStats() { return batchStats; },
+    terrain,
   };
 }
