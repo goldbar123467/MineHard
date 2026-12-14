@@ -21,7 +21,7 @@ export const M = {
   copper: () => get('copper', () => { const t = metalTextures(); return new THREE.MeshStandardMaterial({ name: 'Copper', color: '#b0623a', metalness: 1, roughness: 0.4, roughnessMap: t.roughnessMap }); }),
   gold: () => get('gold', () => new THREE.MeshStandardMaterial({ name: 'Gold', color: '#ffc94a', metalness: 1, roughness: 0.22, emissive: '#3a2400', emissiveIntensity: 0.4 })),
   stone: () => get('stone', () => { const t = rockTextures(); return new THREE.MeshStandardMaterial({ name: 'Stone', color: '#ffffff', vertexColors: true, map: t.map, normalMap: t.normalMap, roughnessMap: t.roughnessMap, roughness: 1 }); }),
-  boulder: () => get('boulder', () => { const t = rockTextures(); return new THREE.MeshStandardMaterial({ name: 'Boulder', color: '#6a5f55', map: t.map, normalMap: t.normalMap, roughness: 0.95, flatShading: true }); }),
+  boulder: () => get('boulder', () => { const t = rockTextures(); return new THREE.MeshStandardMaterial({ name: 'Boulder', color: '#463e37', map: t.map, normalMap: t.normalMap, roughness: 0.95, flatShading: true }); }),
   rubber: () => get('rubber', () => new THREE.MeshStandardMaterial({ name: 'Rubber', color: '#16140f', roughness: 0.9 })),
   leather: () => get('leather', () => new THREE.MeshStandardMaterial({ name: 'Leather', color: '#4a2a18', roughness: 0.75 })),
   cloth: () => get('cloth', () => new THREE.MeshStandardMaterial({ name: 'Cloth', color: '#7a2a1e', roughness: 0.95, side: THREE.DoubleSide })),

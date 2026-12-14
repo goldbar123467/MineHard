@@ -77,9 +77,9 @@ export function focusRingMaterial({ color = '#ffb347' } = {}) {
         vec2 p = vUv * 2.0 - 1.0;
         float r = length(p);
         float a = atan(p.y, p.x);
-        float band = smoothstep(0.78, 0.9, r) * smoothstep(1.0, 0.92, r);
+        float band = smoothstep(0.86, 0.93, r) * smoothstep(1.0, 0.95, r);
         float dash = 0.55 + 0.45 * step(0.5, fract(a * 3.8197 + uTime * 0.35));
-        float inner = smoothstep(0.9, 0.2, r) * 0.18;
+        float inner = smoothstep(0.93, 0.3, r) * 0.08;
         gl_FragColor = vec4(uColor * (band * dash + inner) * uAlpha, 1.0);
       }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,

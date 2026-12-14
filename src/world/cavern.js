@@ -10,7 +10,7 @@
 //
 // Lighting: hemisphere fill (cool sky / warm ground) + one shadow-casting warm key spot on the rock + cool rim
 // from the ceiling crack + flickering lanterns + forge / counter lamps + a damage-driven vein glow under the rock
-// + layer accent lights near the wall crystals + a faint miner's lamp on the camera. Light COUNT never changes at
+// + layer accent lights near the wall crystals (+ fx's pool of 3 dynamic lights). Light COUNT never changes at
 // runtime (no shader recompiles) — lights fade via intensity.
 
 import * as THREE from 'three';
@@ -18,7 +18,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { LAYOUT, LAYERS } from '../core/data.js';
 import { buildTerrain } from './terrain.js';
 import { placeProps, oreMat, crystalMat, makeCrystalCluster } from './props.js';
-import { wallRadiusAt, floorY } from './terrain.js';
+import { wallRadiusAt, floorY, ceilingAt } from './terrain.js';
 import { buildStations } from './stations.js';
 import { buildAmbient } from './ambient.js';
 import { createPost } from './post.js';
@@ -26,10 +26,10 @@ import { focusRingMaterial } from './shaders.js';
 
 // Per-layer mood. accent = crystals / accent lights / vein glow, rim = top-back light, fog + hemi tint the air.
 const MOODS = {
-  shale:   { accent: '#4fc8ff', rim: '#8ea6ff', fog: '#0b0a0a', sky: '#8a94a4', ground: '#3a2a1e', shaft: '#b9c9ff', tint: '#ff8a2c', density: 0.024, bloom: 0.75, accentI: 1.0, lantern: 1.0 },
-  granite: { accent: '#5aa2ff', rim: '#7fa6ff', fog: '#080a10', sky: '#6f86c4', ground: '#2a2a30', shaft: '#a9c6ff', tint: '#3a7aff', density: 0.025, bloom: 0.8, accentI: 1.15, lantern: 0.95 },
-  basalt:  { accent: '#38f0a0', rim: '#86d0ff', fog: '#070b0a', sky: '#6a9a98', ground: '#1e2a24', shaft: '#b4ffe6', tint: '#20d080', density: 0.026, bloom: 0.85, accentI: 1.2, lantern: 0.9 },
-  core:    { accent: '#ff5ae8', rim: '#b070ff', fog: '#10061a', sky: '#6a40a8', ground: '#2a0f30', shaft: '#ff9cf0', tint: '#c040ff', density: 0.026, bloom: 1.15, accentI: 2.2, lantern: 0.6, core: 1 },
+  shale:   { accent: '#4fc8ff', rim: '#8ea6ff', fog: '#0b0a0a', sky: '#8a94a4', ground: '#3a2a1e', shaft: '#b9c9ff', tint: '#ff8a2c', density: 0.024, bloom: 0.75, accentI: 1.0, lantern: 1.0, hemi: 1 },
+  granite: { accent: '#5aa2ff', rim: '#7fa6ff', fog: '#080a10', sky: '#6f86c4', ground: '#2a2a30', shaft: '#a9c6ff', tint: '#3a7aff', density: 0.025, bloom: 0.8, accentI: 1.15, lantern: 0.95, hemi: 1 },
+  basalt:  { accent: '#38f0a0', rim: '#86d0ff', fog: '#070b0a', sky: '#6a9a98', ground: '#1e2a24', shaft: '#b4ffe6', tint: '#20d080', density: 0.026, bloom: 0.85, accentI: 1.2, lantern: 0.9, hemi: 0.95 },
+  core:    { accent: '#ff5ae8', rim: '#b070ff', fog: '#10061a', sky: '#6a40a8', ground: '#2a0f30', shaft: '#ff9cf0', tint: '#c040ff', density: 0.026, bloom: 1.15, accentI: 2.2, lantern: 0.6, core: 1, hemi: 0.62 },
 };
 
 function makeEnvironment(renderer) {
@@ -61,14 +61,16 @@ function makeFloodlight(pos, aim) {
   housing.material.side = THREE.DoubleSide;
   const back = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.04, 14), iron);
   back.position.y = -0.21;
-  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.3, 18), new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff1d6').multiplyScalar(2.2) }));
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.3, 18), new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff1d6').multiplyScalar(1.3) }));
   lens.rotation.x = -Math.PI / 2; lens.position.y = 0.19;
   const head = new THREE.Group(); head.add(housing, back, lens);
   // head axis = +Y → aim it
   head.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), aim.clone().sub(pos).normalize());
   head.position.copy(pos);
-  const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 3, 4), iron);
-  cable.position.copy(pos).add(new THREE.Vector3(0, 1.6, 0));
+  const top = ceilingAt(pos.x, pos.z) + 0.3;
+  const len = Math.max(0.5, top - pos.y);
+  const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, len, 4), iron);
+  cable.position.copy(pos).add(new THREE.Vector3(0, len / 2 + 0.1, 0));
   g.add(head, cable);
   return g;
 }
@@ -78,17 +80,24 @@ export function create(ctx) {
   const root = new THREE.Group(); root.name = 'cavern';
   scene.add(root);
 
+  const prof = ctx.params?.has?.('bvprof'); let pt = performance.now();
+  const mark = (label) => { if (prof) { const n = performance.now(); console.log(`[cavern] ${label} ${(n - pt).toFixed(0)}ms`); pt = n; } };
   renderer.toneMappingExposure = 1.12;
   scene.background = new THREE.Color('#050406');
   if (!(scene.fog instanceof THREE.FogExp2)) scene.fog = new THREE.FogExp2('#0c0a0b', 0.024);
   try { scene.environment = makeEnvironment(renderer); scene.environmentIntensity = 0.8; } catch (e) { console.warn('[cavern] env map failed', e); }
 
+  mark('env');
   // ------------------------------------------------------------------------------------------ geometry
   const terrain = buildTerrain(ctx);
+  mark('terrain');
   const lights = { lanterns: [], forge: null, counter: null };
   const props = placeProps(ctx, root);
+  mark('props');
   const stations = buildStations(ctx, root, (kind, light) => { lights[kind] = light; });
+  mark('stations');
   const ambient = buildAmbient(ctx, root, { tips: terrain.stalactiteTips, forge: stations.forge });
+  mark('ambient');
 
   // ---- crystal-core payoff: pink clusters that grow out of the walls / floor edge while the core is exposed
   const coreMat = crystalMat.clone(); coreMat.emissive.set('#ff5ae8'); coreMat.color.set('#3a1240');
@@ -118,8 +127,8 @@ export function create(ctx) {
 
   // key: warm-white spot high above the spawn side, aimed at the rock — the only real shadow caster
   const key = new THREE.SpotLight('#ffd9b0', 420, 40, 0.78, 0.8, 2);
-  key.position.set(6.4, 10.4, 9.6);
-  key.target.position.set(0, 2.4, 0);
+  key.position.set(5.8, 8.7, 10.6);
+  key.target.position.set(0, 2.1, 0);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
   key.shadow.bias = -0.0004;
@@ -130,7 +139,7 @@ export function create(ctx) {
 
   // fill: softer, wider, no shadows — lights the work floor between spawn, pads and rock
   const fill = new THREE.SpotLight('#ffe6c8', 170, 34, 0.95, 1.0, 2);
-  fill.position.set(-6.2, 10.2, 8.4);
+  fill.position.set(-6.2, 9.4, 8.6);
   fill.target.position.set(0.5, 0, 3.5);
   scene.add(fill, fill.target);
   // visible floodlight housings that motivate the key + fill
@@ -153,17 +162,13 @@ export function create(ctx) {
   accents[1].position.set(11.5, 2.8, -7.5);
   scene.add(...accents);
 
-  // miner's lamp on the camera: keeps the viewmodel + whatever is right in front readable
-  const headlamp = new THREE.PointLight('#ffe0b8', 0.7, 7, 2);
-  headlamp.position.set(0.0, 0.7, 0.9);
-  camera.add(headlamp);
 
   // lanterns: warm flickering point lights (count fixed)
   for (const l of props.lanterns) {
     const pl = new THREE.PointLight('#ff9a48', 26, 13, 2);
     pl.position.copy(l.anchor);
     root.add(pl);
-    lights.lanterns.push({ light: pl, glass: l.glass, phase: l.phase, base: 26, group: l.group });
+    lights.lanterns.push({ light: pl, glass: l.glass, phase: l.phase, base: 26, group: l.group, src: l });
   }
 
   // ------------------------------------------------------------------------------------------ focus highlight
@@ -174,11 +179,11 @@ export function create(ctx) {
   ctx.events.on('interact:focus', ({ id } = {}) => { focusFromEvent = id ?? null; });
   function focusTarget(id) {
     if (!id) return null;
-    if (id === 'forge') return { x: LAYOUT.forge.x, z: LAYOUT.forge.z, r: 3.4, color: '#ff8a3c' };
-    if (id === 'shop') return { x: LAYOUT.shop.x, z: LAYOUT.shop.z, r: 3.4, color: '#ffd25e' };
-    if (id === 'chest') return { x: LAYOUT.chestPos.x, z: LAYOUT.chestPos.z, r: 2.2, color: '#ffd25e' };
+    if (id === 'forge') return { x: LAYOUT.forge.x, z: LAYOUT.forge.z, r: 2.1, color: '#ff8a3c' };
+    if (id === 'shop') return { x: LAYOUT.shop.x, z: LAYOUT.shop.z, r: 2.1, color: '#ffd25e' };
+    if (id === 'chest') return { x: LAYOUT.chestPos.x, z: LAYOUT.chestPos.z, r: 1.3, color: '#ffd25e' };
     const m = /^pad-(\d)$/.exec(id);
-    if (m) { const p = LAYOUT.pads[+m[1]]; if (p) return { x: p.x, z: p.z, r: LAYOUT.padRadius * 2.5, color: '#3fd8ff' }; }
+    if (m) { const p = LAYOUT.pads[+m[1]]; if (p) return { x: p.x, z: p.z, r: LAYOUT.padRadius * 1.45, color: '#3fd8ff' }; }
     return null;
   }
 
@@ -186,7 +191,7 @@ export function create(ctx) {
   const mood = {
     accent: new THREE.Color(MOODS.shale.accent), rim: new THREE.Color(MOODS.shale.rim), fog: new THREE.Color(MOODS.shale.fog),
     sky: new THREE.Color(MOODS.shale.sky), ground: new THREE.Color(MOODS.shale.ground), shaft: new THREE.Color(MOODS.shale.shaft),
-    tint: new THREE.Color(MOODS.shale.tint), density: MOODS.shale.density, bloom: MOODS.shale.bloom, accentI: 1, lantern: 1, core: 0,
+    tint: new THREE.Color(MOODS.shale.tint), density: MOODS.shale.density, bloom: MOODS.shale.bloom, accentI: 1, lantern: 1, core: 0, hemi: 1,
     glow: new THREE.Color(LAYERS[0].colors.glow),
   };
   let target = MOODS.shale;
@@ -207,6 +212,7 @@ export function create(ctx) {
     mood.accentI += (target.accentI - mood.accentI) * k;
     mood.lantern += (target.lantern - mood.lantern) * k;
     mood.core += ((target.core || 0) - mood.core) * k;
+    mood.hemi += ((target.hemi ?? 1) - mood.hemi) * k;
   }
   ctx.events.on('rock:layerStart', ({ layerIndex, fromLoad }) => { setLayer(layerIndex, !!fromLoad); if (!fromLoad) surge = 1; });
   ctx.events.on('tier:complete', () => { surge = 1.6; });
@@ -239,7 +245,7 @@ export function create(ctx) {
     if (scene.fog?.isFogExp2) { scene.fog.color.copy(mood.fog); scene.fog.density = mood.density; }
     scene.background?.copy?.(mood.fog).multiplyScalar(0.5);
     hemi.color.copy(mood.sky); hemi.groundColor.copy(mood.ground);
-    hemi.intensity = 2.4 + surge * 0.8;
+    hemi.intensity = 2.4 * mood.hemi + surge * 0.8;
     rim.color.copy(mood.rim);
     rim.intensity = 1.6 + surge * 1.2;
     ambient.setShaftColor(mood.shaft);
@@ -276,7 +282,9 @@ export function create(ctx) {
       l.light.intensity = l.base * f * mood.lantern;
       l.glass.emissiveIntensity = 2.6 * f;
       l.group.rotation.z = Math.sin(t * 0.7 + l.phase) * 0.03;
+      for (const g of l.src.glb) g.m.emissiveIntensity = g.base * f;
     }
+    for (const m of props.glbCrystalMats) { m.emissive?.copy?.(mood.accent); }
 
     // forge: flickering coals + flames, flare on upgrade
     forgeFlare = Math.max(0, forgeFlare - dt * 1.1);
@@ -285,9 +293,10 @@ export function create(ctx) {
       const f = flick(t * 1.3, 1.7);
       if (lights.forge) lights.forge.intensity = 15 * f * (1 + forgeFlare * 3.5) + (focusId === 'forge' ? 8 : 0);
       fz.coalsMat.emissiveIntensity = 2.4 * f * (1 + forgeFlare * 1.5);
+      for (const m of fz.glbCoals) m.emissiveIntensity = 2.4 * f * (1 + forgeFlare * 1.5);
       fz.backGlow.material.opacity = 0.6 + 0.25 * f;
       for (const m of fz.flames) { m.uniforms.uTime.value = t; m.uniforms.uIntensity.value = 2.4 * (1 + forgeFlare * 1.2); }
-      fz.sign.mat.emissiveIntensity = 0.8 + (focusId === 'forge' ? 0.9 * focusK : 0) + forgeFlare * 0.5;
+      fz.sign.mat.emissiveIntensity = 0.6 + (focusId === 'forge' ? 0.3 * focusK : 0) + forgeFlare * 0.3;
     }
     counterFlare = Math.max(0, counterFlare - dt * 1.5);
     const cz = stations.counter;
@@ -295,7 +304,7 @@ export function create(ctx) {
       const f = flick(t * 0.6, 4.2);
       if (lights.counter) lights.counter.intensity = 9 * (0.92 + 0.08 * f) * (1 + counterFlare * 0.8) + (focusId === 'shop' ? 5 : 0);
       cz.lampGlass.emissiveIntensity = 3 * (0.92 + 0.08 * f);
-      cz.sign.mat.emissiveIntensity = 0.8 + (focusId === 'shop' ? 0.9 * focusK : 0) + counterFlare * 0.4;
+      cz.sign.mat.emissiveIntensity = 0.6 + (focusId === 'shop' ? 0.3 * focusK : 0) + counterFlare * 0.25;
     }
 
     // focus: prefer the event, fall back to polling the interact module
@@ -311,7 +320,7 @@ export function create(ctx) {
       focusRing.position.set(ft.x, 0.03, ft.z);
       focusRing.scale.setScalar(ft.r * 2);
       fm.uColor.value.set(ft.color);
-      fm.uAlpha.value = focusK * (0.85 + 0.15 * Math.sin(t * 5));
+      fm.uAlpha.value = focusK * (0.42 + 0.08 * Math.sin(t * 5));
     } else {
       fm.uAlpha.value = Math.max(0, fm.uAlpha.value - dt * 4);
       focusRing.visible = fm.uAlpha.value > 0.01;
@@ -356,7 +365,7 @@ export function create(ctx) {
   return {
     update, render, resize, anchors, mood,
     flash: (color, k) => post?.flash(color, k),
-    lights: { key, fill, rim, hemi, veinGlow, accents, headlamp },
+    lights: { key, fill, rim, hemi, veinGlow, accents },
     get post() { return post; },
   };
 }

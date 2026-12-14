@@ -6,6 +6,7 @@
 //   ctx.fx.sparks(position, { color, count, speed, dir })     convenience
 //   ctx.fx.dust(position, { color, count, size })              convenience
 //   ctx.fx.flashLight(position, color, intensity, duration)    pooled impact light (fixed light count)
+//   ctx.fx.requestLight(position, color, intensity)            continuous light for this frame (same pool)
 //   ctx.fx.shockwave(position, color, radius)                  expanding floor ring
 // Every pool is fixed-size and GPU-friendly (one draw call per pool). Reacts to rock / machine / forge events.
 
@@ -37,7 +38,8 @@ export function create(ctx) {
   scene.add(root);
   const tmpV = new THREE.Vector3(), tmpC = new THREE.Color();
   const rnd = (a = -1, b = 1) => a + Math.random() * (b - a);
-  const viewScale = () => (ctx.renderer.domElement.height || 720) * 0.5 / Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
+  // point sizes are in render-target pixels: use the composer's pixel ratio when post-processing is active
+  const viewScale = () => (innerHeight * (ctx.world?.post?.pixelRatio ?? ctx.renderer.getPixelRatio())) * 0.5 / Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
 
   /** Random direction in a cone around `n` (spread 0..1, 1 = hemisphere). */
   function coneDir(n, spread, out) {
@@ -195,18 +197,18 @@ export function create(ctx) {
   root.add(puffs.pts, glints.pts);
 
   // ------------------------------------------------------------------------------------------ lights + rings
-  const flashLights = [new THREE.PointLight('#ffffff', 0, 10, 2), new THREE.PointLight('#ffffff', 0, 10, 2)];
-  const flashState = flashLights.map(() => ({ t: 1, dur: 1, i: 0 }));
+  // One shared pool of 3 dynamic lights for the whole game (count fixed → no shader recompiles):
+  // transient flashes + per-frame requests (machines: drill heat, laser impact) compete by intensity.
+  const flashLights = [new THREE.PointLight('#ffffff', 0, 10, 2), new THREE.PointLight('#ffffff', 0, 10, 2), new THREE.PointLight('#ffffff', 0, 10, 2)];
   for (const l of flashLights) { l.position.set(0, -50, 0); root.add(l); }
-  let flashIdx = 0;
+  const flashes = []; // { p, color, i, t, dur }
+  let requests = [];
   function flashLight(position, color = '#ffffff', intensity = 20, duration = 0.2) {
-    // reuse the dimmest slot
-    let best = 0, bestI = Infinity;
-    flashState.forEach((s, i) => { const cur = s.t < s.dur ? s.i * (1 - s.t / s.dur) : 0; if (cur < bestI) { bestI = cur; best = i; } });
-    flashIdx = best;
-    const l = flashLights[flashIdx], s = flashState[flashIdx];
-    l.position.copy(position); l.color.set(color); s.t = 0; s.dur = duration; s.i = intensity;
+    if (flashes.length > 12) flashes.shift();
+    flashes.push({ p: position.clone(), color, i: intensity, t: 0, dur: duration });
   }
+  /** Ask for a light this frame (continuous effects). Resolved in update(); strongest requests win. */
+  function requestLight(position, color, intensity) { if (intensity > 0.05) requests.push({ p: position, color, i: intensity }); }
   const ringGeo = new THREE.RingGeometry(0.85, 1, 64); ringGeo.rotateX(-Math.PI / 2);
   const rings = Array.from({ length: 3 }, () => {
     const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
@@ -409,12 +411,18 @@ export function create(ctx) {
     updateSparks(dt);
     glints.update(dt, homeTarget);
     puffs.update(dt, null);
-    for (let i = 0; i < flashLights.length; i++) {
-      const s = flashState[i], l = flashLights[i];
-      s.t += dt;
-      const k = Math.max(0, 1 - s.t / s.dur);
-      l.intensity = s.i * k * k;
+    for (let i = flashes.length - 1; i >= 0; i--) {
+      const f = flashes[i]; f.t += dt;
+      const k = 1 - f.t / f.dur;
+      if (k <= 0) { flashes.splice(i, 1); continue; }
+      requests.push({ p: f.p, color: f.color, i: f.i * k * k });
     }
+    requests.sort((a, b) => b.i - a.i);
+    for (let i = 0; i < flashLights.length; i++) {
+      const r = requests[i], l = flashLights[i];
+      if (r) { l.position.copy(r.p); l.color.set(r.color); l.intensity = r.i; } else l.intensity = 0;
+    }
+    requests = [];
     for (const r of rings) {
       if (!r.m.visible) continue;
       r.t += dt;
@@ -426,5 +434,5 @@ export function create(ctx) {
   }
   const ease = (k) => 1 - Math.pow(1 - k, 3);
 
-  return { burst, sparks: sparksFn, dust: dustFn, flashLight, shockwave, update };
+  return { burst, sparks: sparksFn, dust: dustFn, flashLight, requestLight, shockwave, update };
 }

@@ -221,8 +221,15 @@ export function makeCrystalCluster(seed = 1) {
  */
 export function placeProps(ctx, root) {
   const rand = rng(2024);
-  const out = { lanterns: [], crystals: [], carts: [] };
-  const swap = (name, group, opts) => { try { ctx.assets?.swapIn?.(name, group, opts)?.catch?.(() => {}); } catch { /* optional */ } };
+  const out = { lanterns: [], crystals: [], carts: [], glbCrystalMats: new Set() };
+  /** swapIn + hand the swapped group to onSwap (to pick up its Emissive_* materials). */
+  const swap = (name, group, onSwap) => {
+    try {
+      const p = ctx.assets?.swapIn?.(name, group);
+      p?.then?.((ok) => { if (ok && onSwap) onSwap(group); })?.catch?.(() => {});
+    } catch { /* optional */ }
+  };
+  const emissiveMats = (group) => { const list = []; group.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) if (m?.name?.startsWith?.('Emissive_') && !list.includes(m)) list.push(m); }); return list; };
   const polar = (deg, r) => { const th = THREE.MathUtils.degToRad(deg); return new THREE.Vector3(Math.sin(th) * r, 0, Math.cos(th) * r); };
   const faceCenter = (obj) => { obj.rotation.y = Math.atan2(-obj.position.x, -obj.position.z); };
 
@@ -242,8 +249,10 @@ export function placeProps(ctx, root) {
     lan.group.position.copy(hook).add(new THREE.Vector3(0, -chain, 0));
     const ch = mesh(cg('chain', () => new THREE.CylinderGeometry(0.006, 0.006, 1, 4)), M.darkIron(), { cast: false });
     ch.scale.y = chain; ch.position.copy(hook).add(new THREE.Vector3(0, -chain / 2, 0));
-    root.add(lan.group, ch); swap('lantern', lan.group);
-    out.lanterns.push({ ...lan, anchor: lan.group.position.clone().add(lan.lightOffset), phase: rand() * 10 });
+    root.add(lan.group, ch);
+    const entry = { ...lan, anchor: lan.group.position.clone().add(lan.lightOffset), phase: rand() * 10, glb: [] };
+    swap('lantern', lan.group, (g) => { entry.glb = emissiveMats(g).map((m) => ({ m, base: m.emissiveIntensity || 1 })); });
+    out.lanterns.push(entry);
   }
 
   // ---- crates & barrels (with colliders)
@@ -298,7 +307,7 @@ export function placeProps(ctx, root) {
     const inward = new THREE.Vector3(-Math.sin(th), y < 0.9 ? 2.2 : 0.35 + rand() * 0.5, -Math.cos(th)).normalize();
     c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), inward);
     c.scale.setScalar(0.45 + rand() * 0.6);
-    root.add(c); swap('crystal_cluster', c);
+    root.add(c); swap('crystal_cluster', c, (g) => { for (const m of emissiveMats(g)) out.glbCrystalMats.add(m); });
     out.crystals.push(c);
   }
 

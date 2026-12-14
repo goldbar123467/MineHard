@@ -8,7 +8,7 @@ import { M } from './mats.js';
 import { merge } from './props.js';
 import { rng, fieldstoneTextures, treadTextures, hazardTexture, signTextures, awningTexture, softSprite } from './tex.js';
 import { flameMaterial, volumeMaterial } from './shaders.js';
-import { ceilingAt, floorY } from './terrain.js';
+import { ceilingAt } from './terrain.js';
 
 const T = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1));
 function mesh(geo, mat, cast = true, receive = true) { const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = receive; return m; }
@@ -22,9 +22,7 @@ function boxUV(geo, w, h, d, scale = 1) {
 }
 
 const brickMat = (() => { let m; return () => m || (m = (() => { const t = fieldstoneTextures(); return new THREE.MeshStandardMaterial({ name: 'ForgeStone', map: t.map, normalMap: t.normalMap, normalScale: new THREE.Vector2(1.4, 1.4), roughness: 0.9, color: '#d0c8c0' }); })()); })();
-const blobShadowMat = new THREE.MeshBasicMaterial({ map: softSprite('shadow'), transparent: true, depthWrite: false, color: '#000000', opacity: 0.85, name: 'BlobShadow', polygonOffset: true, polygonOffsetFactor: -2 });
-blobShadowMat.map = softSprite('shadow');
-blobShadowMat.color.set('#ffffff');
+const blobShadowMat = new THREE.MeshBasicMaterial({ map: softSprite('shadow'), transparent: true, depthWrite: false, opacity: 0.85, name: 'BlobShadow', polygonOffset: true, polygonOffsetFactor: -2 });
 /** Soft contact shadow decal on the floor. */
 export function blobShadow(w, d, opacity = 0.8) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), blobShadowMat.clone());
@@ -113,7 +111,7 @@ function buildForge() {
   g.add(mesh(merge(cp), coalMat, false));
   // tongs leaning on the furnace
   g.add(mesh(merge([[new THREE.BoxGeometry(0.02, 0.85, 0.02), T(0.62, 0.42, 0.42, 0, 0, 0.18)], [new THREE.BoxGeometry(0.02, 0.85, 0.02), T(0.66, 0.42, 0.44, 0, 0, 0.12)]]), M.darkIron(), false));
-  return { group: g, coalsMat, flames, backGlow, anvilTop: new THREE.Vector3(ax, 0.88, az), mouth: new THREE.Vector3(cx, 0.55, 0.7), chimneyTop: new THREE.Vector3(cx, 2.5, 0.06) };
+  return { group: g, coalsMat, glbCoals: [], flames, backGlow, anvilTop: new THREE.Vector3(ax, 0.88, az), mouth: new THREE.Vector3(cx, 0.55, 0.7), chimneyTop: new THREE.Vector3(cx, 2.5, 0.06) };
 }
 
 // ------------------------------------------------------------------------------------------------ sell counter
@@ -226,13 +224,13 @@ function buildPad(index) {
     padGeos.hazardMat = new THREE.MeshStandardMaterial({ name: 'Hazard', map: hazardTexture(), roughness: 0.65, metalness: 0.2, polygonOffset: true, polygonOffsetFactor: -1 });
   }
   g.add(mesh(padGeos.plate, padGeos.plateMat, false, true), mesh(padGeos.rim, M.darkIron(), false, true), mesh(padGeos.hazard, padGeos.hazardMat, false, true), mesh(padGeos.mount, M.darkIron(), false, true));
+  // the glowing status ring lives outside the swappable group so a GLB pad still pulses
   const glowMat = new THREE.MeshStandardMaterial({ name: 'Emissive_PadRing', color: '#000000', emissive: '#3fd8ff', emissiveIntensity: 1, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 });
   const glow = mesh(padGeos.glow, glowMat, false, false);
-  g.add(glow);
   const beaconMat = volumeMaterial({ color: '#3fd8ff', intensity: 0, top: 0.0, bottom: 1.0, streaks: 0.6 });
   const beacon = new THREE.Mesh(padGeos.beacon, beaconMat); beacon.renderOrder = 3;
   const sh = blobShadow(R * 2.6, R * 2.6, 0.55);
-  return { group: g, glowMat, beaconMat, beacon, shadow: sh, index };
+  return { group: g, glow, glowMat, beaconMat, beacon, shadow: sh, index };
 }
 
 // ------------------------------------------------------------------------------------------------ signage
@@ -265,12 +263,13 @@ export function buildStations(ctx, root, addLight) {
   // ---- forge
   {
     const L = LAYOUT.forge;
-    const base = new THREE.Group(); base.position.set(L.x, floorY(L.x, L.z) * 0, L.z); base.rotation.y = L.facing;
+    const base = new THREE.Group(); base.position.set(L.x, 0, L.z); base.rotation.y = L.facing;
     const f = buildForge();
     base.add(f.group);
-    base.add(Object.assign(blobShadow(3.6, 2.6, 0.7), {}));
+    base.add(blobShadow(3.6, 2.6, 0.7));
     root.add(base);
-    swap('forge', f.group);
+    const fswap = swap('forge', f.group);
+    fswap?.then?.((ok) => { if (!ok) return; f.group.traverse((o) => { if (o.isMesh && o.material?.name?.startsWith?.('Emissive_')) f.glbCoals.push(o.material); }); });
     base.updateMatrixWorld(true);
     // chimney pipe up into the ceiling (separate from the swappable model)
     const top = f.chimneyTop.clone().applyMatrix4(base.matrixWorld);
@@ -330,7 +329,7 @@ export function buildStations(ctx, root, addLight) {
   LAYOUT.pads.forEach((p, i) => {
     const pad = buildPad(i);
     const holder = new THREE.Group(); holder.position.set(p.x, 0, p.z); holder.rotation.y = Math.atan2(-p.x, -p.z);
-    holder.add(pad.group, pad.beacon, pad.shadow);
+    holder.add(pad.group, pad.glow, pad.beacon, pad.shadow);
     root.add(holder);
     swap('pad', pad.group);
     out.pads.push({ ...pad, holder, level: 0, focus: 0 });

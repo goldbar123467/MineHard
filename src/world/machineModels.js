@@ -14,8 +14,8 @@
 //
 // Part groups follow docs/MODELS.md and are swappable: piston_base/piston_head, drill_base/drill_bit,
 // laser_base/laser_head. The shaft between base and tool is procedural and telescopes so the tool always reaches
-// `target` (the rock shrinks every layer). A pool of 3 point lights (fixed count → no shader recompiles) is shared
-// by all machines for strike flashes, drill heat and the laser's impact glow.
+// `target` (the rock shrinks every layer). Strike flashes, drill heat and the laser's impact glow borrow lights from
+// ctx.fx's fixed pool (fx.requestLight / fx.flashLight) so the scene's light count never changes.
 
 import * as THREE from 'three';
 import { M } from './mats.js';
@@ -118,7 +118,8 @@ function buildPiston(I) {
       if (local) head.position.y = THREE.MathUtils.clamp(local.y, 0.6, 1.6);
       // telescoping shaft from the cylinder (z 0.56) to the head's back face
       const len = Math.max(0.05, z - 0.56);
-      s1.scale.set(1, 1, Math.min(0.32, len)); s2.position.z = len * 0.25; s2.scale.z = len * 0.5; s3.position.z = len * 0.6; s3.scale.z = len * 0.42;
+      const a = Math.min(0.4, len), s2s = a * 0.6, s2l = Math.max(0.01, (len - s2s) * 0.62), s3s = s2s + s2l * 0.75;
+      s1.scale.z = a; s2.position.z = s2s; s2.scale.z = s2l; s3.position.z = s3s; s3.scale.z = Math.max(0.01, len - s3s);
       shaft.position.y = head.position.y;
       headGlow.position.copy(head.position);
       // recoil
@@ -348,13 +349,6 @@ function buildLaser(I) {
 
 // ------------------------------------------------------------------------------------------------ module
 export function create(ctx) {
-  // shared light pool (fixed count → stable shader programs)
-  const POOL = 3;
-  const pool = [];
-  for (let i = 0; i < POOL; i++) { const l = new THREE.PointLight('#ffffff', 0, 7, 2); l.position.set(0, -50, 0); ctx.scene.add(l); pool.push(l); }
-  let requests = [];
-  const flashes = []; // { pos(world), color, intensity, t, dur }
-
   function makeInstance(type, level) {
     const style = STYLE[type] || STYLE.piston;
     const object3D = new THREE.Group(); object3D.name = `machine-${type}`;
@@ -366,13 +360,13 @@ export function create(ctx) {
       accentMat,
       glowMat(intensity) { const m = new THREE.MeshStandardMaterial({ name: 'Emissive_Glow', color: '#000000', emissive: style.accent, emissiveIntensity: intensity, roughness: 0.5 }); glowMats.push(m); return m; },
       fx(kind, localPos, opts = {}) {
-        const fx = ctx.fx; if (!fx?.burst) return;
+        const fx = ctx.fx; if (!fx?.burst || prewarming) return;
         const pos = object3D.localToWorld(localPos.clone());
         const dir = opts.dir ? opts.dir.clone().transformDirection(object3D.matrixWorld) : new THREE.Vector3(0, 1, 0);
         try { fx.burst({ position: pos, normal: dir, color: opts.color || style.accent, count: opts.count ?? 4, speed: opts.speed ?? 2, size: opts.size ?? 0.05, gravity: kind === 'puff' ? -0.4 : 9, life: opts.life ?? 0.6, kind }); } catch { /* fx optional */ }
       },
-      light(localPos, color, intensity) { if (intensity > 0.05) requests.push({ pos: object3D.localToWorld(localPos.clone()), color, intensity }); },
-      flash(localPos, color, intensity, dur) { flashes.push({ pos: object3D.localToWorld(localPos.clone()), color, intensity, t: 0, dur }); },
+      light(localPos, color, intensity) { if (intensity > 0.05 && !prewarming) ctx.fx?.requestLight?.(object3D.localToWorld(localPos.clone()), color, intensity); },
+      flash(localPos, color, intensity, dur) { if (!prewarming) ctx.fx?.flashLight?.(object3D.localToWorld(localPos.clone()), color, intensity, dur); },
       accentPulse(k) { accentPulse = Math.max(accentPulse, k); },
     };
     const parts = type === 'drill' ? buildDrill(I) : type === 'laser' ? buildLaser(I) : buildPiston(I);
@@ -419,21 +413,25 @@ export function create(ctx) {
     };
   }
 
-  function update(dt) {
-    // transient flashes become light requests
-    for (let i = flashes.length - 1; i >= 0; i--) {
-      const f = flashes[i]; f.t += dt;
-      const k = 1 - f.t / f.dur;
-      if (k <= 0) { flashes.splice(i, 1); continue; }
-      requests.push({ pos: f.pos, color: f.color, intensity: f.intensity * k * k });
-    }
-    requests.sort((a, b) => b.intensity - a.intensity);
-    for (let i = 0; i < POOL; i++) {
-      const r = requests[i], l = pool[i];
-      if (r) { l.position.copy(r.pos); l.color.set(r.color); l.intensity = r.intensity; } else l.intensity = 0;
-    }
-    requests = [];
+  /** Pre-compile every machine's shader programs against the real scene lights, so placing the first
+   *  machine of a type doesn't hitch. Runs once after all modules exist. */
+  let prewarming = false;
+  function start() {
+    prewarming = true;
+    try {
+      const temp = new THREE.Scene();
+      for (const type of ['piston', 'drill', 'laser']) {
+        const m = makeInstance(type, 3);
+        m.update(0.016, { progress: 0.5, active: true, target: new THREE.Vector3(0, 1, 2.5) });
+        temp.add(m.object3D);
+      }
+      const r = ctx.renderer;
+      const parallel = r.extensions?.has?.('KHR_parallel_shader_compile');
+      if (parallel && r.compileAsync) r.compileAsync(temp, ctx.camera, ctx.scene).catch(() => {});
+      else r.compile(temp, ctx.camera, ctx.scene);
+    } catch (e) { console.warn('[machineModels] prewarm failed', e); }
+    prewarming = false;
   }
 
-  return { create: makeInstance, update };
+  return { create: makeInstance, start };
 }

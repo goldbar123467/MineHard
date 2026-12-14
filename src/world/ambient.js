@@ -50,7 +50,7 @@ const EMBER_VS = /* glsl */`
     p.z += (seed.w - 0.5) * 0.5 + cos(age * 5.0 + seed.x * 30.0) * 0.18 * age;
     p.y += age * (1.6 + seed.w * 1.4) * (0.8 + uBoost * 0.6);
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
-    gl_PointSize = (2.0 + seed.x * 3.0) * uPixelRatio * (1.0 - age * 0.6) * (6.0 / max(0.5, -mv.z)) * (1.0 + uBoost * 0.5);
+    gl_PointSize = (1.6 + seed.x * 2.4) * uPixelRatio * (1.0 - age * 0.6) * (6.0 / max(0.5, -mv.z)) * (1.0 + uBoost * 0.2);
     gl_Position = projectionMatrix * mv;
   }`;
 const EMBER_FS = /* glsl */`
@@ -59,7 +59,7 @@ const EMBER_FS = /* glsl */`
   void main() {
     vec2 c = gl_PointCoord - 0.5; float r = dot(c, c) * 4.0;
     float a = smoothstep(1.0, 0.0, r) * smoothstep(1.0, 0.6, vLife) * smoothstep(0.0, 0.05, vLife);
-    vec3 col = mix(vec3(1.0, 0.85, 0.45), vec3(1.0, 0.25, 0.05), vLife) * (2.5 + uBoost * 3.0);
+    vec3 col = mix(vec3(1.0, 0.85, 0.45), vec3(1.0, 0.25, 0.05), vLife) * (1.7 + uBoost * 1.0);
     gl_FragColor = vec4(col * a, 1.0);
   }`;
 
@@ -129,7 +129,7 @@ export function buildAmbient(ctx, root, { tips, forge }) {
   // ---- forge embers
   let embers = null;
   if (forge) {
-    const EN = 60;
+    const EN = 40;
     const eg = new THREE.BufferGeometry();
     eg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(EN * 3), 3));
     const es = new Float32Array(EN * 4); for (let i = 0; i < EN * 4; i++) es[i] = rand();

@@ -15,7 +15,7 @@ import { LAYOUT, CARDS } from '../core/data.js';
 
 export function create(ctx) {
   const { state } = ctx;
-  let ac = null, master, sfx, revIn, echoIn, amb;
+  let ac = null, master, sfx, revIn, echoIn, amb, analyser = null;
   let noiseBuf = null, brownBuf = null;
   let voices = 0;
   const MAX_VOICES = 90;
@@ -34,6 +34,7 @@ export function create(ctx) {
     const lim = ac.createDynamicsCompressor();
     lim.threshold.value = -2.5; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.08;
     master.connect(comp); comp.connect(lim); lim.connect(ac.destination);
+    analyser = ac.createAnalyser(); analyser.fftSize = 2048; lim.connect(analyser);
     sfx = ac.createGain(); sfx.gain.value = 1; sfx.connect(master);
     amb = ac.createGain(); amb.gain.value = 1; amb.connect(master);
     // buffers
@@ -392,7 +393,7 @@ export function create(ctx) {
       const wind = loopNoise(false); const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 700; bp.Q.value = 4;
       const lfo2 = ac.createOscillator(); lfo2.frequency.value = 0.031; const lg2 = ac.createGain(); lg2.gain.value = 300; lfo2.connect(lg2); lg2.connect(bp.frequency); lfo2.start();
       const wg = ac.createGain(); wg.gain.value = 0.012; wind.connect(bp); bp.connect(wg); wg.connect(g);
-      loops.drone = { g, level: 0.55 };
+      loops.drone = { g, level: 0.14 };
     }
     // forge roar (distance-based)
     {
@@ -493,7 +494,7 @@ export function create(ctx) {
     loops.drone.g.gain.setTargetAtTime(loops.drone.level, t, 1.5);
     // forge roar + crackles by distance
     const fs = spatial(ctx.world?.anchors?.forgeMouth || forgePos, 0.35);
-    loops.forge.g.gain.setTargetAtTime(0.16 * fs.gain, t, 0.3);
+    loops.forge.g.gain.setTargetAtTime(0.12 * fs.gain, t, 0.3);
     loops.forge.pan?.pan.setTargetAtTime(fs.pan, t, 0.2);
     crackle -= dt;
     if (crackle <= 0) {
@@ -504,7 +505,7 @@ export function create(ctx) {
       const L = loops[k];
       const activeNow = now - L.last < 600;
       const sp = spatial(L.pos, 0.12);
-      L.g.gain.setTargetAtTime(activeNow ? (k === 'drill' ? 0.22 : 0.15) * Math.max(0.25, sp.gain * 1.4) : 0, t, activeNow ? 0.08 : 0.35);
+      L.g.gain.setTargetAtTime(activeNow ? (k === 'drill' ? 0.45 : 0.32) * Math.max(0.25, sp.gain * 1.4) : 0, t, activeNow ? 0.08 : 0.35);
       L.pan?.pan.setTargetAtTime(sp.pan, t, 0.2);
       if (k === 'drill') for (const o of L.osc) o.detune.setTargetAtTime(activeNow ? 0 : -900, t, 0.4);
     }
@@ -520,5 +521,13 @@ export function create(ctx) {
     }
   }
 
-  return { update, drip, play, resume, get context() { return ac; } };
+  /** Peak / RMS of the current output block (debug + tests). */
+  function meter() {
+    if (!analyser) return { peak: 0, rms: 0 };
+    const buf = new Float32Array(analyser.fftSize); analyser.getFloatTimeDomainData(buf);
+    let peak = 0, sum = 0; for (const v of buf) { peak = Math.max(peak, Math.abs(v)); sum += v * v; }
+    return { peak, rms: Math.sqrt(sum / buf.length) };
+  }
+
+  return { update, drip, play, resume, meter, get context() { return ac; } };
 }

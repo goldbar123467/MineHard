@@ -148,7 +148,7 @@ export function create(ctx) {
       const e = 1 - Math.pow(1 - k, 3);
       const popK = Math.min(1, it.t / 0.14);
       const scale = it.pop + (1 - it.pop) * (1 - Math.pow(1 - popK, 3)) - (k > 0.7 ? (k - 0.7) * 0.5 : 0);
-      const x = s.x + it.dx * e, y = s.y - it.rise * e;
+      const x = s.x + it.dx * e, y = Math.max(96, s.y - it.rise * e); // stay clear of the top HUD bar
       const op = k < 0.65 ? 1 : 1 - (k - 0.65) / 0.35;
       it.node.style.opacity = op.toFixed(3);
       it.node.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(3)})`;

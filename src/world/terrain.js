@@ -143,7 +143,7 @@ function buildFloor() {
   geo.setIndex(idx);
   geo.computeVertexNormals();
   const t = gravelTextures();
-  const mat = new THREE.MeshStandardMaterial({ name: 'CaveFloor', map: t.map, normalMap: t.normalMap, normalScale: new THREE.Vector2(1.1, 1.1), roughness: 0.93, vertexColors: true });
+  const mat = new THREE.MeshStandardMaterial({ name: 'CaveFloor', map: t.map, normalMap: t.normalMap, normalScale: new THREE.Vector2(0.85, 0.85), roughness: 0.93, vertexColors: true });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   mesh.name = 'cave-floor';
@@ -192,7 +192,7 @@ export function buildTerrain(ctx) {
   const rand = rng(99);
   const stoneMat = M.boulder().clone();
   stoneMat.name = 'Dripstone';
-  stoneMat.color.set('#5e554d');
+  stoneMat.color.set('#5a5048');
   stoneMat.flatShading = false;
   stoneMat.roughness = 0.75;
 
@@ -275,7 +275,7 @@ export function buildTerrain(ctx) {
     q.setFromEuler(e.set(rand() * 6, rand() * 6, rand() * 6));
     s.set(sz, sz, sz);
     rub.setMatrixAt(n, m4.compose(p, q, s));
-    rub.setColorAt(n, rcol.setHSL(0.06 + rand() * 0.03, 0.16, 0.13 + rand() * 0.12));
+    rub.setColorAt(n, rcol.setHSL(0.06 + rand() * 0.03, 0.16, 0.2 + rand() * 0.16, THREE.SRGBColorSpace));
     n++;
   }
   rub.count = n;
