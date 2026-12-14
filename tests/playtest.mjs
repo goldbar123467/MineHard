@@ -1064,8 +1064,8 @@ function computeMilestones() {
 }
 const round1 = (x) => (x == null ? null : Math.round(x * 10) / 10);
 
-/** Design targets (lead, round 2) — keep in sync with TARGETS in tests/balance-sim.mjs. */
-const PACING = { cardsFlipped: 60, upgradeAfterChest: 30, firstPiston: 120, layers: [null, [90, 120], [180, 240], [300, 420]], core: [720, 960], coreMachineShare: [30, 45] };
+/** Design targets (lead, round 3: faster mining — core breach in ~4-5 min) — keep in sync with TARGETS in tests/balance-sim.mjs. */
+const PACING = { cardsFlipped: 60, upgradeAfterChest: 30, firstPiston: 120, layers: [null, [30, 60], [60, 100], [100, 150]], core: [210, 330], coreMachineShare: [30, 45] };
 function pacingFindings() {
   const M = report.milestones;
   const g = (k) => M[k]?.game;

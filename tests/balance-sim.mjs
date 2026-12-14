@@ -50,10 +50,10 @@ const PLAYER = {
 };
 const PATHS = opt('path', 'both') === 'both' ? ['keep', 'sell'] : [opt('path')];
 const STRATEGY = { machines: true, upgrades: true, tiers: Number(opt('tiers', 1)) };
-/** Design targets (lead, round 2). Durations are medians; a layer's duration includes the management trip at its start. */
+/** Design targets (lead, round 3: faster mining — core breach in ~4-5 min). Durations are medians; a layer's duration includes the management trip at its start. */
 const TARGETS = {
   cardsFlipped: 60, upgradeAfterChest: 30, firstPiston: 120,
-  layers: [null, [90, 120], [180, 240], [300, 420]], core: [720, 960],
+  layers: [null, [30, 60], [60, 100], [100, 150]], core: [210, 330],
   coreMachineShare: [0.30, 0.45], unspentShards: 80, machineAfterUnlock: 120,
 };
 

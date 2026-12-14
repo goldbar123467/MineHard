@@ -45,7 +45,7 @@ export const PLAYER = {
 export const VEINS_PER_LAYER = 4; // HP is split into 4 veins; each vein = maxHp / 4
 /** Vein shatter triggers on a weak-spot hit when the current vein has at most this share of its HP left. */
 export const VEIN_SHATTER_THRESHOLD = 0.5;
-export const TIER_HP_MULT = 8;
+export const TIER_HP_MULT = 5;
 
 export const LAYERS = [
   {
@@ -56,24 +56,24 @@ export const LAYERS = [
     drops: { common: 70, rare: 28, epic: 2, legendary: 0 },
   },
   {
-    key: 'granite', name: 'Cobalt Granite', hp: 2600, radius: 4.7, height: 6.8,
+    key: 'granite', name: 'Cobalt Granite', hp: 900, radius: 4.7, height: 6.8,
     colors: { rock: '#5d6470', rockDark: '#2e333c', vein: '#2f7bff', glow: '#5aa2ff' },
     mineral: 'Cobalt',
-    shardsPerHp: 0.1, breakShards: 100, chestGold: 140,
+    shardsPerHp: 0.3, breakShards: 100, chestGold: 140,
     drops: { common: 58, rare: 36, epic: 6, legendary: 0 },
   },
   {
-    key: 'basalt', name: 'Emerald Basalt', hp: 14000, radius: 4.4, height: 6.4,
+    key: 'basalt', name: 'Emerald Basalt', hp: 3500, radius: 4.4, height: 6.4,
     colors: { rock: '#3c4240', rockDark: '#1c201f', vein: '#1fd17a', glow: '#4dffa6' },
     mineral: 'Emerald',
-    shardsPerHp: 0.03, breakShards: 200, chestGold: 330,
+    shardsPerHp: 0.12, breakShards: 200, chestGold: 330,
     drops: { common: 42, rare: 43, epic: 15, legendary: 0 },
   },
   {
-    key: 'core', name: 'Crystal Core', hp: 44000, radius: 4.0, height: 6.0,
+    key: 'core', name: 'Crystal Core', hp: 12000, radius: 4.0, height: 6.0,
     colors: { rock: '#4a3a66', rockDark: '#22183a', vein: '#d46bff', glow: '#ff9cf5' },
     mineral: 'Aether Crystal',
-    shardsPerHp: 0.01, breakShards: 400, chestGold: 500,
+    shardsPerHp: 0.035, breakShards: 400, chestGold: 500,
     drops: { common: 25, rare: 45, epic: 30, legendary: 0 },
     isCore: true,
   },
