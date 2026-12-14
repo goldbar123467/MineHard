@@ -138,7 +138,7 @@ export function makeBrazier(seed = 1, { flames = true } = {}) {
       const fm = flameMaterial({ color: '#ff5a12', core: '#ffd27a', intensity: 2.6 });
       const f = new THREE.Mesh(cg('flame-plane', () => { const pg = new THREE.PlaneGeometry(0.5, 0.75); pg.translate(0, 0.375, 0); return pg; }), fm);
       f.rotation.y = i * Math.PI / 2 + seed; f.position.y = 1.16;
-      f.userData.noBatch = true;
+      f.userData.noBatch = true; f.name = 'flame';
       fg.add(f); mats.push(fm);
     }
     wrap.add(fg);
@@ -166,10 +166,10 @@ export function makeSpawnHole(seed = 1) {
     p.push([lip]);
     return merge(p);
   });
-  const pit = cg('hole-pit', () => { const d = new THREE.CircleGeometry(0.42, 16); d.rotateX(-Math.PI / 2); d.translate(0, -0.12, 0); return d; });
+  const pit = cg('hole-pit', () => { const d = new THREE.CircleGeometry(0.42, 16); d.rotateX(-Math.PI / 2); d.translate(0, -0.07, 0); return d; });
   const glow = cg(`hole-glow-${seed % 3}`, () => {
     const r = rng(seed * 7 + 1); const p = [];
-    p.push([new THREE.TorusGeometry(0.36, 0.05, 5, 18), T(0, -0.1, 0, Math.PI / 2)]);
+    p.push([new THREE.TorusGeometry(0.36, 0.05, 5, 18), T(0, -0.06, 0, Math.PI / 2)]);
     for (let i = 0; i < 7; i++) {
       const a = (i / 7) * Math.PI * 2 + r() * 0.5, len = 0.28 + r() * 0.4;
       p.push([B(0.035, 0.01, len), T(Math.sin(a) * (0.7 + len / 2), 0.008, Math.cos(a) * (0.7 + len / 2), 0, a, 0)]);
@@ -456,21 +456,25 @@ export function makeBunting(a, b, { sag = 0.5, colors = ['#c0392b', '#e8b931', '
   const rope = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 9 }, (_, i) => pt(i / 8))), 16, 0.008, 4, false);
   g.add(mesh(rope, M.darkWood(), false, false));
   const dir = new THREE.Vector3().subVectors(b, a).setY(0).normalize();
-  const byCol = new Map();
+  // all pennants in one mesh: per-flag colour in vertex colours, one shared material (1 draw call)
+  const pos = [], col = [], uv = [];
+  const c = new THREE.Color();
   for (let i = 0; i < n; i++) {
     const t = (i + 0.5) / n;
     const p = pt(t);
-    const tri = new THREE.BufferGeometry();
     const w = 0.15, h = 0.28;
     const l = p.clone().addScaledVector(dir, -w), r = p.clone().addScaledVector(dir, w), d = p.clone().add(new THREE.Vector3(0, -h, 0)).addScaledVector(dir, 0.02 * Math.sin(i));
-    tri.setAttribute('position', new THREE.Float32BufferAttribute([l.x, l.y, l.z, r.x, r.y, r.z, d.x, d.y, d.z], 3));
-    tri.setAttribute('uv', new THREE.Float32BufferAttribute([0, 1, 1, 1, 0.5, 0], 2));
-    tri.computeVertexNormals();
-    const col = colors[i % colors.length];
-    if (!byCol.has(col)) byCol.set(col, []);
-    byCol.get(col).push([tri]);
+    pos.push(l.x, l.y, l.z, r.x, r.y, r.z, d.x, d.y, d.z);
+    uv.push(0, 1, 1, 1, 0.5, 0);
+    c.set(colors[i % colors.length]);
+    for (let k = 0; k < 3; k++) col.push(c.r, c.g, c.b);
   }
-  for (const [col, parts] of byCol) g.add(mesh(merge(parts), clothMat(col), false, false));
+  const fg = new THREE.BufferGeometry();
+  fg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  fg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  fg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  fg.computeVertexNormals();
+  g.add(mesh(fg, mc('bunting', () => new THREE.MeshStandardMaterial({ name: 'Bunting', vertexColors: true, roughness: 0.95, side: THREE.DoubleSide })), false, false));
   return g;
 }
 

@@ -28,6 +28,8 @@ import { buildDeep, buildFactory, buildMarket, ROOM_STYLE } from './rooms/layout
 import { makeLantern, makeCrate } from './props.js';
 import { M } from './mats.js';
 import { batchStatic } from './batch.js';
+import { flameMaterial } from './shaders.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createSimplifier } from './simplify.js';
 
 /** Mine-side look of each tunnel (sign colour + icons, interior glow, tube path into the rock). */
@@ -57,6 +59,7 @@ export function create(ctx) {
   const { scene } = ctx;
   const Q = ctx.quality?.tier || {};
   const detail = Q.geoScale ?? 1;
+  const lowTier = !!Q.lambert; // low / safe: no glow sprites or floor decals (draw calls), emissive only
   const roots = {}, anchors = {}, moods = {}, statics = {}, lives = {}, anims = {};
 
   const swap = (name, g, onSwap) => {
@@ -68,7 +71,7 @@ export function create(ctx) {
       if (!o.isMesh) return;
       for (const m of [].concat(o.material)) {
         if (!m?.name?.startsWith?.('Emissive_') || a.emissive.find((e) => e.m === m)) continue;
-        a.emissive.push({ m, base: m.emissiveIntensity || 1, kind: /Burrow/.test(m.name) ? 'pulse' : /Coals/.test(m.name) ? 'flicker' : 'steady' });
+        a.emissive.push({ m, base: m.emissiveIntensity || 1, kind: /Burrow/.test(m.name) ? 'pulse' : /Coals|Glass/.test(m.name) ? 'flicker' : 'steady' });
       }
     });
     return a;
@@ -100,9 +103,30 @@ export function create(ctx) {
   function addTunnel(f, style, { anim, statik, live, dish, signTitle, signSub }) {
     const arch = makeTunnelArch();
     arch.position.copy(f.origin); arch.rotation.y = f.yaw;
-    statik.add(arch); swap('tunnel_arch', arch);
+    statik.add(arch);
+    const entry = { id: null, mat: null, k: 0 };
+    // Blender arch: open its dark back wall (the tube behind is the tunnel) and paint the sign onto its board
+    swap('tunnel_arch', arch, (g) => {
+      arch.updateMatrixWorld(true);
+      const inv = new THREE.Matrix4().copy(arch.matrixWorld).invert();
+      g.traverse((o) => {
+        if (!o.isMesh) return;
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        const b = o.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+        const names = [].concat(o.material).map((m) => m?.name || '').join('|');
+        if (/Soot|Black|Dark/i.test(names) && b.max.z < -0.55 && b.max.y - b.min.y > 1.5 && Math.abs(b.max.x - b.min.x) < 2.6) o.visible = false;
+      });
+      anim.collectEmissive(g);
+      const wt = tunnelSignTextures({ title: signTitle, sub: signSub, color: style.color, icons: style.icons, board: style.board, wide: true });
+      const fm = new THREE.MeshStandardMaterial({ name: 'SignFace', map: wt.map, emissiveMap: wt.emissiveMap, emissive: style.color, emissiveIntensity: 0.8, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2 });
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(1.96, 0.38), fm);
+      face.position.set(0, 3.5, 0.745); face.userData.noBatch = true;
+      arch.add(face);
+      sign.group.visible = false;
+      entry.mat = fm;
+    });
     const tun = buildTunnel({
-      frame: f, path: style.path, detail, rails: !!style.rails, dish,
+      frame: f, path: style.path, detail, rails: !!style.rails, dish, sprites: !lowTier,
       lanternColor: style.lantern, glowColor: style.glow, glowIntensity: style.glowI, glowSprite: style.glowSprite, ambient: style.ambient,
     });
     statik.add(tun.group); live.add(tun.live);
@@ -116,11 +140,14 @@ export function create(ctx) {
     f.toWorld(0, 3.78, 0.5, sign.group.position);
     sign.group.rotation.set(0.16, f.yaw, 0, 'YXZ');
     live.add(sign.group);
+    entry.mat = sign.mat;
     // light spilling out onto the floor
-    const fg = makeFloorGlow(3.6, 3.2, style.glow, 0.16);
-    f.toWorld(0, 0.035, 1.5, fg.position); fg.rotation.z = f.yaw;
-    live.add(fg);
-    return { tun, sign, arch, dish: tun.group.getObjectByName('tunnel-dish') };
+    if (!lowTier) {
+      const fg = makeFloorGlow(3.6, 3.2, style.glow, 0.16);
+      f.toWorld(0, 0.035, 1.5, fg.position); fg.rotation.z = f.yaw;
+      live.add(fg);
+    }
+    return { tun, sign, arch, signEntry: entry, dish: tun.group.getObjectByName('tunnel-dish') };
   }
 
   const mouths = [];
@@ -132,7 +159,7 @@ export function create(ctx) {
       dish: { material: shellMat, colorAt: shellColorSampler(f.origin) },
       signTitle: m.t.label, signSub: m.t.blurb,
     });
-    mineAnim.signs.push({ id: m.t.id, mat: r.sign.mat, k: 0 });
+    r.signEntry.id = m.t.id; mineAnim.signs.push(r.signEntry);
     // per-room dressing at the mouth
     const L = (x, y, z) => f.toWorld(x, y, z);
     if (m.t.to === 'arena') {
@@ -143,6 +170,7 @@ export function create(ctx) {
         swap('brazier', b.body, (g) => mineAnim.collectEmissive(g));
         mineAnim.flames.push(...b.flames);
         const p = L(sx * 2.35, 0, 1.0); ctx.addCollider({ x: p.x, z: p.z, r: 0.38 });
+        if (lowTier) continue;
         const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: r.tun.sprites[0].material.map, color: '#ff6a20', transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false }));
         s.position.copy(L(sx * 2.35, 1.45, 1.0)); s.scale.setScalar(1.5); s.userData.base = 0.45;
         mineLive.add(s); mineAnim.sprites.push(s);
@@ -207,18 +235,39 @@ export function create(ctx) {
       anim, statik, live, dish: { material: roomMaterials().wallMat, colorAt: shell.wallColorAt },
       signTitle: 'The Mine', signSub: 'Back to the mine',
     });
-    anim.signs.push({ id: `exit-${id}`, mat: ex.sign.mat, k: 0 });
+    ex.signEntry.id = `exit-${id}`; anim.signs.push(ex.signEntry);
     if (ex.dish) terrainGroup.add(ex.dish);
     // medium tier: the big rock surfaces shade with Lambert (normal map kept), like the mine's terrain
     if (Q.lambertTerrain && !Q.lambert) createSimplifier(terrainGroup, { keepNormalMap: true });
     moods[id] = res.mood;
   }
 
+  // =================================================================================================== flames
+  // every brazier flame plane in a zone → one merged mesh with one shared flame material (1 draw call per zone)
+  function mergeFlames(zone) {
+    const g = statics[zone], a = anims[zone];
+    g.updateMatrixWorld(true);
+    const parts = [];
+    g.traverse((o) => { if (o.isMesh && o.name === 'flame') parts.push(o); });
+    if (parts.length < 2) return;
+    const geos = parts.map((o) => { const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); geo.applyMatrix4(o.matrixWorld); for (const k of Object.keys(geo.attributes)) if (!['position', 'uv'].includes(k)) geo.deleteAttribute(k); return geo; });
+    const mergedGeo = mergeGeometries(geos, false);
+    if (!mergedGeo) return;
+    for (const o of parts) o.removeFromParent();
+    const mat = flameMaterial({ color: '#ff5a12', core: '#ffd27a', intensity: 2.6 });
+    const m = new THREE.Mesh(mergedGeo, mat); m.name = 'flames-merged'; m.frustumCulled = true; mergedGeo.computeBoundingSphere();
+    lives[zone].add(m);
+    a.flames.length = 0; a.flames.push(mat);
+  }
+  for (const zone of Object.keys(statics)) { try { mergeFlames(zone); } catch (err) { console.warn('[rooms] flame merge', err); } }
+
   // =================================================================================================== batching
+  // (the mine-mouth decor is merged into the cavern's own static batch — same materials, fewer draw calls)
   const prof = ctx.params?.has?.('bvprof');
   const batchStats = {};
   const batched = (ctx.assets?.settled?.() ?? Promise.resolve()).then(() => {
     for (const [id, g] of Object.entries(statics)) {
+      if (id === 'mine') continue;
       try {
         const vis = g.visible; g.visible = true;
         batchStats[id] = batchStatic([...g.children], g);
@@ -285,7 +334,7 @@ export function create(ctx) {
   }
 
   return {
-    start, update, batched, mouths,
+    start, update, batched, mouths, mineStatic,
     root: (id) => roots[id],
     anchor: (zone, name) => anchors[zone]?.[name]?.clone(),
     anchors: (zone) => Object.fromEntries(Object.entries(anchors[zone] || {}).map(([k, v]) => [k, v.clone()])),

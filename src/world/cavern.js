@@ -267,7 +267,9 @@ export function create(ctx) {
     try {
       // lower tiers freeze the lantern sway so the lanterns batch too (their glass still flickers per material)
       const swing = (Q.decor ?? 1) >= 1;
-      batchStats = batchStatic(batchRoots, root, { exclude: swing ? props.lanterns.map((l) => l.group) : [] });
+      // + the tunnel portals' static decor (rooms.js) — it shares most materials with the cave props
+      const extra = ctx.rooms?.mineStatic ? [ctx.rooms.mineStatic] : [];
+      batchStats = batchStatic([...batchRoots, ...extra], root, { exclude: swing ? props.lanterns.map((l) => l.group) : [] });
       if (ctx.params?.has?.('bvprof')) console.log('[cavern] static batch', batchStats);
     } catch (err) { console.warn('[cavern] static batching skipped', err); }
   }).then(() => ctx.rooms?.batched);

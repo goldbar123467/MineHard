@@ -57,9 +57,10 @@ function icon(g, kind, cx, cy, s, color) {
  * Tunnel sign: dark carved board with an iron frame, a big name, a blurb line and an icon at both ends.
  * Returns { map, emissiveMap, aspect }. The emissive map holds only letters + icons (readable in the dark).
  */
-export function tunnelSignTextures({ title, sub = '', color = '#ffcf7a', icons = ['gem', 'gem'], board = '#3a2414' }) {
-  return cached(`tsign-${title}-${sub}-${color}`, () => {
-    const W = 1024, H = 300;
+export function tunnelSignTextures({ title, sub = '', color = '#ffcf7a', icons = ['gem', 'gem'], board = '#3a2414', wide = false }) {
+  return cached(`tsign-${title}-${sub}-${color}-${wide}`, () => {
+    // wide: the Blender arch's built-in sign face (≈ 2.0 × 0.4 m)
+    const W = wide ? 1280 : 1024, H = wide ? 256 : 300;
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const e = document.createElement('canvas'); e.width = W; e.height = H;
     const g = c.getContext('2d'), ge = e.getContext('2d');
@@ -87,29 +88,31 @@ export function tunnelSignTextures({ title, sub = '', color = '#ffcf7a', icons =
     }
     ge.fillStyle = '#000'; ge.fillRect(0, 0, W, H);
     // icons
-    const iy = sub ? H * 0.45 : H * 0.5;
+    const iy = wide ? H * 0.5 : sub ? H * 0.45 : H * 0.5;
+    const isz = wide ? 150 : 120;
     for (const [i, kind] of icons.entries()) {
-      const x = i === 0 ? 112 : W - 112;
-      icon(g, kind, x + 3, iy + 4, 120, 'rgba(8,4,2,0.85)');
-      icon(g, kind, x, iy, 120, color);
-      icon(ge, kind, x, iy, 120, color);
+      const x = i === 0 ? (wide ? 120 : 112) : W - (wide ? 120 : 112);
+      icon(g, kind, x + 3, iy + 4, isz, 'rgba(8,4,2,0.85)');
+      icon(g, kind, x, iy, isz, color);
+      icon(ge, kind, x, iy, isz, color);
     }
     // name
-    let size = sub ? 128 : 150;
-    const fit = W - 2 * 210;
+    let size = wide ? 132 : sub ? 128 : 150;
+    const fit = W - 2 * (wide ? 230 : 210);
     g.font = FONT(800, size);
     while (g.measureText(title).width > fit && size > 40) { size -= 4; g.font = FONT(800, size); }
     for (const x of [g, ge]) { x.font = FONT(800, size); x.textAlign = 'center'; x.textBaseline = 'middle'; }
-    const ty = sub ? H * 0.42 : H * 0.53;
+    const ty = wide ? (sub ? H * 0.4 : H * 0.53) : sub ? H * 0.42 : H * 0.53;
     g.fillStyle = 'rgba(8,4,2,0.9)'; g.fillText(title, W / 2 + 4, ty + 6);
     g.fillStyle = color; g.fillText(title, W / 2, ty);
     ge.fillStyle = color; ge.fillText(title, W / 2, ty);
     if (sub) {
-      let s2 = 52; const f2 = () => FONT(700, s2);
+      let s2 = wide ? 50 : 52; const f2 = () => FONT(700, s2);
       g.font = f2(); while (g.measureText(sub.toUpperCase()).width > fit + 120 && s2 > 24) { s2 -= 2; g.font = f2(); }
       for (const x of [g, ge]) { x.font = f2(); x.letterSpacing = '6px'; }
-      g.fillStyle = 'rgba(245,228,200,0.92)'; g.fillText(sub.toUpperCase(), W / 2, H * 0.77);
-      ge.fillStyle = 'rgba(150,132,104,1)'; ge.fillText(sub.toUpperCase(), W / 2, H * 0.77);
+      const sy = wide ? H * 0.8 : H * 0.77;
+      g.fillStyle = 'rgba(245,228,200,0.92)'; g.fillText(sub.toUpperCase(), W / 2, sy);
+      ge.fillStyle = 'rgba(150,132,104,1)'; ge.fillText(sub.toUpperCase(), W / 2, sy);
     }
     // wear
     for (let i = 0; i < 600; i++) {

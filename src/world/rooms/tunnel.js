@@ -278,7 +278,7 @@ export function buildTunnel(opts) {
   const hook = lampLocal.clone().add(new THREE.Vector3(0, 0.3, 0));
   frame.toWorld(hook.x, hook.y, hook.z, lan.group.position);
   lan.group.rotation.y = frame.yaw;
-  live.add(lan.group);
+  group.add(lan.group); // static (flicker is per material) → batches with the other lanterns
   const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.32, 4), M.darkIron());
   chain.position.copy(lan.group.position).add(new THREE.Vector3(0, 0.16, 0));
   group.add(chain);
@@ -291,9 +291,12 @@ export function buildTunnel(opts) {
     live.add(s); sprites.push(s);
     return s;
   };
-  sprite(opts.lanternColor ?? '#ff9a48', 1.7, lampLocal.clone().add(new THREE.Vector3(0, -0.28, 0)), 0.55);
-  const gl = endRing.c.clone().addScaledVector(endRing.f, 2.6).add(new THREE.Vector3(0, 1.2, 0));
-  sprite(opts.glowColor ?? '#ff6a20', 4.2, gl, opts.glowSprite ?? 0.35);
+  // glow sprites cost a draw call each: medium / high only (the baked vertex light carries the look on low)
+  if (opts.sprites !== false) {
+    sprite(opts.lanternColor ?? '#ff9a48', 1.7, lampLocal.clone().add(new THREE.Vector3(0, -0.28, 0)), 0.55);
+    const gl = endRing.c.clone().addScaledVector(endRing.f, 2.6).add(new THREE.Vector3(0, 1.2, 0));
+    sprite(opts.glowColor ?? '#ff6a20', 4.2, gl, opts.glowSprite ?? 0.35);
+  }
 
   return { group, live, lanternGlass: lan.glass, lantern: lan.group, sprites, curve, length };
 }

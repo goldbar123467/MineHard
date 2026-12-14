@@ -22,7 +22,7 @@ export function roomKit(ctx, zone, Z, group, live, anim) {
   const decor = ctx.quality?.tier?.decor ?? 1;
   const W = (lx, y, lz) => new THREE.Vector3(cx + lx, y, cz + lz);
   const place = (obj, lx, lz, ry = 0, y = obj.userData.y ?? 0, parent = group) => { obj.position.set(cx + lx, y, cz + lz); obj.rotation.y = ry; parent.add(obj); return obj; };
-  const collide = (lx, lz, r) => ctx.addCollider({ x: cx + lx, z: cz + lz, r, zone });
+  const collide = (lx, lz, r, extra) => ctx.addCollider({ x: cx + lx, z: cz + lz, r, zone, ...extra });
   const swap = (name, g, onSwap) => {
     try { const p = ctx.assets?.swapIn?.(name, g); p?.then?.((ok) => { if (ok && onSwap) onSwap(g); })?.catch?.(() => {}); } catch { /* optional */ }
   };
@@ -48,7 +48,9 @@ export function roomKit(ctx, zone, Z, group, live, anim) {
     const hook = new THREE.Vector3(0, 3.26, 0.12).applyEuler(s.rotation).add(s.position);
     return lantern(hook, 0.3 + Math.random() * 0.25, tint);
   };
-  const glowSprite = (pos, color, scale, opacity) => {
+  const lowTier = !!ctx.quality?.tier?.lambert;
+  const glowSprite = (pos, color, scale, opacity, always = false) => {
+    if (lowTier && !always) return null; // each sprite is a draw call: low tier relies on emissive glow only
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softSprite('glow'), color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false }));
     s.position.copy(pos); s.scale.setScalar(scale); s.userData.base = opacity;
     live.add(s); anim.sprites.push(s);
@@ -83,7 +85,7 @@ export function buildDeep(ctx, Z, group, live, anim) {
   const barricades = [[0, -7.4, 0], [-9.3, -1.6, Math.PI / 2], [9.3, -1.6, -Math.PI / 2], [-3.3, 6.6, 0.18], [3.3, 6.6, -0.18]];
   barricades.forEach(([x, z, ry], i) => {
     const b = makeBarricade(i); place(b, x, z, ry); swap('arena_barricade', b);
-    for (const o of [-0.8, 0, 0.8]) collide(x + Math.cos(ry) * o, z - Math.sin(ry) * o, 0.42);
+    for (const o of [-0.8, 0, 0.8]) collide(x + Math.cos(ry) * o, z - Math.sin(ry) * o, 0.42, { low: true }); // wraiths float over
     keepClear.push({ x, z, r: 1.5 });
   });
 
@@ -120,11 +122,13 @@ export function buildDeep(ctx, Z, group, live, anim) {
       for (let s = 0; s < 4 + Math.floor(r() * 4); s++) {
         const len = 0.5 + r() * 0.7, aa = a + (r() - 0.5) * 0.9;
         const nx = x + Math.sin(aa) * len, nz = z + Math.cos(aa) * len;
-        cracks.push([new THREE.BoxGeometry(0.05 + r() * 0.04, 0.012, len), T((x + nx) / 2, 0.012, (z + nz) / 2, 0, aa, 0)]);
+        cracks.push([new THREE.BoxGeometry(0.025 + r() * 0.035, 0.012, len + 0.04), T((x + nx) / 2, 0.012, (z + nz) / 2, 0, aa, 0)]);
         x = nx; z = nz;
       }
     }
-    const cm = mesh(merge(cracks), burrowMat(), false, false); cm.position.set(K.cx, 0, K.cz); group.add(cm);
+    const crackMat = new THREE.MeshStandardMaterial({ name: 'Emissive_Crack', color: '#140404', emissive: '#ff4a14', emissiveIntensity: 0.85, roughness: 0.9 });
+    const cm = mesh(merge(cracks), crackMat, false, false); cm.position.set(K.cx, 0, K.cz); group.add(cm);
+    anim.emissive.push({ m: crackMat, base: 0.85, kind: 'pulse' });
   }
 
   // charred supports + banners, chains, bones
@@ -151,12 +155,12 @@ export function buildDeep(ctx, Z, group, live, anim) {
   const C = (x, y, z) => W(x, y, z);
   return {
     keepClear,
-    dents: [{ x: 0, z: 0, r: 1.6, depth: 0.32 }, ...ARENA.spawnHoles.map(([x, z]) => ({ x, z, r: 0.85, depth: 0.24 }))],
+    dents: [{ x: 0, z: 0, r: 1.6, depth: 0.32 }, ...ARENA.spawnHoles.map(([x, z]) => ({ x, z, r: 0.85, depth: 0.14 }))],
     mood: {
-      fog: '#1c0806', density: 0.03, sky: '#a05a44', ground: '#3a120a', hemi: 1.05, bloom: 1.0, tint: '#ff5a28', exposure: 1.2,
-      rim: { color: '#ff6a3a', intensity: 1.3, from: C(-6, 9, 10), to: C(0, 0, -2) },
-      key: { pos: C(0.5, 7.9, 3.0), target: C(0, 0, -1.5), color: '#ffa070', intensity: 330, angle: 1.1, penumbra: 0.8, distance: 32 },
-      fill: { pos: C(0, 6.2, 12.2), target: C(0, 0.5, -6), color: '#ff7040', intensity: 110, angle: 0.95, penumbra: 1, distance: 32 },
+      fog: '#1c0806', density: 0.027, sky: '#8a5e52', ground: '#3a160c', hemi: 1.05, bloom: 0.95, tint: '#ff8a50', exposure: 1.2,
+      rim: { color: '#ff8a5a', intensity: 1.2, from: C(-6, 9, 10), to: C(0, 0, -2) },
+      key: { pos: C(0.5, 7.9, 3.0), target: C(0, 0, -1.5), color: '#ffcaa4', intensity: 330, angle: 1.1, penumbra: 0.8, distance: 32 },
+      fill: { pos: C(0, 6.2, 12.2), target: C(0, 0.5, -6), color: '#ff9a6a', intensity: 110, angle: 0.95, penumbra: 1, distance: 32 },
       points: [
         { pos: C(0, 0.7, 0), color: '#ff4a14', intensity: 16, distance: 9, flicker: 0.6 },
         ...brazierPos.map((p) => ({ pos: p, color: '#ff7a2a', intensity: 13, distance: 10, flicker: 1 })),
@@ -177,10 +181,10 @@ export function buildFactory(ctx, Z, group, live, anim, bays) {
 
   // bay floor plates: tread steel with a hazard edge + painted number (the polishers stand on them)
   bays.forEach((b, i) => {
-    const plate = mesh(new THREE.BoxGeometry(2.0, 0.05, 1.6), M.steel(), false);
-    plate.position.copy(W(b.x, 0.03, b.z)); group.add(plate);
+    const plate = mesh(new THREE.BoxGeometry(2.0, 0.026, 1.6), M.iron(), false);
+    plate.position.copy(W(b.x, 0.013, b.z)); group.add(plate);
     const edge = mesh(merge([[new THREE.BoxGeometry(2.1, 0.03, 0.08), T(0, 0, 0.82)], [new THREE.BoxGeometry(2.1, 0.03, 0.08), T(0, 0, -0.82)], [new THREE.BoxGeometry(0.08, 0.03, 1.7), T(1.05, 0, 0)], [new THREE.BoxGeometry(0.08, 0.03, 1.7), T(-1.05, 0, 0)]]), M.hazard(), false);
-    edge.position.copy(W(b.x, 0.04, b.z)); group.add(edge);
+    edge.position.copy(W(b.x, 0.016, b.z)); group.add(edge);
     const num = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5), new THREE.MeshStandardMaterial({ name: 'BayNumber', map: bayNumberTexture(i + 1), transparent: true, roughness: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
     num.rotation.x = -Math.PI / 2; num.position.copy(W(b.x, 0.025, b.z + 1.15)); group.add(num);
     // industrial lamp over each bay
@@ -319,6 +323,11 @@ export function buildMarket(ctx, Z, group, live, anim, npcs) {
   [[-3, '#6a2a3a'], [3, '#1f4f5a'], [-9.2, '#7a5a1a'], [9.2, '#5a2a6a']].forEach(([x, color], i) => {
     if (i > 1 && !K.keep(i)) return;
     const d = makeDrape(2.0, 2.6, color); d.position.copy(W(x, 3.6, -8.55)); group.add(d);
+  });
+  // cloth swags on the side walls, between the display cases
+  [[-11.05, Math.PI / 2, '#5a2a6a'], [11.05, -Math.PI / 2, '#7a3a1a']].forEach(([x, ry, color], i) => {
+    if (!K.keep(i + 4)) return;
+    const d = makeDrape(2.2, 2.4, color); d.position.copy(W(x, 3.7, 0.4)); d.rotation.y = ry; group.add(d);
   });
 
   // bunting + fairy lights criss-crossing under the vault
