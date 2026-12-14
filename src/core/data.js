@@ -377,12 +377,15 @@ export const ZONES = {
   arena:   { name: 'The Deep', kind: 'room', center: { x: 0, z: -150 }, hw: 13, hd: 13, ceiling: 8, entry: { x: 0, z: -150 + 10.5, yaw: 0 }, exit: { x: 0, z: -150 + 12.6 } },
   factory: { name: 'Polishing Works', kind: 'room', center: { x: 150, z: 0 }, hw: 10, hd: 8, ceiling: 6.5, entry: { x: 150, z: 6.0, yaw: 0 }, exit: { x: 150, z: 7.6 } },
   market:  { name: 'Gem Market', kind: 'room', center: { x: -150, z: 0 }, hw: 11, hd: 8, ceiling: 7, entry: { x: -150, z: 6.0, yaw: 0 }, exit: { x: -150, z: 7.6 } },
+  // Undertown: the company town — a big flat cavern with buildings around a yard where you lay minecart track (TOWN)
+  undertown: { name: 'Undertown', kind: 'room', center: { x: 0, z: 170 }, hw: 34, hd: 26, ceiling: 14, entry: { x: 0, z: 170 + 21, yaw: 0 }, exit: { x: 0, z: 170 + 24.4 } },
 };
 /** Tunnel mouths in the mine's cavern wall (angle from +z, degrees; the mouth faces the cave center). */
 export const TUNNELS = [
   { id: 'tunnel-arena', to: 'arena', angle: 180, label: 'The Deep', blurb: 'Monster rounds' },
   { id: 'tunnel-factory', to: 'factory', angle: 112, label: 'Polishing Works', blurb: 'Polish raw gems' },
   { id: 'tunnel-market', to: 'market', angle: -112, label: 'Gem Market', blurb: 'Sell gems to traders' },
+  { id: 'tunnel-undertown', to: 'undertown', angle: 0, label: 'Undertown', blurb: 'Town · rails · business' }, // right behind the spawn
 ];
 export const TUNNEL_RADIUS = 14.9; // mouth position radius in the mine (just inside the walkable edge)
 export function tunnelPos(t) { const a = (t.angle * Math.PI) / 180; return { x: Math.sin(a) * TUNNEL_RADIUS, z: Math.cos(a) * TUNNEL_RADIUS }; }
@@ -487,3 +490,220 @@ FIRST_CHEST.gems = [{ id: 'quartz', n: 1 }, { id: 'amber', n: 1 }];
 
 export function gearDef(kind, id) { return kind === 'pickaxe' ? PICKAXES[id] : WEAPONS[id]; }
 export function gearSellValue(kind, id) { return GEAR_SELL[gearDef(kind, id)?.rarity] ?? 0; }
+
+// ===========================================================================================================
+// Round 3 — Undertown (company town), ore business, minecart rails, day cycle, contracts, crew + Hiring Hall
+// ===========================================================================================================
+
+// ---------------------------------------------------------------- Undertown layout (grid + buildings + stations)
+/** Track is laid on a grid of `cell`-meter cells covering the whole room: cell (c, r) has its center at
+ *  local x = -hw + (c + 0.5) * cell, local z = -hd + (r + 0.5) * cell (local = relative to ZONES.undertown.center),
+ *  so cell centers sit on ODD local coordinates. Buildings stand around the yard; `pos` = footprint center (local),
+ *  `facing` = rotation.y so the model's front (+Z) faces the yard, `size` = footprint (w along the model's X, d along
+ *  its Z), `station` = the platform cell in front of the door (local, odd coords) where track connects and carts stop. */
+export const TOWN = {
+  cell: 2, cols: 34, rows: 26,
+  buildings: {
+    lift:      { name: 'Mine Lift',      blurb: 'Ore from your machines comes up here',     pos: { x: -25, z: 13 },  facing: Math.PI / 2,  size: { w: 8, d: 7 },  station: { x: -19, z: 13 } },
+    depot:     { name: 'Ore Depot',      blurb: 'Store ore and sell it at market price',    pos: { x: 25, z: 13 },   facing: -Math.PI / 2, size: { w: 9, d: 7 },  station: { x: 19, z: 13 } },
+    shed:      { name: 'Rail Shed',      blurb: 'Buy track and carts, upgrade carts',      pos: { x: -25, z: -5 },  facing: Math.PI / 2,  size: { w: 9, d: 7 },  station: { x: -19, z: -5 } },
+    bunkhouse: { name: 'Bunkhouse',      blurb: 'Your crew: roster and job assignments',   pos: { x: 25, z: -5 },   facing: -Math.PI / 2, size: { w: 9, d: 7 },  station: { x: 19, z: -5 } },
+    hall:      { name: 'Hiring Hall',    blurb: 'Crew Capsules — hire new crew',           pos: { x: -16, z: -19 }, facing: 0,            size: { w: 9, d: 7 },  station: { x: -15, z: -13 } },
+    vault:     { name: 'Gem Vault',      blurb: 'Every gem you own, on display',           pos: { x: 0, z: -19 },   facing: 0,            size: { w: 10, d: 7 }, station: { x: 1, z: -13 } },
+    office:    { name: 'Company Office', blurb: 'Contracts, the ledger and your reputation', pos: { x: 16, z: -19 }, facing: 0,           size: { w: 9, d: 7 },  station: { x: 15, z: -13 } },
+  },
+  /** extra platform next to the tunnel back to the mine (no building) */
+  stations: { tunnel: { name: 'Mine Tunnel', x: 5, z: 19 } },
+};
+/** Every station: building platforms + extra platforms → { id: { name, x, z } } (local coords). */
+export function townStations() {
+  const out = {};
+  for (const [id, b] of Object.entries(TOWN.buildings)) out[id] = { name: b.name, x: b.station.x, z: b.station.z };
+  for (const [id, s] of Object.entries(TOWN.stations)) out[id] = { name: s.name, x: s.x, z: s.z };
+  return out;
+}
+export function townCellCenter(c, r) {
+  const Z = ZONES.undertown;
+  return { x: Z.center.x - Z.hw + (c + 0.5) * TOWN.cell, z: Z.center.z - Z.hd + (r + 0.5) * TOWN.cell };
+}
+export function townCellAt(x, z) {
+  const Z = ZONES.undertown;
+  return { c: Math.floor((x - (Z.center.x - Z.hw)) / TOWN.cell), r: Math.floor((z - (Z.center.z - Z.hd)) / TOWN.cell) };
+}
+/** Local (relative to the room center) → cell. */
+export function townCellOfLocal(lx, lz) { return { c: Math.floor((lx + ZONES.undertown.hw) / TOWN.cell), r: Math.floor((lz + ZONES.undertown.hd) / TOWN.cell) }; }
+
+// ---------------------------------------------------------------- ore (machines produce it; carts haul it; the Depot sells it)
+export const ORES = {
+  tin:       { name: 'Tin Ore',        color: '#c9c3b5', base: 2 },
+  copper:    { name: 'Copper Ore',     color: '#d9822b', base: 3 },
+  iron:      { name: 'Iron Ore',       color: '#a8a39c', base: 3 },
+  cobalt:    { name: 'Cobalt Ore',     color: '#3f7bff', base: 5 },
+  emerald:   { name: 'Emerald Ore',    color: '#2fd17a', base: 6 },
+  frost:     { name: 'Frost Quartz',   color: '#9fefff', base: 6 },
+  magmite:   { name: 'Magmite',        color: '#ff4a2a', base: 8 },
+  voidstone: { name: 'Voidstone',      color: '#8a5cff', base: 9 },
+  sungold:   { name: 'Sun Gold',       color: '#ffc83a', base: 13 },
+  aether:    { name: 'Aether Crystal', color: '#c99bff', base: 15 },
+};
+/** Which ore each rock type yields. */
+export const ROCK_ORE = {
+  copper_shale: 'copper', iron_slate: 'iron', tin_basalt: 'tin', cobalt_granite: 'cobalt', emerald_basalt: 'emerald',
+  frost_shale: 'frost', ruby_magma: 'magmite', void_granite: 'voidstone', gold_lode: 'sungold',
+  amethyst_core: 'aether', sapphire_core: 'aether', ruby_core: 'aether', sunstone_core: 'aether',
+};
+export const ORE_ECON = {
+  perMachineDamage: 0.03,   // ore units per point of machine damage (goes to the Mine Lift)
+  perPlayerDamage: 0.01,    // a little from your own swings too
+  storage: {                // capacity by upgrade level, and the gold to reach the next level
+    lift: { cap: [200, 400, 800, 1600], cost: [150, 400, 1000] },
+    warehouse: { cap: [500, 1000, 2000, 4000], cost: [200, 500, 1200] },
+  },
+  handHaulKeep: 0.6,        // selling straight from the lift (no cart route): you keep 60%
+};
+/** Ore prices: price = base × trend × event × saturation. */
+export const ORE_MARKET = {
+  tick: 20,                 // seconds between price moves
+  volatility: 0.07,         // random-walk step
+  revert: 0.12,             // pull of the trend back toward 1 per tick
+  range: [0.55, 1.8],       // trend clamp
+  demand: 250,              // units sold that halve the price (saturation = 1 / (1 + sold / demand))
+  recoverPerMin: 0.35,      // share of the saturation that wears off per minute
+  history: 36,              // price samples kept per ore (sparkline)
+  eventChance: 0.6,         // chance each new day brings a market event
+  events: [
+    { id: 'boom', name: 'Boom', mult: 1.5, weight: 5, text: '{ore} boom! Prices up 50% today.' },
+    { id: 'slump', name: 'Slump', mult: 0.7, weight: 4, text: 'Too much {ore} around — prices down 30% today.' },
+    { id: 'rush', name: 'Rush Order', mult: 2.0, weight: 1, text: 'The Guild needs {ore} NOW — double prices today!' },
+  ],
+};
+
+// ---------------------------------------------------------------- minecart rails (Undertown)
+export const RAILS = {
+  tileCost: 4,              // gold per track cell; removing refunds it all
+  rideSpeed: 9,             // m/s when you ride as a passenger
+  cartCost: [150, 250, 400, 650, 1000], // price of your 1st, 2nd, ... haul cart
+  maxCarts: (repLevel) => Math.min(5, 1 + Math.floor(repLevel / 2)),
+  cart: { speed: 5, capacity: 20, load: 2.0, unload: 2.0 }, // m/s · ore units · seconds
+  upgrades: {
+    speed: { mult: [1, 1.3, 1.6, 2.0], cost: [120, 300, 700] },
+    capacity: { mult: [1, 1.5, 2.2, 3.0], cost: [150, 380, 900] },
+  },
+  upkeep: 4,                // gold per cart per day
+};
+
+// ---------------------------------------------------------------- day cycle, reputation, contracts
+/** One in-game day = DAY.length seconds of play (in every zone). The clock shows startHour → endHour. */
+export const DAY = { length: 300, startHour: 6, endHour: 22 };
+export const REPUTATION = {
+  levels: [0, 40, 120, 250, 450, 700, 1000, 1400, 1900, 2500], // rep needed for level 1..10
+  titles: ['Nobody', 'Prospector', 'Foreman', 'Pit Boss', 'Mine Owner', 'Ore Baron', 'Rail Tycoon', 'Guild Master', 'Magnate', 'Legend of the Deep'],
+  ticketsPerLevel: 3,
+};
+export function repLevel(rep) { let l = 1; REPUTATION.levels.forEach((need, i) => { if (rep >= need) l = i + 1; }); return l; }
+/** Contract clients (portraits: assets/portraits/<id>.png). `likes` = contract kinds they post. */
+export const CLIENTS = {
+  mayor_bellwether: { name: 'Mayor Bellwether', blurb: 'Keeps the lamps of Undertown lit.', likes: ['ore', 'layers'] },
+  hilda_smith:      { name: 'Hilda the Smith', blurb: 'Needs metal for the forge, always.', likes: ['ore'] },
+  quartermaster:    { name: 'The Guild Quartermaster', blurb: 'Pays for proof of courage in The Deep.', likes: ['deep', 'layers'] },
+  lady_vex:         { name: 'Lady Vex', blurb: 'Collects only the finest polished gems.', likes: ['gems'] },
+  baron_ashcombe:   { name: 'Baron Ashcombe', blurb: 'A railway man. Loves a busy line.', likes: ['haul'] },
+  mara:             { name: 'Mara the Jeweler', blurb: 'Your friend from the Gem Market.', likes: ['gems', 'ore'] },
+};
+/** Contract kinds: ore = deliver N ore from the Depot warehouse · gems = hand over polished gems · deep = reach
+ *  round N in The Deep · layers = break N rock layers · haul = deliver N ore by cart within the deadline. */
+export const CONTRACTS = {
+  offers: 3,                // offers on the board
+  maxActive: 3,
+  deadlineDays: [2, 3],
+  rewardMult: 1.6,          // gold reward vs the market value of what's asked
+  rep: { easy: 10, normal: 20, hard: 35 },
+  tickets: { easy: 0, normal: 1, hard: 2 },
+  failRep: -10,
+};
+
+// ---------------------------------------------------------------- crew (hired at the Hiring Hall, assigned in the Bunkhouse)
+/** Roles: what a crew member does on the job they're assigned to. */
+export const CREW_ROLES = {
+  miner:  { name: 'Miner',      icon: '⛏', job: 'pad',     jobName: 'Machine pad',   slots: 4,                    perk: 'more damage from the machine on their pad' },
+  hauler: { name: 'Hauler',     icon: '🛒', job: 'cart',    jobName: 'Haul cart',     slots: 'carts',              perk: 'faster carts that carry more' },
+  cutter: { name: 'Gem Cutter', icon: '✦', job: 'bay',     jobName: 'Polishing bay', slots: 3,                    perk: 'faster polishing in their bay' },
+  clerk:  { name: 'Clerk',      icon: '⚖', job: 'counter', jobName: 'Sales counter', slots: ['depot', 'market'], perk: 'better prices at their counter' },
+  guard:  { name: 'Guard',      icon: '🛡', job: 'deep',    jobName: 'The Deep',      slots: 1,                    perk: 'more HP and damage for you in The Deep' },
+};
+/** perk = base bonus (0.10 = +10%), each extra star adds 20% of base · wage = gold per day while assigned. */
+export const CREW_RARITY = {
+  common:    { perk: 0.10, wage: 12, dupeGold: 20 },
+  rare:      { perk: 0.18, wage: 25, dupeGold: 50 },
+  epic:      { perk: 0.30, wage: 50, dupeGold: 150 },
+  legendary: { perk: 0.50, wage: 90, dupeGold: 500 },
+};
+export const CREW_MAX_STARS = 5;
+/** The crew pool (portraits: assets/portraits/<id>.png). */
+export const CREW = {
+  dusty_bram:      { name: 'Dusty Bram',         role: 'miner',  rarity: 'common',    quote: 'Point me at a rock.' },
+  tilly_twocarts:  { name: 'Tilly Two-Carts',    role: 'hauler', rarity: 'common',    quote: 'Two carts, no waiting.' },
+  fen_chipper:     { name: 'Fen the Chipper',    role: 'cutter', rarity: 'common',    quote: 'Chip, chip, shine!' },
+  mossy_pell:      { name: 'Mossy Pell',         role: 'clerk',  rarity: 'common',    quote: 'Every coin counts. Twice.' },
+  old_grub:        { name: 'Old Grub',           role: 'guard',  rarity: 'common',    quote: 'I have a very big shovel.' },
+  rocco_steelarm:  { name: 'Rocco Steelarm',     role: 'miner',  rarity: 'rare',      quote: 'The rock blinks first.' },
+  wren_railwright: { name: 'Wren Railwright',    role: 'hauler', rarity: 'rare',      quote: 'I can hear a loose bolt a mile off.' },
+  opal_finch:      { name: 'Opal Finch',         role: 'cutter', rarity: 'rare',      quote: 'Patience makes the sparkle.' },
+  ledger_lou:      { name: 'Ledger Lou',         role: 'clerk',  rarity: 'rare',      quote: 'Buy low. Sell to Lady Vex.' },
+  brick_hartley:   { name: 'Brick Hartley',      role: 'guard',  rarity: 'rare',      quote: 'Crawlers? Love crawlers.' },
+  magda_deepdelver:{ name: 'Magda Deepdelver',   role: 'miner',  rarity: 'epic',      quote: 'Forty years down. Still digging.' },
+  cogsworth:       { name: 'Captain Cogsworth',  role: 'hauler', rarity: 'epic',      quote: 'Full steam, full carts!' },
+  sable_glint:     { name: 'Sable Glint',        role: 'cutter', rarity: 'epic',      quote: 'Every stone hides a star.' },
+  marigold_coin:   { name: 'Marigold Coin',      role: 'clerk',  rarity: 'epic',      quote: 'I never lose a haggle.' },
+  ironheart_ida:   { name: 'Ironheart Ida',      role: 'miner',  rarity: 'legendary', quote: 'Stand back. Further.' },
+  lantern_twins:   { name: 'The Lantern Twins',  role: 'hauler', rarity: 'legendary', quote: 'One drives, one sings.' },
+  saffron_star:    { name: 'Saffron Starcutter', role: 'cutter', rarity: 'legendary', quote: 'I cut the Sunstone. Once.' },
+  duke_copperpot:  { name: 'Duke Copperpot',     role: 'clerk',  rarity: 'legendary', quote: 'Name your price. Then double it.' },
+  grimsby:         { name: 'Grimsby the Unbroken', role: 'guard', rarity: 'legendary', quote: 'The Deep remembers me.' },
+};
+/** A crew member's bonus (0.1 = +10%) at `stars` (1..CREW_MAX_STARS). */
+export function crewPerk(id, stars = 1) {
+  const r = CREW_RARITY[CREW[id]?.rarity]; if (!r) return 0;
+  return r.perk * (1 + 0.2 * (Math.max(1, Math.min(CREW_MAX_STARS, stars)) - 1));
+}
+
+// ---------------------------------------------------------------- Hiring Hall: Crew Capsules (gacha — in-game currency only)
+/** Crew Tickets come from contracts, reputation levels, one free per day, and can be bought for gold here.
+ *  Odds are shown in game. Pity: an epic-or-better at least every `epicEvery` pulls; a legendary is guaranteed by
+ *  pull `legendaryAt`, and from `softFrom` each pull without one adds `softStep` to the legendary chance. */
+export const GACHA = {
+  ticketGold: 200,
+  tenPullTickets: 10,
+  tenPullGoldDiscount: 0.9, // buying 10 tickets at once costs 9×
+  odds: { common: 0.60, rare: 0.30, epic: 0.085, legendary: 0.015 },
+  pity: { epicEvery: 10, legendaryAt: 60, softFrom: 45, softStep: 0.05 },
+  featuredShare: 0.5,       // when the featured banner rolls epic/legendary, it is the featured crew this often
+  freeTicketsPerDay: 1,
+  startTickets: 3,          // given by the tutorial when you first visit the Hiring Hall
+  banners: {
+    standard: { name: 'Standard Capsules', blurb: 'Everyone in the crew pool.' },
+    featured: { name: 'Featured Capsules', blurb: 'A new legendary in the spotlight every day.' }, // rotates by day
+  },
+};
+/** The featured banner on a given day: one legendary + two epics (deterministic per save seed + day). */
+export function featuredCrew(seed, day) {
+  const leg = Object.keys(CREW).filter((k) => CREW[k].rarity === 'legendary');
+  const epi = Object.keys(CREW).filter((k) => CREW[k].rarity === 'epic');
+  const h = (n) => Math.floor(hash01(seed >>> 0, day, n, 7) * 1e6);
+  const L = leg[h(1) % leg.length];
+  const e1 = epi[h(2) % epi.length];
+  let e2 = epi[h(3) % epi.length]; if (e2 === e1) e2 = epi[(epi.indexOf(e1) + 1) % epi.length];
+  return { legendary: L, epics: [e1, e2] };
+}
+
+// ---------------------------------------------------------------- gems from cracked ore veins
+/** Every vein that cracks off the rock (yours or a machine's) rolls for a raw gem. Mostly the two lowest rarities. */
+export const VEIN_GEMS = {
+  chance: 0.6,
+  rarity: { common: 66, rare: 28, epic: 5, legendary: 1 },
+  rockLuckBonus: 0.08,      // + chance per rock-rarity luck level
+  breakBonus: 1,            // extra raw gem rolls when the whole layer breaks
+};
+
+// ---------------------------------------------------------------- tutorial mentor
+export const MENTOR = { id: 'pip', name: 'Foreman Pip', title: 'Your foreman', portrait: 'pip' };

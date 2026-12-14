@@ -6,7 +6,7 @@
 //   closeChest()   chest panel dismissed → advanceLayer().
 //   advanceLayer() exposes the next (tougher) layer; after the Crystal Core the next tier begins.
 
-import { LAYERS, layerDef, depthOf, FIRST_CHEST, CARDS } from './data.js';
+import { LAYERS, layerDef, depthOf, FIRST_CHEST, CARDS, ROCK_RARITY, VEIN_GEMS, GEMS, gemsOfRarity } from './data.js';
 
 export function createProgression(ctx) {
   const { state, events } = ctx;
@@ -52,7 +52,7 @@ export function createProgression(ctx) {
       ...(chest.weapons || []).map((id) => ({ kind: 'weapon', item: ctx.actions.grantGear('weapon', id) })),
     ].filter((g) => g.item);
     for (const g of chest.gems || []) ctx.actions.grantGems(g.id, g.n || 1);
-    ctx.actions.addGold(gold);
+    ctx.actions.addGold(gold, 'chests');
     rock.phase = 'opened';
     state.stats.chestsOpened++;
     if (state.stats.firstChestAt == null) state.stats.firstChestAt = Math.round(state.stats.playTime * 10) / 10;
@@ -85,6 +85,30 @@ export function createProgression(ctx) {
     if (state.rock.phase === 'opened') advanceLayer();
     else events.emit('rock:layerStart', { layerIndex: state.rock.layer, tier: state.rock.tier, fromLoad: true });
   }
+
+  // ---------------------------------------------------------------- gems from cracked ore veins
+  // Every vein that cracks off (your swing or a machine's) rolls for a raw gem — mostly the two lowest rarities.
+  // Emits gem:found { id, rarity, source: 'vein' | 'break', by: 'player' | 'machine', point } (logistics animates it).
+  let lastHit = { point: null, source: 'player' };
+  ctx.events.on('rock:hit', (e) => { if (e.point) lastHit = { point: e.point.clone ? e.point.clone() : e.point, source: e.source === 'machine' ? 'machine' : 'player' }; });
+  function rollVeinGem(source) {
+    let L = null; try { L = layerDef(state.rock.tier, state.rock.layer); } catch { /* keep defaults */ }
+    const luck = ROCK_RARITY[L?.rockRarity]?.luck || 0;
+    if (Math.random() > VEIN_GEMS.chance + luck * VEIN_GEMS.rockLuckBonus) return null;
+    const w = { ...VEIN_GEMS.rarity };
+    if (luck) { w.rare += 6 * luck; w.epic += 2 * luck; w.legendary += 0.5 * luck; }
+    let total = 0; for (const k in w) total += w[k];
+    let x = Math.random() * total, rarity = 'common';
+    for (const k in w) { x -= w[k]; if (x <= 0) { rarity = k; break; } }
+    const pool = gemsOfRarity(rarity);
+    const id = pool[Math.floor(Math.random() * pool.length)];
+    if (!id || !GEMS[id]) return null;
+    ctx.actions.grantGems(id, 1);
+    ctx.events.emit('gem:found', { id, rarity, source, by: lastHit.source, point: lastHit.point });
+    return id;
+  }
+  ctx.events.on('rock:vein', () => rollVeinGem('vein'));
+  ctx.events.on('rock:break', () => { for (let i = 0; i < VEIN_GEMS.breakBonus; i++) rollVeinGem('break'); });
 
   return { breakLayer, openChest, closeChest, advanceLayer, resumeAfterLoad, currentLayer, depth: () => depthOf(state.rock.tier, state.rock.layer) };
 }

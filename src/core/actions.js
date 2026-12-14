@@ -5,6 +5,7 @@
 import {
   CARDS, MACHINES, EQUIP_SLOTS, MAX_CARD_LEVEL, LAYOUT, FUSE_COUNT, FUSE_NEXT, fusePool,
   PICKAXES, WEAPONS, UNARMED, GEMS, POLISH, DEATH_PENALTY, gearSellValue,
+  CREW, CREW_ROLES, CREW_RARITY, CREW_MAX_STARS, crewPerk,
   cardSellValue, cardUpgradeCost, machineUpgradeCost, machineUnlocked, machineUnlockText,
 } from './data.js';
 
@@ -21,11 +22,36 @@ export function createActions(ctx) {
 
   const api = {
     // ---------------------------------------------------------------- resources
-    addGold(n) {
+    /** source tags feed the Company Office ledger: chests, cards, gear, gems, deep, ore, contracts, crew, machines,
+     *  polishing, track, carts, storage, wages, upkeep, tickets, other. */
+    addGold(n, source = 'other') {
       if (!n) return;
       state.gold = Math.max(0, Math.round(state.gold + n));
-      events.emit('gold:changed', { gold: state.gold, delta: n });
+      events.emit('gold:changed', { gold: state.gold, delta: n, source });
       save();
+    },
+    /** Spend gold if there is enough. → { ok, reason? } */
+    spendGold(n, source = 'other') {
+      n = Math.round(n);
+      if (!(n > 0)) return { ok: true };
+      if (state.gold < n) return { ok: false, reason: `Need ${n} gold (have ${state.gold})` };
+      state.gold -= n;
+      events.emit('gold:changed', { gold: state.gold, delta: -n, source });
+      save();
+      return { ok: true };
+    },
+    addTickets(n, source = 'other') {
+      if (!n) return;
+      state.tickets = Math.max(0, (state.tickets || 0) + n);
+      events.emit('tickets:changed', { tickets: state.tickets, delta: n, source });
+      save();
+    },
+    spendTickets(n) {
+      if ((state.tickets || 0) < n) return { ok: false, reason: `Need ${n} Crew Ticket${n === 1 ? '' : 's'}` };
+      state.tickets -= n;
+      events.emit('tickets:changed', { tickets: state.tickets, delta: -n, source: 'pull' });
+      save();
+      return { ok: true };
     },
     addShards(n) {
       if (!n) return;
@@ -144,7 +170,7 @@ export function createActions(ctx) {
       state.stats.cardsSold++;
       stamp('firstSellAt');
       events.emit('card:sold', { uid, id: card.id, gold });
-      events.emit('gold:changed', { gold: state.gold, delta: gold });
+      events.emit('gold:changed', { gold: state.gold, delta: gold, source: 'cards' });
       events.emit('cards:changed', {});
       save();
       return { ok: true, gold };
@@ -178,7 +204,7 @@ export function createActions(ctx) {
       list.splice(list.indexOf(item), 1);
       const gold = gearSellValue(kind, item.id);
       state.gold += gold;
-      events.emit('gold:changed', { gold: state.gold, delta: gold });
+      events.emit('gold:changed', { gold: state.gold, delta: gold, source: 'gear' });
       events.emit('gear:changed', { kind, sold: item, gold });
       events.emit('cards:changed', {});
       save();
@@ -214,7 +240,7 @@ export function createActions(ctx) {
       const r = api.takeGems(list);
       if (!r.ok) return r;
       state.gold += Math.round(gold);
-      events.emit('gold:changed', { gold: state.gold, delta: gold });
+      events.emit('gold:changed', { gold: state.gold, delta: gold, source: 'gems' });
       events.emit('gems:sold', { list, gold, npc });
       save();
       return { ok: true, gold: Math.round(gold) };
@@ -258,7 +284,7 @@ export function createActions(ctx) {
       if (state.gold < POLISH.bayCost) return { ok: false, reason: `Need ${POLISH.bayCost} gold` };
       state.gold -= POLISH.bayCost;
       P.unlocked++;
-      events.emit('gold:changed', { gold: state.gold, delta: -POLISH.bayCost });
+      events.emit('gold:changed', { gold: state.gold, delta: -POLISH.bayCost, source: 'polishing' });
       events.emit('polish:unlocked', { bays: P.unlocked });
       save();
       return { ok: true };
@@ -267,7 +293,7 @@ export function createActions(ctx) {
     // ------------------------------------------------------------------ The Deep
     /** Loot from The Deep (kills, round bonuses). gems = [{ id, n }] raw. */
     arenaReward({ gold = 0, shards = 0, gems = [] } = {}) {
-      if (gold) api.addGold(gold);
+      if (gold) api.addGold(gold, 'deep');
       if (shards) api.addShards(shards);
       for (const g of gems) api.grantGems(g.id, g.n || 1);
     },
@@ -278,7 +304,7 @@ export function createActions(ctx) {
       state.gold -= gold;
       state.shards -= shards;
       state.arena.deaths++;
-      events.emit('gold:changed', { gold: state.gold, delta: -gold });
+      events.emit('gold:changed', { gold: state.gold, delta: -gold, source: 'deep' });
       events.emit('shards:changed', { shards: state.shards, delta: -shards });
       events.emit('arena:penalty', { gold, shards });
       save();
@@ -349,7 +375,7 @@ export function createActions(ctx) {
       const def = MACHINES[type];
       state.gold -= def.cost;
       state.machineStock.push(type);
-      events.emit('gold:changed', { gold: state.gold, delta: -def.cost });
+      events.emit('gold:changed', { gold: state.gold, delta: -def.cost, source: 'machines' });
       events.emit('machine:bought', { type });
       save();
       return { ok: true, cost: def.cost };
@@ -383,11 +409,64 @@ export function createActions(ctx) {
       if (state.gold < cost) return { ok: false, reason: `Need ${cost} gold (have ${state.gold})`, cost };
       state.gold -= cost;
       m.level += 1;
-      events.emit('gold:changed', { gold: state.gold, delta: -cost });
+      events.emit('gold:changed', { gold: state.gold, delta: -cost, source: 'machines' });
       events.emit('machine:upgraded', { machine: m });
       save();
       return { ok: true, cost, level: m.level };
     },
   };
+  // ---------------------------------------------------------------- crew (round 3)
+  // Members: { uid, id, stars, job: { kind, slot } | null, hiredDay }. One member per id: duplicates add a star
+  // (max CREW_MAX_STARS); past max a duplicate pays CREW_RARITY[r].dupeGold. Jobs: pad 0-3 (miner), cart <cartUid>
+  // (hauler), bay 0-2 (cutter), counter 'depot'|'market' (clerk), deep 0 (guard).
+  Object.assign(api, {
+    crewMember(uid) { return state.crew.members.find((m) => m.uid === uid) || null; },
+    crewById(id) { return state.crew.members.find((m) => m.id === id) || null; },
+    /** Add a crew member (from a capsule). → { member, isNew, starUp, gold } */
+    grantCrew(id) {
+      const def = CREW[id];
+      if (!def) throw new Error(`unknown crew ${id}`);
+      let m = api.crewById(id);
+      let isNew = false, starUp = false, gold = 0;
+      if (!m) {
+        m = { uid: state.nextUid++, id, stars: 1, job: null, hiredDay: state.day?.n ?? 1 };
+        state.crew.members.push(m);
+        isNew = true;
+      } else if (m.stars < CREW_MAX_STARS) { m.stars++; starUp = true; }
+      else { gold = CREW_RARITY[def.rarity].dupeGold; }
+      if (gold) api.addGold(gold, 'crew');
+      events.emit('crew:hired', { member: m, isNew, starUp, gold });
+      save();
+      return { member: m, isNew, starUp, gold };
+    },
+    /** Put a member on a job (or job = null to bench them). Bumps whoever had that slot. → { ok, reason?, bumped } */
+    assignCrew(uid, job) {
+      const m = api.crewMember(uid);
+      if (!m) return { ok: false, reason: 'Crew member not found' };
+      const role = CREW_ROLES[CREW[m.id].role];
+      if (job) {
+        if (job.kind !== role.job) return { ok: false, reason: `${CREW[m.id].name} is a ${role.name} — they work at a ${role.jobName}` };
+        const other = state.crew.members.find((o) => o !== m && o.job && o.job.kind === job.kind && o.job.slot === job.slot);
+        if (other) other.job = null;
+        m.job = { kind: job.kind, slot: job.slot };
+        events.emit('crew:assigned', { member: m, job: m.job, bumped: other || null });
+        save();
+        return { ok: true, bumped: other || null };
+      }
+      m.job = null;
+      events.emit('crew:assigned', { member: m, job: null });
+      save();
+      return { ok: true };
+    },
+    /** Total bonus from crew on a job: crewBonus('pad', 2) → 0.18 means +18%. */
+    crewBonus(kind, slot) {
+      let b = 0;
+      for (const m of state.crew.members) if (m.job && m.job.kind === kind && (slot === undefined || m.job.slot === slot)) b += crewPerk(m.id, m.stars);
+      return b;
+    },
+    /** Gold per day for everyone currently on a job. */
+    crewWages() { return state.crew.members.reduce((a, m) => a + (m.job ? CREW_RARITY[CREW[m.id].rarity].wage : 0), 0); },
+  });
+
   return api;
 }

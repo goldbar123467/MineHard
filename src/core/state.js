@@ -41,6 +41,15 @@ export function freshState() {
     polish: { unlocked: 2, bays: [null, null, null] },               // bay = { gem, left, total } | null
     market: { requests: [], seed: 1 },                               // collector set requests (filled by the gems module)
     arena: { bestRound: 0, kills: 0, deaths: 0 },
+    // round 3: Undertown business
+    ore: { lift: {}, warehouse: {}, liftLevel: 0, warehouseLevel: 0 },        // oreId → units (business module)
+    oreMarket: { trend: {}, sat: {}, history: {}, event: null, t: 0 },          // ore prices (business module)
+    rails: { tiles: [], carts: [] },  // tiles: ['c,r'] (rails module) · carts: [{ uid, speedLv, capLv, route: { from, to } | null }]
+    day: { n: 1, t: 0 },              // in-game day number + seconds into it (business module owns the clock)
+    business: { rep: 0, offers: [], contracts: [], ledger: [], today: { income: {}, expense: {} }, totals: { income: {}, expense: {} } },
+    tickets: 0,                       // Crew Tickets (Hiring Hall)
+    crew: { members: [], pulls: 0, pity: { sinceEpic: 0, sinceLegendary: 0 } }, // members: [{ uid, id, stars, job: { kind, slot } | null, hiredDay }]
+    tutorial: { quest: null, step: 0, done: {}, skipped: false, seen: {} },     // tutorial module
     stats: {
       swings: 0, hits: 0, damageDealt: 0, machineDamage: 0, layersBroken: 0, chestsOpened: 0,
       cardsSold: 0, upgrades: 0, playTime: 0,

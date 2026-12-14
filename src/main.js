@@ -25,6 +25,11 @@ import { create as createRooms } from './world/rooms.js';
 import { create as createArena } from './arena/arena.js';
 import { create as createGems } from './gems/gems.js';
 import { create as createGear } from './gear/gear.js';
+import { create as createUndertown } from './world/undertown.js';
+import { create as createRails } from './rails/rails.js';
+import { create as createBusiness } from './business/business.js';
+import { create as createGacha } from './gacha/gacha.js';
+import { create as createLogistics } from './logistics/logistics.js';
 
 import { create as createWorld } from './world/cavern.js';
 import { create as createAudio } from './world/audio.js';
@@ -162,6 +167,11 @@ const MODULES = [
   ['arena', createArena],
   ['gems', createGems],
   ['gear', createGear],
+  ['undertown', createUndertown],
+  ['business', createBusiness],
+  ['rails', createRails],
+  ['gacha', createGacha],
+  ['logistics', createLogistics],
   ['machines', createMachines],
   ['hud', createHud],
 ];
@@ -183,7 +193,7 @@ for (const [name] of MODULES) {
 }
 
 // update order matters a little: input → combat → machines → visuals → HUD
-const ORDER = ['player', 'pickaxe', 'interact', 'combat', 'machines', 'rock', 'chest', 'world', 'machineModels', 'fx', 'floaters', 'audio', 'cards', 'forge', 'fuser', 'shop', 'drops', 'rooms', 'arena', 'gems', 'gear', 'hud', 'objectives', 'ui'];
+const ORDER = ['player', 'pickaxe', 'interact', 'combat', 'machines', 'rock', 'chest', 'world', 'machineModels', 'fx', 'floaters', 'audio', 'cards', 'forge', 'fuser', 'shop', 'drops', 'rooms', 'arena', 'gems', 'gear', 'undertown', 'business', 'rails', 'gacha', 'logistics', 'hud', 'objectives', 'tutorial', 'ui'];
 for (const name of ORDER) {
   const m = ctx[name];
   if (m && typeof m.update === 'function') updaters.push([name, m]);

@@ -199,7 +199,7 @@ export function create(ctx) {
   // =================================================================================================== rooms
   const BUILD = { arena: buildDeep, factory: buildFactory, market: buildMarket };
   for (const [id, Z] of Object.entries(ZONES)) {
-    if (Z.kind !== 'room') continue;
+    if (Z.kind !== 'room' || !BUILD[id]) continue; // Undertown is built by src/world/undertown.js
     const root = new THREE.Group(); root.name = `room-${id}`;
     root.position.set(Z.center.x, 0, Z.center.z);
     scene.add(root);

@@ -28,16 +28,17 @@ const IMG_EXT = ['webp', 'png', 'jpg', 'jpeg'];
 export function createAssets({ models = true } = {}) {
   const loader = new GLTFLoader();
   const inline = window.__BV_INLINE_ASSETS || null; // { cards: {file: dataURI}, models: {file: dataURI} }
-  let manifest = { cards: [], models: [] };
+  const KINDS = ['cards', 'models', 'ui', 'portraits', 'banners', 'tutorial'];
+  let manifest = Object.fromEntries(KINDS.map((k) => [k, []]));
   const modelCache = new Map();
   const imgCache = new Map();
 
   const ready = (async () => {
-    if (inline) { manifest = { cards: Object.keys(inline.cards || {}), models: Object.keys(inline.models || {}) }; return; }
+    if (inline) { manifest = Object.fromEntries(KINDS.map((k) => [k, Object.keys(inline[k] || {})])); return; }
     if (!location.protocol.startsWith('http')) return;
     try {
       const r = await fetch('assets/manifest.json', { cache: 'no-store' });
-      if (r.ok) { const m = await r.json(); manifest = { cards: m.cards || [], models: m.models || [] }; }
+      if (r.ok) { const m = await r.json(); manifest = Object.fromEntries(KINDS.map((k) => [k, m[k] || []])); }
     } catch { /* no assets */ }
   })();
 
@@ -60,6 +61,27 @@ export function createAssets({ models = true } = {}) {
   }
 
   function hasModel(name) { return manifest.models.includes(`${name}.glb`); }
+
+  /** Optional image-gen art: imageURL('portraits', 'pip') → URL or null (callers draw a placeholder when null).
+   *  Kinds: ui, portraits, banners, tutorial (and cards). Call after `ready` (or use image()). */
+  function imageURL(kind, id) {
+    const list = manifest[kind] || [];
+    for (const ext of IMG_EXT) { const f = `${id}.${ext}`; if (list.includes(f)) return url(kind, f); }
+    return null;
+  }
+  const genCache = new Map();
+  /** Promise<HTMLImageElement | null> for an optional image-gen picture. */
+  function image(kind, id) {
+    const key = `${kind}/${id}`;
+    if (!genCache.has(key)) {
+      genCache.set(key, ready.then(() => {
+        const u = imageURL(kind, id);
+        if (!u) return null;
+        return new Promise((res) => { const img = new Image(); img.onload = () => res(img); img.onerror = () => res(null); img.src = u; });
+      }));
+    }
+    return genCache.get(key);
+  }
 
   async function model(name) {
     await ready;
@@ -107,5 +129,5 @@ export function createAssets({ models = true } = {}) {
     return true;
   }
 
-  return { ready, cardArtURL, cardArt, hasModel, model, swapIn, settled };
+  return { ready, cardArtURL, cardArt, hasModel, model, swapIn, settled, imageURL, image };
 }

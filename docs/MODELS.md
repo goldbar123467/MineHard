@@ -55,3 +55,37 @@ Same conventions. Boxes/pivots are in `tools/blender/spec.py`. Notes per group:
   (`Emissive_Burrow` glow), `brazier` (`Emissive_Coals`), `gem_polisher` (child `wheel`: the polishing wheel, origin
   on its axle, axle along X — the game spins it), `gem_workbench`, `gem_crate`, `market_stall` (counter top
   y ≈ 1.05), `gem_display`.
+
+## Round 3 models (Undertown)
+
+Exact boxes + pivots: `tools/blender/spec.py` (round 3 section). Style: **cozy** — warm timber, soft rounded stone,
+brass and copper trim, little flags/plants/lanterns, chunky readable silhouettes, glowing windows (`Emissive_Window`).
+Keep flat-colour materials (few textures) so the low tier can bake them into vertex colours. Budgets: 5k triangles
+(buildings 9k), 300 KB (buildings 450 KB). Front = +Z, floor origin unless noted.
+
+**Characters** (articulated exactly like the NPCs: child objects `body`, `head`, `arm_l`, `arm_r`, origin at each
+joint; use `tools/blender/models/character_common.py`): `npc_pip` (Foreman Pip, the tutorial mentor: stout gnome-like
+foreman, ginger braided beard, yellow hard hat with a lamp, clipboard, ~1.25 m), `crew_miner`, `crew_hauler`,
+`crew_cutter`, `crew_clerk`, `crew_guard` (one per crew role; the game tints an accent material named `Crew_Accent`
+by rarity — give each a visible accent: scarf, band, sash or trim).
+
+**Rails** (one 2 m grid cell; floor origin at the cell centre; gauge 1.0 m; wooden ties + steel rails; rail tops
+y ≈ 0.12): `rail_straight` (along Z), `rail_curve` (quarter arc from the +Z edge midpoint to the +X edge midpoint,
+centred on the cell corner (+1, +1), radius 1), `rail_tee` (straight along Z + branch to +X), `rail_cross`,
+`rail_end` (half straight from z = +1 to the centre + buffer stop). `station_platform` (wooden platform 2 × 1.2 m that
+sits BESIDE a track cell, with a lamp post and a blank sign board). `ore_load` (a heap of ore chunks that fits the
+existing `minecart` tub, material `Ore` is tinted per ore). `cart_dock` (gem loading dock: short track stub, a
+chute/hopper at +Y, buffer at −Z).
+
+**Business props:** `capsule_machine` (cozy brass gachapon: glass `globe` full of capsules, a `crank` child that
+spins about X on the front, a `chute` child at the bottom front — keep these three as separate named child objects),
+`capsule` (sphere split into `capsule_top` / `capsule_bottom` children at y = 0; material `Capsule_Shell` is tinted by
+rarity), `contract_board`, `ledger_desk`, `ore_bin` (child `ore_fill` = the heap, origin at its base, scaled in Y by
+stock; material `Ore`), `depot_scale`, `gem_shelf` (4 shelves × 5 slots for jars), `gem_jar` (contents use
+`Emissive_Gem`), `lamp_post`, `town_bench`, `town_fountain` (cozy centrepiece), `town_sign` (blank board).
+
+**Buildings** (`building_lift`, `_depot`, `_shed`, `_bunkhouse`, `_hall`, `_vault`, `_office`): facades with a shallow
+interior, door + counter at the front centre, a blank sign board at the top of the front (the game paints the name
+there — keep it flat and facing +Z), cozy timber + stone + brass, chimneys/pipes, warm windows. `building_lift` is a
+headframe over a shaft with a child `cage` (the lift cage, moves in Y). `building_shed` has an open cart bay;
+`building_vault` an open front showing an inner room (shelves are placed by the game).

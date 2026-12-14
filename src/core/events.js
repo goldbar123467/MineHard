@@ -19,7 +19,8 @@
 //   card:unequipped     { uid, slot }
 //   card:upgraded       { uid, id, level }
 //   card:sold           { uid, id, gold }
-//   gold:changed        { gold, delta }
+//   gold:changed        { gold, delta, source }              source: chests|cards|gear|gems|deep|ore|contracts|crew|machines|…
+//   (round 3 events — tickets, gems, crew, ore, market, day, rep, contracts, rails, carts, quests: docs/ARCHITECTURE.md)
 //   shards:changed      { shards, delta }
 //   machine:bought      { type }
 //   machine:placed      { machine }

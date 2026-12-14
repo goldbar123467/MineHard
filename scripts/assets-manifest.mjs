@@ -4,7 +4,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const KINDS = { cards: /\.(png|webp|jpe?g)$/i, models: /\.glb$/i };
+const IMG = /\.(png|webp|jpe?g)$/i;
+// cards: card art · models: GLBs · ui: title key art + logo · portraits: mentor / crew / clients · banners: Hiring Hall
+// banner art · tutorial: chapter illustrations (see docs/IMAGEGEN.md)
+const KINDS = { cards: IMG, models: /\.glb$/i, ui: IMG, portraits: IMG, banners: IMG, tutorial: IMG };
 
 export function scanAssets() {
   const out = {};

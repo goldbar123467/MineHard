@@ -167,3 +167,87 @@ the card modifiers (`effects.js`).
   `debugKillAll()`, `debugSpawn(type, x, z)`, `debugSetHp(n)`, `debugSkip()`. Pacing knobs: `src/arena/tuning.js`.
 - Articulated GLBs (monsters, NPCs, `gem_polisher`'s `wheel`) keep one node per joint; the arena and gems modules
   collapse each joint's meshes into one vertex-coloured mesh (+ one glow mesh) to keep draw calls low.
+
+## Round 3: Undertown, rails, business, crew + gacha, title, tutorial (swarm round 3)
+
+Direction: a **cozy** mining-business sim. Readable, warm, calm, generous feedback; detailed systems underneath.
+Everything still runs on school Chromebooks (Low tier: no runtime light-count changes, few draw calls, batch static
+props, bake colours on Lambert tiers — see "Rooms API" above).
+
+| Area | Owner | Files |
+|---|---|---|
+| Data, state, actions (gold sources, tickets, crew grant/assign/bonus), vein gems, zones, main, keys, assets kinds | **lead** | `src/core/*`, `src/main.js`, `src/ui/ui.js` (except title), `src/ui/hud.js` |
+| Title screen (3D title scene, menu, save summary, settings, credits, key art/logo placeholders) | title agent | `src/ui/title.js` (+ `src/ui/title/*`), the title/start parts of `src/ui/ui.js` |
+| Tutorial (Foreman Pip + dialogue, quest chain for every feature, waypoints, UI spotlight, quest log J, How-to-Play guide) | tutorial agent | `src/ui/tutorial.js`, `src/ui/objectives.js`, `src/tutorial/*` |
+| Undertown world (zone shell, 7 buildings, station platforms (static), town decor, mood, the mine's Undertown tunnel mouth) | undertown agent | `src/world/undertown.js` (+ `src/world/undertown/*`), `src/world/rooms/mouths.js`, `src/world/props.js` |
+| Rails (track build mode B, track meshes, stations interaction, riding, haul carts + trips, Rail Shed panel) | rails agent | `src/rails/*` |
+| Business (ore from machines → Mine Lift, Depot warehouse + prices + selling, day clock + HUD clock, Office contracts + ledger + reputation) | business agent | `src/business/*` |
+| Crew + gacha (Hiring Hall capsules, pull animation, odds + pity, Bunkhouse roster + assignments, crew models in the world) | gacha agent | `src/gacha/*` |
+| Gem logistics (gem:found visuals, cart docks in mine / factory / market with loading animations, Gem Vault shelves) | logistics agent | `src/logistics/*` |
+| Blender: characters (`npc_pip`, `crew_*`) | blender-characters | `tools/blender/models/{npc_pip,crew_*}.py` + GLBs |
+| Blender: rails + business props (rails, platform, ore_load, cart_dock, capsule machine, boards, bins, shelves, jars, town decor) | blender-props | their `tools/blender/models/*.py` + GLBs |
+| Blender: buildings (`building_*`) | blender-buildings | `tools/blender/models/building_*.py` + GLBs |
+
+### Undertown layout (data.js `TOWN`, `ZONES.undertown`, `townStations()`, `townCellCenter`, `townCellAt`, `townCellOfLocal`)
+Center (0, 170), 68 × 52 m, flat floor at y = 0, ceiling 14 m. The tunnel from the mine is right behind the spawn
+(angle 0). Track grid: 2 m cells, 34 × 26; cell centers on odd local coordinates. Buildings (footprint, facing,
+station cell) are in `TOWN.buildings`; the extra `tunnel` station is near the entrance. **Track may not be built on
+building footprints, station platforms' side strips, or decor** — `ctx.undertown.cellBlocked(c, r)` is the truth.
+
+### Module APIs (implement exactly these names; consumers call them defensively with `?.`)
+- `ctx.undertown`: `root()`, `building(id)` → `{ group, front: Vector3 (door, world), facing, sign }`,
+  `stationWorld(id)` → Vector3 (platform cell center, world), `cellBlocked(c, r)` → bool, `anchor(name)` → Vector3
+  (`square`, `fountain`, `entry`, plus each building id).
+- `ctx.business`: `prices()` → `{ oreId: goldPerUnit }`, `price(id)`, `liftTotal()`, `liftCap()`, `warehouseTotal()`,
+  `warehouseCap()`, **`liftTake(maxUnits)`** → `{ oreId: n }` (removed from the Mine Lift, biggest stacks first),
+  **`liftPut(load)`** (return a load), **`warehousePut(load)`** → leftover `{ oreId: n }` that did not fit,
+  `sellOre(id, n)` → `{ ok, gold }` (from the warehouse), `clock()` → `'9:40 AM'`, `day()`, `rep()`, `repLevel()`,
+  `openDepot()`, `openOffice()`, `openLift()`.
+- `ctx.rails`: `toggleBuild()`, `building` (bool), `hasTrack(c, r)`, `path(fromStation, toStation)` → `[{ c, r }]` |
+  `null`, `connected(a, b)`, `ride(toStation)`, `openShed()`, `carts()`.
+- `ctx.gacha`: `openHall()`, `openBunkhouse()`, `pull(banner, n)` → results (tests), `featured()`.
+- `ctx.logistics`: `openVault()`, `ship(from, to, gems)` (cosmetic cart animation).
+- `ctx.tutorial`: `openGuide(chapter)`, `openQuestLog()`, `tip(id)`, `chapters`.
+- `ctx.title`: `show()`, `hide()`.
+- Crew (lead, `ctx.actions`): `grantCrew(id)`, `assignCrew(uid, job | null)`, `crewBonus(kind, slot)`, `crewWages()`,
+  `crewMember(uid)`, `crewById(id)`. Jobs: `{ kind: 'pad', slot: 0..3 }` miner · `{ kind: 'cart', slot: cartUid }`
+  hauler · `{ kind: 'bay', slot: 0..2 }` cutter · `{ kind: 'counter', slot: 'depot' | 'market' }` clerk ·
+  `{ kind: 'deep', slot: 0 }` guard. The lead wires the bonuses into machines, polishing, the Gem Market and The
+  Deep; the rails agent applies `crewBonus('cart', uid)`, the business agent `crewBonus('counter', 'depot')`.
+- Gold: `ctx.actions.addGold(n, source)`, `spendGold(n, source)` → `{ ok, reason }`; tickets: `addTickets(n, source)`,
+  `spendTickets(n)`. Sources: chests, cards, gear, gems, deep, ore, contracts, crew, machines, polishing, track,
+  carts, storage, wages, upkeep, tickets, other.
+
+### Who registers which E interactable in Undertown
+Mine Lift + Ore Depot + Company Office → business · Rail Shed + every station platform (ride) → rails · Hiring Hall +
+Bunkhouse → gacha · Gem Vault → logistics. All with `zone: 'undertown'`, positioned at `ctx.undertown.building(id).front`.
+
+### Round-3 events
+| Event | Payload | Emitted by |
+|---|---|---|
+| `gold:changed` | `{ gold, delta, source }` | actions |
+| `tickets:changed` | `{ tickets, delta, source }` | actions |
+| `gem:found` | `{ id, rarity, source: 'vein' \| 'break', by: 'player' \| 'machine', point }` | progression |
+| `crew:hired` / `crew:assigned` | `{ member, isNew, starUp, gold }` / `{ member, job, bumped }` | actions |
+| `crew:pulled` | `{ banner, results: [{ id, rarity, isNew, starUp, gold }] }` | gacha |
+| `ore:produced` | `{ id, n, by }` | business |
+| `ore:sold` | `{ id, n, gold, price }` | business |
+| `market:tick` / `market:event` | `{ prices }` / `{ event, ore, text }` | business |
+| `day:start` / `day:end` | `{ day }` / `{ day, income, expense, profit }` | business |
+| `rep:changed` / `rep:level` | `{ rep, delta }` / `{ level, title }` | business |
+| `contract:offered` / `accepted` / `completed` / `failed` | `{ contract }` | business |
+| `rails:build` | `{ on }` | rails |
+| `rails:placed` / `rails:removed` | `{ c, r }` | rails |
+| `rails:ride` / `rails:arrive` | `{ from, to }` / `{ station }` | rails |
+| `cart:bought` / `cart:upgraded` / `cart:routed` | `{ cart }` / `{ cart, kind }` / `{ cart, route }` | rails |
+| `cart:trip` | `{ cart, load: { oreId: n } }` (delivered to the Depot warehouse) | rails |
+| `gems:shipped` | `{ from, to, gems }` (cosmetic) | logistics |
+| `quest:started` / `quest:step` / `quest:done` | `{ quest, step }` | tutorial |
+| `title:closed` | `{ action: 'continue' \| 'new' }` | title |
+
+### Image-gen placeholders
+`ctx.assets.imageURL(kind, id)` / `ctx.assets.image(kind, id)` (Promise<img | null>) for kinds `ui`, `portraits`,
+`banners`, `tutorial`. Every caller draws a good-looking placeholder when null. File ids and prompts:
+`docs/IMAGEGEN.md` (title_keyart, logo · pip, crew ids, client ids · standard, featured_<legendary id> · tutorial
+chapters welcome, mining, cards, forge, machines, tunnels, deep, gems, undertown, rails, ore_market, contracts,
+crew, capsules).

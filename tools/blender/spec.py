@@ -69,7 +69,49 @@ SPEC = {
     'gem_crate':        dict(pivot='floor', box=((-0.35, 0.0, -0.35), (0.35, 0.75, 0.35))),
     'market_stall':     dict(pivot='floor', box=((-1.30, 0.0, -0.70), (1.30, 2.80, 0.70))),
     'gem_display':      dict(pivot='floor', box=((-0.60, 0.0, -0.30), (0.60, 1.10, 0.30))),
+    # ==== round 3: Undertown ====
+    # ---- characters (articulated like the NPCs: body, head, arm_l, arm_r; floor origin; front +Z)
+    'npc_pip':          dict(pivot='floor', box=((-0.40, 0.0, -0.30), (0.40, 1.25, 0.30))),
+    'crew_miner':       dict(pivot='floor', box=((-0.42, 0.0, -0.30), (0.42, 1.75, 0.30))),
+    'crew_hauler':      dict(pivot='floor', box=((-0.40, 0.0, -0.30), (0.40, 1.65, 0.30))),
+    'crew_cutter':      dict(pivot='floor', box=((-0.38, 0.0, -0.30), (0.38, 1.65, 0.30))),
+    'crew_clerk':       dict(pivot='floor', box=((-0.40, 0.0, -0.30), (0.40, 1.60, 0.30))),
+    'crew_guard':       dict(pivot='floor', box=((-0.48, 0.0, -0.32), (0.48, 1.85, 0.32))),
+    # ---- rails: one 2 m grid cell each, floor origin at the CELL CENTER, track gauge 1.0 m, rail tops at y ≈ 0.12
+    #   straight: runs along Z (enters at z=-1, leaves at z=+1) · curve: quarter arc from the +Z edge midpoint (0,+1)
+    #   to the +X edge midpoint (+1,0), centred on the cell corner (+1,+1), radius 1 · tee: straight along Z plus a
+    #   branch to +X · cross: both axes · end: straight half from z=+1 to the centre with a buffer stop at the centre
+    'rail_straight':    dict(pivot='floor', box=((-0.75, 0.0, -1.00), (0.75, 0.14, 1.00))),
+    'rail_curve':       dict(pivot='floor', box=((-0.25, 0.0, -0.25), (1.00, 0.14, 1.00)), slack={'x': 0.3, 'z': 0.3}),
+    'rail_tee':         dict(pivot='floor', box=((-0.75, 0.0, -1.00), (1.00, 0.14, 1.00))),
+    'rail_cross':       dict(pivot='floor', box=((-1.00, 0.0, -1.00), (1.00, 0.14, 1.00))),
+    'rail_end':         dict(pivot='floor', box=((-0.75, 0.0, -0.45), (0.75, 0.80, 1.00))),
+    'station_platform': dict(pivot='floor', box=((-1.00, 0.0, -0.60), (1.00, 2.80, 0.60))), # wooden platform + lamp + sign post
+    'ore_load':         dict(pivot='floor', box=((-0.40, 0.0, -0.55), (0.40, 0.35, 0.55))), # ore heap that sits in the minecart tub (material 'Ore' is tinted)
+    'cart_dock':        dict(pivot='floor', box=((-0.80, 0.0, -1.60), (0.80, 1.80, 1.60))), # gem loading dock: track stub + chute + buffer
+    # ---- business props
+    'capsule_machine':  dict(pivot='floor', box=((-0.60, 0.0, -0.50), (0.60, 2.20, 0.50))), # children: crank (spins about X), globe, chute
+    'capsule':          dict(pivot='center', box=((-0.15, -0.15, -0.15), (0.15, 0.15, 0.15))), # children: capsule_top, capsule_bottom (split at y=0)
+    'contract_board':   dict(pivot='floor', box=((-1.00, 0.0, -0.20), (1.00, 2.20, 0.20))),
+    'ledger_desk':      dict(pivot='floor', box=((-0.80, 0.0, -0.45), (0.80, 1.20, 0.45))),
+    'ore_bin':          dict(pivot='floor', box=((-0.70, 0.0, -0.70), (0.70, 1.00, 0.70))), # child ore_fill (the heap; scaled in Y by stock)
+    'depot_scale':      dict(pivot='floor', box=((-0.60, 0.0, -0.50), (0.60, 1.60, 0.50))),
+    'gem_shelf':        dict(pivot='floor', box=((-1.20, 0.0, -0.30), (1.20, 2.20, 0.30))), # 4 shelves × 5 slots for gem jars
+    'gem_jar':          dict(pivot='floor', box=((-0.12, 0.0, -0.12), (0.12, 0.32, 0.12))), # glass jar; contents use Emissive_Gem (tinted)
+    'lamp_post':        dict(pivot='floor', box=((-0.25, 0.0, -0.25), (0.25, 3.30, 0.25))),
+    'town_bench':       dict(pivot='floor', box=((-0.90, 0.0, -0.35), (0.90, 0.90, 0.35))),
+    'town_fountain':    dict(pivot='floor', box=((-1.40, 0.0, -1.40), (1.40, 2.00, 1.40))),
+    'town_sign':        dict(pivot='floor', box=((-1.50, 0.0, -0.20), (1.50, 2.60, 0.20))),
+    # ---- buildings (facades with a shallow interior; door + counter at the front centre; blank sign board at the
+    #   top of the front for the game's painted name; warm windows use Emissive_Window)
+    'building_lift':    dict(pivot='floor', box=((-4.00, 0.0, -3.50), (4.00, 7.50, 3.50))), # headframe over the shaft; child `cage` (moves in Y)
+    'building_depot':   dict(pivot='floor', box=((-4.50, 0.0, -3.50), (4.50, 6.00, 3.50))),
+    'building_shed':    dict(pivot='floor', box=((-4.50, 0.0, -3.50), (4.50, 5.50, 3.50))), # open front: a cart bay
+    'building_bunkhouse': dict(pivot='floor', box=((-4.50, 0.0, -3.50), (4.50, 6.00, 3.50))),
+    'building_hall':    dict(pivot='floor', box=((-4.50, 0.0, -3.50), (4.50, 6.50, 3.50))),
+    'building_vault':   dict(pivot='floor', box=((-5.00, 0.0, -3.50), (5.00, 6.50, 3.50))), # open front: shelves visible inside
+    'building_office':  dict(pivot='floor', box=((-4.50, 0.0, -3.50), (4.50, 6.50, 3.50))),
 }
 
 ORDER = list(SPEC.keys())
-TRI_BUDGET = 5000
+TRI_BUDGET = 5000   # buildings may use up to 9000

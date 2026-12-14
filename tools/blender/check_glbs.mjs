@@ -19,7 +19,7 @@ const SPEC = {}; const SLACK = {};
   }
 }
 // articulated models: child nodes keep their joint transforms (the game rotates them); see docs/MODELS.md
-const ARTICULATED = (name) => /^(monster_|npc_)/.test(name) || name === 'gem_polisher';
+const ARTICULATED = (name) => /^(monster_|npc_|crew_)/.test(name) || ['gem_polisher', 'capsule_machine', 'capsule', 'building_lift', 'ore_bin'].includes(name);
 
 // minimal TRS → 4x4 (column-major, like glTF)
 function trs(n) {
@@ -82,9 +82,11 @@ for (const f of files) {
     const e = m.emissiveFactor && Math.max(...m.emissiveFactor) > 0.01;
     if (e && !m.name.startsWith('Emissive_')) issues.push(`glowing material "${m.name}" not named Emissive_*`);
   }
-  if (tris > 5000) issues.push(`${Math.round(tris)} triangles > 5000`);
+  const budget = name.startsWith('building_') ? 9000 : 5000;
+  if (tris > budget) issues.push(`${Math.round(tris)} triangles > ${budget}`);
   const draws = json.nodes.reduce((a, n) => a + (n.mesh !== undefined ? json.meshes[n.mesh].primitives.length : 0), 0);
-  if (bytes > 300 * 1024) issues.push(`${(bytes / 1024).toFixed(0)} KB > 300 KB`);
+  const kb = name.startsWith('building_') ? 450 : 300;
+  if (bytes > kb * 1024) issues.push(`${(bytes / 1024).toFixed(0)} KB > ${kb} KB`);
   const spec = SPEC[name];
   if (spec) {
     'xyz'.split('').forEach((ax, i) => {
