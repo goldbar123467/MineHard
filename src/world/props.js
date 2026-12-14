@@ -264,7 +264,12 @@ export function placeProps(ctx, root) {
     { a: -112, r: 13.6, kind: 'barrel' },
   ];
   let seed = 1;
+  // graphics tier: keep a deterministic share of the decorative piles / wall crystals (fewer meshes + triangles)
+  const decor = ctx.quality?.tier?.decor ?? 1;
+  const keep = (i) => decor >= 1 || ((i * 0.618034) % 1) < decor;
+  let pileIndex = 0;
   for (const p of piles) {
+    if (!keep(pileIndex++)) { if (!p.stack) seed++; continue; }
     const obj = p.kind === 'crate' ? makeCrate(seed++) : makeBarrel();
     obj.position.copy(polar(p.a + (p.stack ? 1.5 : 0), p.r));
     obj.position.y = floorY(obj.position.x, obj.position.z) + (p.stack ? 0.9 : 0);
@@ -298,6 +303,7 @@ export function placeProps(ctx, root) {
     [290, 1.2], [300, 5.0], [318, 0.5], [-8, 3.8], [100, 6.2], [200, 6.0], [62, 4.6],
   ];
   for (let i = 0; i < crystalSpots.length; i++) {
+    if (!keep(i + 3)) continue;
     const [a, y] = crystalSpots[i];
     const th = THREE.MathUtils.degToRad(a);
     const r = wallRadiusAt(y, th) - (y < 0.9 ? 0.6 : 0.25);

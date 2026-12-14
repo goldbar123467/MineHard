@@ -39,6 +39,7 @@ The simulation never pauses after the title screen: machines keep working while 
 
 | key | what |
 |---|---|
+| `quality` | graphics tier (`src/core/quality.js`): `level`, `tier` flags read at create() (post, shadows, lights, lambert, particles, rockDetail, geoScale, decor…), `scale`, `fps`, `onScaleChange`, `onDowngradeSuggested`, `downgradeLive()` |
 | `state` | the save tree (see `src/core/state.js` header). **Read freely; mutate only via actions/combat/progression.** |
 | `events` | `on(name, fn) → off`, `once`, `emit`. Canonical event list in `src/core/events.js`. |
 | `data` | `src/core/data.js` — LAYOUT, PLAYER, LAYERS, CARDS, RARITIES, MACHINES + helpers (`layerDef`, `cardText`, `cardSellValue`, `cardUpgradeCost`, `machineStats`, `machineUpgradeCost`, `machineUnlocked`, …). All balance numbers live here. |

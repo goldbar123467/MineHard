@@ -46,6 +46,23 @@ Chests, the forge, the counter and machine pads release the mouse while open; pr
 to return. Progress saves automatically to your browser (localStorage). Add `?fresh` to the URL to start over, or
 use **Reset save** on the pause screen.
 
+## Graphics and low-end devices (Chromebooks, no-GPU PCs)
+
+The game picks a graphics tier on startup from the GPU the browser reports:
+
+| Tier | Picked for | What it does |
+|---|---|---|
+| **Low** | ChromeOS, phones/ARM GPUs, software rendering (no GPU), low-memory devices | 75% render resolution (55% with no GPU), no post-processing or shadows, 4 lights, simple Lambert materials, a cheaper rock shader, lighter cave geometry and fewer props/particles |
+| **Medium** | Intel / AMD integrated graphics (most laptops) | Full resolution, half-resolution bloom, light shadows, 8 lights |
+| **High** | Dedicated GPUs, Apple silicon | Everything on: full bloom with MSAA, soft shadows, every lantern lit |
+
+While you play, the render resolution adapts to hold 45–60 fps. If a machine still can't hold 30 fps at the lowest
+resolution, the game switches to Low on the spot and remembers it.
+
+- Change it any time: **Esc → Graphics** (Auto / Low / Medium / High; the page reloads, progress is kept).
+- **Esc → Show FPS** shows frame rate, tier and resolution.
+- URL options for testing: `?quality=low|medium|high`, `?scale=0.6` (render resolution), `?fps`.
+
 ## The loop
 
 1. Mine the giant rock. Every hit chips it, deepens the cracks and sounds heavier as it nears breaking.
@@ -71,4 +88,4 @@ The dev server picks new files up on reload; `npm run build` inlines them into t
 
 See `docs/ARCHITECTURE.md`. Short version: `src/core` (shared state, balance data, combat, progression, save),
 `src/player`, `src/rock`, `src/cards`, `src/economy`, `src/world`, `src/ui`. Tests and the automated playtest
-live in `tests/` (`npm run playtest`).
+live in `tests/` (`npm run playtest`; `node tests/perf-bench.mjs` benchmarks rendering).

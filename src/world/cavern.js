@@ -253,7 +253,9 @@ export function create(ctx) {
   let batchStats = null;
   const batched = (ctx.assets?.settled?.() ?? Promise.resolve()).then(() => {
     try {
-      batchStats = batchStatic(batchRoots, root, { exclude: props.lanterns.map((l) => l.group) });
+      // lower tiers freeze the lantern sway so the lanterns batch too (their glass still flickers per material)
+      const swing = (Q.decor ?? 1) >= 1;
+      batchStats = batchStatic(batchRoots, root, { exclude: swing ? props.lanterns.map((l) => l.group) : [] });
       if (ctx.params?.has?.('bvprof')) console.log('[cavern] static batch', batchStats);
     } catch (err) { console.warn('[cavern] static batching skipped', err); }
   });
@@ -355,7 +357,7 @@ export function create(ctx) {
       const f = flick(t, l.phase);
       if (l.light) l.light.intensity = l.base * f * mood.lantern;
       l.glass.emissiveIntensity = 2.6 * f;
-      l.group.rotation.z = Math.sin(t * 0.7 + l.phase) * 0.03;
+      if ((Q.decor ?? 1) >= 1) l.group.rotation.z = Math.sin(t * 0.7 + l.phase) * 0.03;
       for (const g of l.src.glb) g.m.emissiveIntensity = g.base * f;
     }
     for (const m of props.glbCrystalMats) { m.emissive?.copy?.(mood.accent); }

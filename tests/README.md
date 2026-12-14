@@ -85,3 +85,15 @@ machines / without upgrades / for a sloppy and a sharp player; flags; one-pass p
 
 `tests/balance-proposal.json` holds the current tuning proposal (round 2); check it in the real game with
 `node tests/playtest.mjs --config tests/balance-proposal.json`.
+
+## Rendering benchmark — `node tests/perf-bench.mjs`
+
+```
+node tests/perf-bench.mjs                              # auto tier, 1366x768
+node tests/perf-bench.mjs --quality medium --scale 1   # a specific tier / render scale
+```
+
+Renders the spawn view and a busy Crystal Core scene (4 machines, swinging) with forced GPU sync and prints median
+ms per frame plus `renderer.info` (draw calls, triangles, programs), light count and drawing-buffer size. Chromium here
+renders with SwiftShader (no GPU) — the worst case a Chromebook can fall back to — so improvements carry over to
+weak integrated GPUs.

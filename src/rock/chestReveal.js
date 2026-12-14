@@ -24,6 +24,13 @@ const CSS = `
   box-shadow: 0 30px 120px rgba(0,0,0,0.7), inset 0 0 80px rgba(255,180,60,0.06); }
 .bv-panel.bv-cr-panel.intro { background: linear-gradient(180deg, rgba(26,19,11,0.18), rgba(12,10,8,0.1)); box-shadow: none; transition: none; }
 .bv-panel.bv-cr-panel .bv-panel-body { overflow: visible; padding: 10px 18px 16px; }
+/* small screens (school Chromebooks, zoomed browsers): shrink the whole reveal so the buttons stay on screen */
+@media (max-height: 780px) { .bv-panel.bv-cr-panel { zoom: 0.9; max-height: none; } }
+@media (max-height: 700px) { .bv-panel.bv-cr-panel { zoom: 0.8; } }
+@media (max-height: 620px) { .bv-panel.bv-cr-panel { zoom: 0.7; } }
+@media (max-height: 540px) { .bv-panel.bv-cr-panel { zoom: 0.62; } }
+@media (max-height: 460px) { .bv-panel.bv-cr-panel { zoom: 0.52; } }
+@media (max-width: 860px) and (min-height: 541px) { .bv-panel.bv-cr-panel { zoom: 0.72; max-height: none; } }
 .bv-cr { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .bv-cr-gold { display: flex; align-items: center; gap: 10px; font-size: 26px; font-weight: 800; letter-spacing: 0.06em; color: var(--bv-gold);
   text-shadow: 0 0 18px rgba(255,200,80,0.45); opacity: 0; transform: translateY(-6px); transition: opacity 0.35s, transform 0.35s; }
