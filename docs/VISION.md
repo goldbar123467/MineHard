@@ -1,6 +1,7 @@
 # BEDROCK VAULT — end-goal vision (not built yet)
 
-> Status: **design reference only.** Nothing in this document is implemented. The game in this repo today is
+> Status: **design reference only.** Nothing in this document is implemented. **Next step: port to Roblox** —
+> see [ROBLOX_PORT.md](ROBLOX_PORT.md) (Roblox Studio + Blender; the browser build is the finished core loop). The game in this repo today is
 > **one mine room** — the single-player loop described in `README.md`. This file records where it is headed so
 > future work builds toward it.
 
@@ -13,7 +14,8 @@ more mine rooms; a separate monster open world hangs off the bottom of the hub.*
 
 A **multiplayer game for 8 players**. A shared **central hub** sits in the middle, with **8 spokes** leading
 out to **8 mine rooms** — one per player. Each mine room is the game we have now (giant rock, cards, machines).
-Players unlock an **auto-chess-style claim feature** that lets them claim and unlock **up to 5 more rooms**
+**Claiming:** each player **claims one mining space** of their own — **8 spaces per server, one each** (decided;
+spec in `ROBLOX_PORT.md` §2). Later, an **auto-chess-style feature** lets players unlock **up to 5 more rooms**
 branching off their own mine room, with **more mining machines, larger machines and more upgrades**. The
 **Forge, Sell Counter and Card Fuser move into the hub**, shared by everyone. Off the hub is a **monster open
 world**, and **monsters** plus a **battle area** come later too. Everyone's **progress saves over time**.
@@ -32,8 +34,8 @@ world**, and **monsters** plus a **battle area** come later too. Everyone's **pr
 ## Systems to add later
 
 1. **Multiplayer (8 players):** shared hub, per-player mine rooms, players visible to each other in the hub.
-2. **Auto-chess claim feature:** an unlockable system used to claim extra rooms (up to 5 more per player).
-   Exact rules are still open (see below).
+2. **Claim feature:** each of the 8 players claims one mining space (decided — `ROBLOX_PORT.md` §2). Later: an
+   auto-chess-style feature to unlock up to 5 more rooms per player (rules still open, see below).
 3. **Room expansion:** each extra room adds its own rock(s), machine pads and upgrade paths; bigger machine
    classes beyond Piston / Drill / Laser.
 4. **Hub stations:** Forge, Sell Counter and Card Fuser relocated to the hub and shared.
@@ -60,7 +62,8 @@ The current build already separates most of what will need to move:
 
 ## Open questions (to decide before building)
 
-- What exactly is the **auto-chess claim feature** — how is it unlocked, and what does claiming a room involve?
+- ~~How does claiming work?~~ **Decided:** 8 mining spaces per server, each player claims one.
+- What exactly is the **auto-chess feature** for the extra rooms — how is it unlocked, and how does it work?
 - Are the 5 extra rooms **the same as the current mine room**, or different room types?
 - What do players do **together** in the hub — trade cards, shared events, PvP, co-op?
 - What lives in the **monster open world**, and how does it connect to mining progress?

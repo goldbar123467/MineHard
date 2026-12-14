@@ -87,7 +87,9 @@ The dev server picks new files up on reload; `npm run build` inlines them into t
 ## Where it's headed
 
 The end goal — an 8-player game with a shared hub, one mine room per player, extra unlockable rooms and a monster
-open world — is described in [docs/VISION.md](docs/VISION.md) (with the rough sketch). Not built yet.
+open world — is described in [docs/VISION.md](docs/VISION.md) (with the rough sketch). Not built yet. The next step is a port to
+Roblox: [docs/ROBLOX_PORT.md](docs/ROBLOX_PORT.md) is the build plan, with every balance number in
+[docs/roblox/balance.json](docs/roblox/balance.json) (`node scripts/export-balance.mjs`).
 
 ## Project layout
 

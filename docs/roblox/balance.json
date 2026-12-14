@@ -1,0 +1,1144 @@
+{
+  "_note": "Generated from src/core/data.js by scripts/export-balance.mjs — do not edit by hand. Distances are meters (×3.57 for studs at 1 stud ≈ 0.28 m).",
+  "constants": {
+    "SAVE_VERSION": 1,
+    "VEINS_PER_LAYER": 4,
+    "VEIN_SHATTER_THRESHOLD": 0.5,
+    "TIER_HP_MULT": 5,
+    "EQUIP_SLOTS": 2,
+    "MAX_CARD_LEVEL": 3,
+    "MAX_MACHINE_LEVEL": 3,
+    "LEVEL_VALUE_MULT": [
+      1,
+      1.8,
+      3
+    ],
+    "FUSE_COUNT": 3,
+    "FUSE_NEXT": {
+      "common": "rare",
+      "rare": "epic",
+      "epic": "legendary"
+    }
+  },
+  "player": {
+    "eyeHeight": 1.7,
+    "radius": 0.4,
+    "walkSpeed": 4.6,
+    "sprintSpeed": 7.2,
+    "reach": 3.4,
+    "baseDamage": 5,
+    "swingInterval": 0.5,
+    "impactDelay": 0.16,
+    "interactRange": 3.2
+  },
+  "layout": {
+    "caveRadius": 16,
+    "walkRadius": 14.6,
+    "ceilingHeight": 11,
+    "spawn": {
+      "x": 0,
+      "z": 11.5,
+      "yaw": 0,
+      "pitch": -0.08
+    },
+    "rockCenter": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "chestPos": {
+      "x": 0,
+      "y": 0,
+      "z": 2.6
+    },
+    "forge": {
+      "x": 10.2,
+      "z": 8.6,
+      "facing": -2.27
+    },
+    "shop": {
+      "x": -10.2,
+      "z": 8.6,
+      "facing": 2.27
+    },
+    "fuser": {
+      "x": 6.6,
+      "z": 10.6,
+      "facing": -2.585
+    },
+    "pads": [
+      {
+        "x": 5.5,
+        "z": 4.65
+      },
+      {
+        "x": 5.5,
+        "z": -4.65
+      },
+      {
+        "x": -5.5,
+        "z": -4.65
+      },
+      {
+        "x": -5.5,
+        "z": 4.65
+      }
+    ],
+    "padRadius": 1.15
+  },
+  "layers": [
+    {
+      "key": "shale",
+      "name": "Shale Crust",
+      "hp": 120,
+      "radius": 5,
+      "height": 7.2,
+      "colors": {
+        "rock": "#6b6660",
+        "rockDark": "#3a3632",
+        "vein": "#d9822b",
+        "glow": "#ff9a3c"
+      },
+      "mineral": "Copper",
+      "shardsPerHp": 1.2,
+      "breakShards": 80,
+      "chestGold": 20,
+      "drops": {
+        "common": 70,
+        "rare": 28,
+        "epic": 2,
+        "legendary": 0
+      }
+    },
+    {
+      "key": "granite",
+      "name": "Cobalt Granite",
+      "hp": 900,
+      "radius": 4.7,
+      "height": 6.8,
+      "colors": {
+        "rock": "#5d6470",
+        "rockDark": "#2e333c",
+        "vein": "#2f7bff",
+        "glow": "#5aa2ff"
+      },
+      "mineral": "Cobalt",
+      "shardsPerHp": 0.3,
+      "breakShards": 100,
+      "chestGold": 140,
+      "drops": {
+        "common": 58,
+        "rare": 36,
+        "epic": 6,
+        "legendary": 0
+      }
+    },
+    {
+      "key": "basalt",
+      "name": "Emerald Basalt",
+      "hp": 3500,
+      "radius": 4.4,
+      "height": 6.4,
+      "colors": {
+        "rock": "#3c4240",
+        "rockDark": "#1c201f",
+        "vein": "#1fd17a",
+        "glow": "#4dffa6"
+      },
+      "mineral": "Emerald",
+      "shardsPerHp": 0.12,
+      "breakShards": 200,
+      "chestGold": 330,
+      "drops": {
+        "common": 42,
+        "rare": 43,
+        "epic": 15,
+        "legendary": 0
+      }
+    },
+    {
+      "key": "core",
+      "name": "Crystal Core",
+      "hp": 12000,
+      "radius": 4,
+      "height": 6,
+      "colors": {
+        "rock": "#4a3a66",
+        "rockDark": "#22183a",
+        "vein": "#d46bff",
+        "glow": "#ff9cf5"
+      },
+      "mineral": "Aether Crystal",
+      "shardsPerHp": 0.035,
+      "breakShards": 400,
+      "chestGold": 500,
+      "drops": {
+        "common": 25,
+        "rare": 45,
+        "epic": 30,
+        "legendary": 0
+      },
+      "isCore": true
+    }
+  ],
+  "rockRarity": {
+    "common": {
+      "name": "Common",
+      "color": "#a9b4bf",
+      "weight": 62,
+      "gold": 1,
+      "shards": 1,
+      "luck": 0
+    },
+    "rare": {
+      "name": "Rare",
+      "color": "#3fa7ff",
+      "weight": 27,
+      "gold": 1.4,
+      "shards": 1.3,
+      "luck": 1
+    },
+    "epic": {
+      "name": "Epic",
+      "color": "#c061ff",
+      "weight": 9,
+      "gold": 2,
+      "shards": 1.7,
+      "luck": 2
+    },
+    "legendary": {
+      "name": "Legendary",
+      "color": "#ffb52e",
+      "weight": 2,
+      "gold": 3,
+      "shards": 2.5,
+      "luck": 3
+    }
+  },
+  "rockTypes": {
+    "copper_shale": {
+      "name": "Copper Shale",
+      "rarity": "common",
+      "style": "strata",
+      "mineral": "Copper",
+      "colors": {
+        "rock": "#6b6660",
+        "rockDark": "#3a3632",
+        "vein": "#d9822b",
+        "glow": "#ff9a3c"
+      }
+    },
+    "iron_slate": {
+      "name": "Iron Slate",
+      "rarity": "common",
+      "style": "blocky",
+      "mineral": "Iron",
+      "colors": {
+        "rock": "#5c5550",
+        "rockDark": "#2a2522",
+        "vein": "#c2603a",
+        "glow": "#ff7a4a"
+      }
+    },
+    "tin_basalt": {
+      "name": "Tin Basalt",
+      "rarity": "common",
+      "style": "columnar",
+      "mineral": "Tin",
+      "colors": {
+        "rock": "#4c4e50",
+        "rockDark": "#202224",
+        "vein": "#aebdca",
+        "glow": "#e2f1ff"
+      }
+    },
+    "cobalt_granite": {
+      "name": "Cobalt Granite",
+      "rarity": "rare",
+      "style": "blocky",
+      "mineral": "Cobalt",
+      "colors": {
+        "rock": "#5d6470",
+        "rockDark": "#2e333c",
+        "vein": "#2f7bff",
+        "glow": "#5aa2ff"
+      }
+    },
+    "emerald_basalt": {
+      "name": "Emerald Basalt",
+      "rarity": "rare",
+      "style": "columnar",
+      "mineral": "Emerald",
+      "colors": {
+        "rock": "#3c4240",
+        "rockDark": "#1c201f",
+        "vein": "#1fd17a",
+        "glow": "#4dffa6"
+      }
+    },
+    "frost_shale": {
+      "name": "Frost Shale",
+      "rarity": "rare",
+      "style": "strata",
+      "mineral": "Frost Quartz",
+      "colors": {
+        "rock": "#7a8590",
+        "rockDark": "#3a4048",
+        "vein": "#7fe6ff",
+        "glow": "#b8f6ff"
+      }
+    },
+    "ruby_magma": {
+      "name": "Ruby Magmarock",
+      "rarity": "epic",
+      "style": "columnar",
+      "mineral": "Ruby",
+      "colors": {
+        "rock": "#3e2c2a",
+        "rockDark": "#1a0f0e",
+        "vein": "#ff2d3d",
+        "glow": "#ff6a5a"
+      }
+    },
+    "void_granite": {
+      "name": "Void Granite",
+      "rarity": "epic",
+      "style": "blocky",
+      "mineral": "Voidstone",
+      "colors": {
+        "rock": "#3a3448",
+        "rockDark": "#1a1624",
+        "vein": "#a64dff",
+        "glow": "#c98bff"
+      }
+    },
+    "gold_lode": {
+      "name": "Sungold Lode",
+      "rarity": "legendary",
+      "style": "strata",
+      "mineral": "Sun Gold",
+      "colors": {
+        "rock": "#5a4a32",
+        "rockDark": "#2a2014",
+        "vein": "#ffc531",
+        "glow": "#ffe28a"
+      }
+    },
+    "amethyst_core": {
+      "name": "Amethyst Core",
+      "rarity": "common",
+      "style": "crystal",
+      "core": true,
+      "mineral": "Aether Amethyst",
+      "colors": {
+        "rock": "#4a3a66",
+        "rockDark": "#22183a",
+        "vein": "#d46bff",
+        "glow": "#ff9cf5"
+      }
+    },
+    "sapphire_core": {
+      "name": "Sapphire Core",
+      "rarity": "rare",
+      "style": "crystal",
+      "core": true,
+      "mineral": "Star Sapphire",
+      "colors": {
+        "rock": "#2c3c6a",
+        "rockDark": "#101a3a",
+        "vein": "#4d8bff",
+        "glow": "#a8caff"
+      }
+    },
+    "ruby_core": {
+      "name": "Ruby Core",
+      "rarity": "epic",
+      "style": "crystal",
+      "core": true,
+      "mineral": "Heart Ruby",
+      "colors": {
+        "rock": "#5a2030",
+        "rockDark": "#2a0c14",
+        "vein": "#ff3b5c",
+        "glow": "#ffa0b0"
+      }
+    },
+    "sunstone_core": {
+      "name": "Sunstone Heart",
+      "rarity": "legendary",
+      "style": "crystal",
+      "core": true,
+      "mineral": "Sunstone",
+      "colors": {
+        "rock": "#6a4a20",
+        "rockDark": "#2e1c08",
+        "vein": "#ffb52e",
+        "glow": "#ffe7a0"
+      }
+    }
+  },
+  "rarities": {
+    "common": {
+      "name": "Common",
+      "color": "#a9b4bf",
+      "value": 20,
+      "upgradeCost": [
+        200,
+        600
+      ]
+    },
+    "rare": {
+      "name": "Rare",
+      "color": "#3fa7ff",
+      "value": 45,
+      "upgradeCost": [
+        300,
+        850
+      ]
+    },
+    "epic": {
+      "name": "Epic",
+      "color": "#c061ff",
+      "value": 110,
+      "upgradeCost": [
+        450,
+        1300
+      ]
+    },
+    "legendary": {
+      "name": "Legendary",
+      "color": "#ffb52e",
+      "value": 300,
+      "upgradeCost": [
+        800,
+        2200
+      ]
+    }
+  },
+  "cards": {
+    "heavy_head": {
+      "name": "Heavy Head",
+      "rarity": "common",
+      "glyph": "⚒",
+      "tagline": "A denser pick head.",
+      "coreOnly": false,
+      "levels": [
+        {
+          "damageMult": 1.6
+        },
+        {
+          "damageMult": 2.2
+        },
+        {
+          "damageMult": 3
+        }
+      ],
+      "text": [
+        "Every swing deals +60% damage.",
+        "Every swing deals +120% damage.",
+        "Every swing deals +200% damage."
+      ],
+      "upgradeCost": [
+        200,
+        600,
+        null
+      ],
+      "sellValue": [
+        20,
+        36,
+        60
+      ]
+    },
+    "fault_finder": {
+      "name": "Fault Finder",
+      "rarity": "rare",
+      "glyph": "◎",
+      "tagline": "Reads the stress lines in stone.",
+      "coreOnly": false,
+      "levels": [
+        {
+          "weakSpots": 1,
+          "weakMult": 3
+        },
+        {
+          "weakSpots": 2,
+          "weakMult": 4
+        },
+        {
+          "weakSpots": 3,
+          "weakMult": 5,
+          "veinShatter": true
+        }
+      ],
+      "text": [
+        "Reveals 1 glowing weak spot. Weak-spot hits deal ×3 damage.",
+        "Reveals 2 glowing weak spots. Weak-spot hits deal ×4 damage.",
+        "Reveals 3 glowing weak spots. Weak-spot hits deal ×5 damage; on a vein cracked to half, they shatter the entire vein."
+      ],
+      "upgradeCost": [
+        300,
+        850,
+        null
+      ],
+      "sellValue": [
+        45,
+        81,
+        135
+      ]
+    },
+    "echo_strike": {
+      "name": "Echo Strike",
+      "rarity": "rare",
+      "glyph": "≋",
+      "tagline": "The stone remembers every blow.",
+      "coreOnly": false,
+      "levels": [
+        {
+          "echoEvery": 5,
+          "echoMult": 1
+        },
+        {
+          "echoEvery": 4,
+          "echoMult": 1
+        },
+        {
+          "echoEvery": 3,
+          "echoMult": 1.5
+        }
+      ],
+      "text": [
+        "Every 5th swing hits twice.",
+        "Every 4th swing hits twice.",
+        "Every 3rd swing hits twice; the echo deals +50%."
+      ],
+      "upgradeCost": [
+        300,
+        850,
+        null
+      ],
+      "sellValue": [
+        45,
+        81,
+        135
+      ]
+    },
+    "overclock": {
+      "name": "Overclock",
+      "rarity": "common",
+      "glyph": "⚙",
+      "tagline": "Bypass the governor.",
+      "coreOnly": false,
+      "levels": [
+        {
+          "machineSpeed": 1.3
+        },
+        {
+          "machineSpeed": 1.6
+        },
+        {
+          "machineSpeed": 2
+        }
+      ],
+      "text": [
+        "Installed auto-miners cycle 30% faster.",
+        "Installed auto-miners cycle 60% faster.",
+        "Installed auto-miners cycle 100% faster."
+      ],
+      "upgradeCost": [
+        200,
+        600,
+        null
+      ],
+      "sellValue": [
+        20,
+        36,
+        60
+      ]
+    },
+    "quick_grip": {
+      "name": "Quick Grip",
+      "rarity": "common",
+      "glyph": "✋",
+      "tagline": "Chalked hands, faster hands.",
+      "coreOnly": false,
+      "levels": [
+        {
+          "swingSpeed": 1.2
+        },
+        {
+          "swingSpeed": 1.4
+        },
+        {
+          "swingSpeed": 1.65
+        }
+      ],
+      "text": [
+        "Swing 20% faster.",
+        "Swing 40% faster.",
+        "Swing 65% faster."
+      ],
+      "upgradeCost": [
+        200,
+        600,
+        null
+      ],
+      "sellValue": [
+        20,
+        36,
+        60
+      ]
+    },
+    "prospector": {
+      "name": "Prospector",
+      "rarity": "common",
+      "glyph": "◆",
+      "tagline": "Nothing goes to waste.",
+      "coreOnly": false,
+      "levels": [
+        {
+          "shardMult": 1.5
+        },
+        {
+          "shardMult": 2
+        },
+        {
+          "shardMult": 3
+        }
+      ],
+      "text": [
+        "+50% ore shards from all mining.",
+        "+100% ore shards from all mining.",
+        "+200% ore shards from all mining."
+      ],
+      "upgradeCost": [
+        200,
+        600,
+        null
+      ],
+      "sellValue": [
+        20,
+        36,
+        60
+      ]
+    },
+    "lucky_strike": {
+      "name": "Lucky Strike",
+      "rarity": "rare",
+      "glyph": "✦",
+      "tagline": "Sometimes the rock just gives.",
+      "coreOnly": false,
+      "levels": [
+        {
+          "critChance": 0.15,
+          "critMult": 2.5
+        },
+        {
+          "critChance": 0.22,
+          "critMult": 3
+        },
+        {
+          "critChance": 0.3,
+          "critMult": 3.5
+        }
+      ],
+      "text": [
+        "15% chance for a crit that deals ×2.5 damage.",
+        "22% chance for a crit that deals ×3 damage.",
+        "30% chance for a crit that deals ×3.5 damage."
+      ],
+      "upgradeCost": [
+        300,
+        850,
+        null
+      ],
+      "sellValue": [
+        45,
+        81,
+        135
+      ]
+    },
+    "foreman": {
+      "name": "Foreman",
+      "rarity": "rare",
+      "glyph": "♜",
+      "tagline": "Machines work harder when watched.",
+      "coreOnly": false,
+      "levels": [
+        {
+          "machineDamage": 1.3
+        },
+        {
+          "machineDamage": 1.6
+        },
+        {
+          "machineDamage": 2
+        }
+      ],
+      "text": [
+        "Auto-miners deal +30% damage.",
+        "Auto-miners deal +60% damage.",
+        "Auto-miners deal +100% damage."
+      ],
+      "upgradeCost": [
+        300,
+        850,
+        null
+      ],
+      "sellValue": [
+        45,
+        81,
+        135
+      ]
+    },
+    "motherlode": {
+      "name": "Motherlode",
+      "rarity": "epic",
+      "glyph": "♛",
+      "tagline": "Follow the glitter.",
+      "coreOnly": false,
+      "levels": [
+        {
+          "goldMult": 2,
+          "shardMult": 1.25
+        },
+        {
+          "goldMult": 3,
+          "shardMult": 1.5
+        },
+        {
+          "goldMult": 4,
+          "shardMult": 2
+        }
+      ],
+      "text": [
+        "Chests hold ×2 gold. +25% ore shards.",
+        "Chests hold ×3 gold. +50% ore shards.",
+        "Chests hold ×4 gold. +100% ore shards."
+      ],
+      "upgradeCost": [
+        450,
+        1300,
+        null
+      ],
+      "sellValue": [
+        110,
+        198,
+        330
+      ]
+    },
+    "shockwave": {
+      "name": "Shockwave",
+      "rarity": "epic",
+      "glyph": "✺",
+      "tagline": "Every hit rings through the rig.",
+      "coreOnly": false,
+      "levels": [
+        {
+          "damageMult": 1.4,
+          "machineDamage": 1.4
+        },
+        {
+          "damageMult": 1.7,
+          "machineDamage": 1.7
+        },
+        {
+          "damageMult": 2.1,
+          "machineDamage": 2.1
+        }
+      ],
+      "text": [
+        "Swings and auto-miners both deal +40% damage.",
+        "Swings and auto-miners both deal +70% damage.",
+        "Swings and auto-miners both deal +110% damage."
+      ],
+      "upgradeCost": [
+        450,
+        1300,
+        null
+      ],
+      "sellValue": [
+        110,
+        198,
+        330
+      ]
+    },
+    "heart_of_vault": {
+      "name": "Heart of the Vault",
+      "rarity": "legendary",
+      "glyph": "❖",
+      "tagline": "Pulled from the crystal core itself.",
+      "coreOnly": true,
+      "levels": [
+        {
+          "damageMult": 2,
+          "machineSpeed": 1.4,
+          "weakSpots": 1,
+          "weakMult": 3
+        },
+        {
+          "damageMult": 2.6,
+          "machineSpeed": 1.7,
+          "weakSpots": 1,
+          "weakMult": 4
+        },
+        {
+          "damageMult": 3.5,
+          "machineSpeed": 2,
+          "weakSpots": 2,
+          "weakMult": 5
+        }
+      ],
+      "text": [
+        "+100% swing damage, auto-miners 40% faster, 1 extra weak spot (×3).",
+        "+160% swing damage, auto-miners 70% faster, 1 extra weak spot (×4).",
+        "+250% swing damage, auto-miners 100% faster, 2 extra weak spots (×5)."
+      ],
+      "upgradeCost": [
+        800,
+        2200,
+        null
+      ],
+      "sellValue": [
+        300,
+        540,
+        900
+      ]
+    }
+  },
+  "firstChest": {
+    "cards": [
+      {
+        "id": "heavy_head",
+        "level": 1
+      },
+      {
+        "id": "fault_finder",
+        "level": 1
+      },
+      {
+        "id": "overclock",
+        "level": 1
+      }
+    ],
+    "gold": 20
+  },
+  "machines": {
+    "piston": {
+      "name": "Piston Hammer",
+      "glyph": "⛏",
+      "cost": 60,
+      "unlockDepth": 0,
+      "blurb": "A steam-driven ram that slams the rock on a steady beat.",
+      "levels": [
+        {
+          "damage": 14,
+          "cycle": 2.2
+        },
+        {
+          "damage": 22,
+          "cycle": 2
+        },
+        {
+          "damage": 36,
+          "cycle": 1.7
+        }
+      ],
+      "upgradeCost": [
+        60,
+        140
+      ],
+      "unlockText": "Available",
+      "stats": [
+        {
+          "damage": 14,
+          "cycle": 2.2,
+          "dps": 6.363636363636363
+        },
+        {
+          "damage": 22,
+          "cycle": 2,
+          "dps": 11
+        },
+        {
+          "damage": 36,
+          "cycle": 1.7,
+          "dps": 21.176470588235293
+        }
+      ]
+    },
+    "drill": {
+      "name": "Core Drill",
+      "glyph": "⟴",
+      "cost": 120,
+      "unlockDepth": 1,
+      "blurb": "A spinning bit that grinds constantly into the stone.",
+      "levels": [
+        {
+          "damage": 4,
+          "cycle": 0.3
+        },
+        {
+          "damage": 6,
+          "cycle": 0.27
+        },
+        {
+          "damage": 9,
+          "cycle": 0.25
+        }
+      ],
+      "upgradeCost": [
+        120,
+        260
+      ],
+      "unlockText": "Unlocks at layer 2",
+      "stats": [
+        {
+          "damage": 4,
+          "cycle": 0.3,
+          "dps": 13.333333333333334
+        },
+        {
+          "damage": 6,
+          "cycle": 0.27,
+          "dps": 22.22222222222222
+        },
+        {
+          "damage": 9,
+          "cycle": 0.25,
+          "dps": 36
+        }
+      ]
+    },
+    "laser": {
+      "name": "Laser Cutter",
+      "glyph": "⌁",
+      "cost": 350,
+      "unlockDepth": 3,
+      "blurb": "A focused beam that slices through anything, continuously.",
+      "levels": [
+        {
+          "damage": 3,
+          "cycle": 0.12
+        },
+        {
+          "damage": 5,
+          "cycle": 0.11
+        },
+        {
+          "damage": 8,
+          "cycle": 0.1
+        }
+      ],
+      "upgradeCost": [
+        350,
+        700
+      ],
+      "unlockText": "Unlocks at the Crystal Core",
+      "stats": [
+        {
+          "damage": 3,
+          "cycle": 0.12,
+          "dps": 25
+        },
+        {
+          "damage": 5,
+          "cycle": 0.11,
+          "dps": 45.45454545454545
+        },
+        {
+          "damage": 8,
+          "cycle": 0.1,
+          "dps": 80
+        }
+      ]
+    }
+  },
+  "machineOrder": [
+    "piston",
+    "drill",
+    "laser"
+  ],
+  "modifiers": {
+    "defaults": {
+      "damageMult": 1,
+      "swingSpeed": 1,
+      "critChance": 0,
+      "critMult": 2,
+      "weakSpots": 0,
+      "weakMult": 1,
+      "veinShatter": false,
+      "echoEvery": 0,
+      "echoMult": 1,
+      "machineSpeed": 1,
+      "machineDamage": 1,
+      "shardMult": 1,
+      "goldMult": 1
+    },
+    "merge": {
+      "multiply": [
+        "damageMult",
+        "swingSpeed",
+        "machineSpeed",
+        "machineDamage",
+        "shardMult",
+        "goldMult"
+      ],
+      "add": [
+        "critChance",
+        "weakSpots"
+      ],
+      "max": [
+        "critMult",
+        "weakMult",
+        "echoMult"
+      ],
+      "or": [
+        "veinShatter"
+      ],
+      "minNonZero": [
+        "echoEvery"
+      ],
+      "caps": {
+        "critChance": 0.75
+      }
+    }
+  },
+  "exampleLayers": [
+    {
+      "tier": 1,
+      "layer": 0,
+      "typeKey": "tin_basalt",
+      "name": "Tin Basalt",
+      "rarity": "common",
+      "hp": 120,
+      "shardsPerHp": 1.2,
+      "breakShards": 80,
+      "chestGold": 20,
+      "drops": {
+        "common": 70,
+        "rare": 28,
+        "epic": 2,
+        "legendary": 0
+      }
+    },
+    {
+      "tier": 1,
+      "layer": 1,
+      "typeKey": "emerald_basalt",
+      "name": "Emerald Basalt",
+      "rarity": "rare",
+      "hp": 900,
+      "shardsPerHp": 0.39,
+      "breakShards": 130,
+      "chestGold": 196,
+      "drops": {
+        "common": 47.56,
+        "rare": 46.800000000000004,
+        "epic": 13.399999999999999,
+        "legendary": 0
+      }
+    },
+    {
+      "tier": 1,
+      "layer": 2,
+      "typeKey": "iron_slate",
+      "name": "Iron Slate",
+      "rarity": "common",
+      "hp": 3500,
+      "shardsPerHp": 0.12,
+      "breakShards": 200,
+      "chestGold": 330,
+      "drops": {
+        "common": 42,
+        "rare": 43,
+        "epic": 15,
+        "legendary": 0
+      }
+    },
+    {
+      "tier": 1,
+      "layer": 3,
+      "typeKey": "amethyst_core",
+      "name": "Amethyst Core",
+      "rarity": "common",
+      "hp": 12000,
+      "shardsPerHp": 0.035,
+      "breakShards": 400,
+      "chestGold": 500,
+      "drops": {
+        "common": 25,
+        "rare": 45,
+        "epic": 30,
+        "legendary": 0
+      }
+    },
+    {
+      "tier": 2,
+      "layer": 0,
+      "typeKey": "copper_shale",
+      "name": "Copper Shale II",
+      "rarity": "common",
+      "hp": 600,
+      "shardsPerHp": 1.2,
+      "breakShards": 128,
+      "chestGold": 36,
+      "drops": {
+        "common": 70,
+        "rare": 28,
+        "epic": 2,
+        "legendary": 0
+      }
+    },
+    {
+      "tier": 2,
+      "layer": 1,
+      "typeKey": "tin_basalt",
+      "name": "Tin Basalt II",
+      "rarity": "common",
+      "hp": 4500,
+      "shardsPerHp": 0.3,
+      "breakShards": 160,
+      "chestGold": 252,
+      "drops": {
+        "common": 58,
+        "rare": 36,
+        "epic": 6,
+        "legendary": 0
+      }
+    },
+    {
+      "tier": 2,
+      "layer": 2,
+      "typeKey": "copper_shale",
+      "name": "Copper Shale II",
+      "rarity": "common",
+      "hp": 17500,
+      "shardsPerHp": 0.12,
+      "breakShards": 320,
+      "chestGold": 594,
+      "drops": {
+        "common": 42,
+        "rare": 43,
+        "epic": 15,
+        "legendary": 0
+      }
+    },
+    {
+      "tier": 2,
+      "layer": 3,
+      "typeKey": "amethyst_core",
+      "name": "Amethyst Core II",
+      "rarity": "common",
+      "hp": 60000,
+      "shardsPerHp": 0.035,
+      "breakShards": 640,
+      "chestGold": 900,
+      "drops": {
+        "common": 25,
+        "rare": 45,
+        "epic": 30,
+        "legendary": 0
+      }
+    }
+  ]
+}
