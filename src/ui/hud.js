@@ -162,7 +162,7 @@ export function create(ctx) {
   function resRow(kind, icon, label) {
     const v = el('span.v.tnum', '0');
     const row = el(`div.bv-rrow.${kind}`, svg(icon), v, el('span.k', label));
-    return { row, v, icon: row.firstChild, shown: 0, target: 0, last: '' , pend: 0, pendT: 0 };
+    return { row, v, icon: row.firstChild, shown: 0, target: 0, last: -1, pend: 0, pendT: 0 };
   }
   const gold = resRow('gold', COIN_SVG, 'Gold');
   const shard = resRow('shard', SHARD_SVG, 'Ore shards');
@@ -207,7 +207,7 @@ export function create(ctx) {
   let promptOn = false, promptStr = '';
   let panelOpen = null;
   let rockKey = -1;
-  let hpFrac = 1, ghostFrac = 1, ghostHold = 0, lastFillW = -1, lastGhostW = -1;
+  let ghostFrac = 1, ghostHold = 0, lastFillW = -1, lastGhostW = -1;
   let hpShown = -1, maxShown = -1;
   let veinsDone = -1;
   let shakeAmt = 0, shakeT = 0;
@@ -247,7 +247,7 @@ export function create(ctx) {
       shakeT = 0.28;
       flash(e.veinShatter ? 0.9 : 0.35);
     }
-    ghostHold = 0.4;
+    if (e.source !== 'machine') ghostHold = 0.4; // machines tick constantly: let the ghost drain smoothly
   });
   events.on('rock:vein', () => flash(0.85));
   events.on('rock:break', () => { flash(1); shakeAmt = 1; shakeT = 0.4; });
@@ -394,8 +394,8 @@ export function create(ctx) {
         r.shown += Math.abs(diff) < 1 ? diff : step;
         if (Math.abs(r.target - r.shown) < 0.5) r.shown = r.target;
       }
-      const s = fmt.int(Math.round(r.shown));
-      if (s !== r.last) { r.last = s; r.v.textContent = s; }
+      const n = Math.round(r.shown);
+      if (n !== r.last) { r.last = n; r.v.textContent = fmt.int(n); }
     }
     // coalesce shard gains into readable popups
     shard.pendT -= dt;
@@ -409,10 +409,10 @@ export function create(ctx) {
 
   function updateRock(dt) {
     const r = state.rock;
-    const Ld = layerDef(r.tier, r.layer);
     const key = r.tier * 100 + r.layer;
     if (key !== rockKey) {
       rockKey = key;
+      const Ld = layerDef(r.tier, r.layer);
       rock.style.setProperty('--lc', Ld.colors.glow);
       rk.name.textContent = Ld.displayName;
       rk.tier.textContent = `Tier ${roman(r.tier)} · Layer ${r.layer + 1}/${LAYERS.length}`;
@@ -421,7 +421,6 @@ export function create(ctx) {
     const broken = r.phase !== 'intact';
     if (broken !== brokenState) { brokenState = broken; rock.classList.toggle('isbroken', broken); }
     const frac = broken ? 0 : Math.max(0, Math.min(1, r.hp / Math.max(1, r.maxHp)));
-    hpFrac = frac;
     fillIntro = Math.min(1, fillIntro + dt * 1.6);
     const shown = frac * (fillIntro < 1 ? 1 - (1 - fillIntro) ** 3 : 1);
     ghostHold -= dt;

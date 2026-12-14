@@ -382,13 +382,13 @@ export function create(ctx) {
 
     rig.position.set(
       TUNE.hand[0] + Math.sin(ph) * 0.02 * bob + swayYaw.x * 0.22 + noise1(time * 60, 11) * hs + sprintPose * 0.03,
-      TUNE.hand[1] + breathe * 0.005 - Math.abs(Math.cos(ph)) * 0.024 * bob + swayPitch.x * 0.18 + (m?.land || 0) * 0.16 - sprintPose * 0.035 + noise1(time * 60, 12) * hs,
+      TUNE.hand[1] + breathe * 0.005 - Math.abs(Math.cos(ph)) * 0.024 * bob - swayPitch.x * 0.18 + (m?.land || 0) * 0.16 - sprintPose * 0.035 + noise1(time * 60, 12) * hs,
       TUNE.hand[2] + sprintPose * 0.03,
     );
     rig.rotation.set(
-      swayPitch.x * 0.9 + breathe * 0.008 + sprintPose * 0.16 + recoil.x * 0.012,
-      swayYaw.x + Math.sin(ph) * 0.02 * bob,
-      -swayYaw.x * 0.5 + Math.sin(ph) * 0.03 * bob - sprintPose * 0.12,
+      -swayPitch.x * 0.9 + breathe * 0.008 + sprintPose * 0.16 + recoil.x * 0.012,   // lag: look up → tool dips
+      -swayYaw.x + Math.sin(ph) * 0.02 * bob,                                         // lag: turn right → tool trails left
+      swayYaw.x * 0.5 + Math.sin(ph) * 0.03 * bob - sprintPose * 0.12,
     );
 
     // swing + holster offsets on the pivot

@@ -58,11 +58,12 @@ export function create(ctx) {
   const shakes = Array.from({ length: SHAKE_SLOTS }, () => ({ amp: 0, dur: 1, t: 1 }));
 
   // ------------------------------------------------------------------ input
-  const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'Space']);
   window.addEventListener('keydown', (e) => {
     keys.add(e.code);
-    if (e.code === 'Space' && !e.repeat && ctx.ui.inputActive()) jumpQueued = 0.15;
-    if (MOVE_KEYS.has(e.code) && ctx.ui.inputActive() && e.code === 'Space') e.preventDefault();
+    if (e.code === 'Space' && ctx.ui.inputActive()) {
+      e.preventDefault(); // no page scroll
+      if (!e.repeat) jumpQueued = 0.15; // small buffer: a press just before landing still jumps
+    }
   });
   window.addEventListener('keyup', (e) => keys.delete(e.code));
   window.addEventListener('blur', () => keys.clear());
