@@ -160,7 +160,14 @@ export function createUI(ctx) {
         el('div.bv-start', { onclick: resume }, 'Back to mining'),
         el('div.bv-row', 'Mouse sensitivity', sens),
         el('div.bv-row', 'Volume', vol),
-        el('button.bv-linkbtn', { onclick: (e) => { e.stopPropagation(); if (confirm('Erase your save and start over?')) ctx.save.reset(); } }, 'Reset save'),
+        el('button.bv-linkbtn', { onclick: (e) => {
+          e.stopPropagation();
+          const b = e.currentTarget;
+          if (b.dataset.armed) { ctx.save.reset(); return; }
+          b.dataset.armed = '1';
+          b.textContent = 'Click again to erase your save and start over';
+          setTimeout(() => { delete b.dataset.armed; b.textContent = 'Reset save'; }, 4000);
+        } }, 'Reset save'),
       ),
     );
     overlay.addEventListener('click', (e) => { if (e.target === overlay) resume(); });

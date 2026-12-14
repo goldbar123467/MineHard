@@ -82,7 +82,9 @@ ctx.addCollider = (c) => { const col = { enabled: true, ...c }; ctx.colliders.pu
 ctx.removeCollider = (col) => { const i = ctx.colliders.indexOf(col); if (i !== -1) ctx.colliders.splice(i, 1); };
 
 ctx.save = createSaveSystem(state, events);
-const hadSave = params.has('fresh') ? (localStorage.removeItem(data.SAVE_KEY), false) : ctx.save.load();
+let hadSave = false;
+if (params.has('fresh')) { try { localStorage.removeItem(data.SAVE_KEY); } catch { /* storage unavailable */ } }
+else hadSave = ctx.save.load();
 ctx.actions = createActions(ctx);
 ctx.combat = createCombat(ctx);
 ctx.progression = createProgression(ctx);

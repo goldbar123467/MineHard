@@ -103,7 +103,7 @@ export function createSaveSystem(state, events) {
       Object.assign(state, next);
       return !!raw;
     },
-    hasSave() { return !!localStorage.getItem(SAVE_KEY); },
+    hasSave() { try { return !!localStorage.getItem(SAVE_KEY); } catch { return false; } },
     /** Wipe the save and reload the page. */
     reset() {
       disabled = true;
