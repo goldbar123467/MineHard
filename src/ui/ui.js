@@ -37,6 +37,7 @@ const CSS = `
 .bv-pause input[type=range] { width: 180px; accent-color: var(--bv-amber); }
 .bv-pause select { font: inherit; font-size: 14px; background: #1c1814; color: var(--bv-text); border: 1px solid var(--bv-line); padding: 5px 8px; }
 .bv-pause input[type=checkbox] { accent-color: var(--bv-amber); width: 16px; height: 16px; }
+.bv-title-gfx { margin-top: 18px; }
 .bv-pause .bv-gfx-note { font-size: 12px; color: var(--bv-muted); margin-top: 4px; }
 #bv-fps { position: fixed; right: 10px; top: 128px; z-index: 12; font: 12px/1.2 ui-monospace, Menlo, Consolas, monospace; color: #cfe8c8;
   background: rgba(0,0,0,0.55); padding: 3px 7px; border-radius: 4px; pointer-events: none; display: none; }
@@ -137,6 +138,7 @@ export function createUI(ctx) {
         el('div.bv-sub', 'Break the rock · Open the vault · Build the machine'),
         el('div.bv-start', { onclick: start }, hasSave ? 'Continue digging' : 'Enter the vault'),
         keys,
+        el('div.bv-pause.bv-title-gfx', ...graphicsRows().slice(0, 2)),
       ),
     );
     overlay.addEventListener('click', (e) => { if (e.target === overlay) start(); });
@@ -192,8 +194,8 @@ export function createUI(ctx) {
     const sel = el('select', {
       onclick: (e) => e.stopPropagation(),
       onchange: (e) => { q.choose(e.target.value); ctx.save.saveNow(); location.reload(); },
-    }, ...['auto', 'safe', 'low', 'medium', 'high'].map((v) => el('option', { value: v, selected: v === q.setting },
-      v === 'auto' ? `Auto (${q.labels[q.level]})` : `${q.labels[v]}${{ safe: ' — if the game crashes', low: ' — Chromebooks', medium: ' — laptops', high: ' — gaming PCs' }[v] || ''}`)));
+    }, ...['auto', 'safe', 'low', 'medium', 'high', 'ultra'].map((v) => el('option', { value: v, selected: v === q.setting },
+      v === 'auto' ? `Auto (${q.labels[q.level]})` : `${q.labels[v]}${{ safe: ' — if the game crashes', low: ' — Chromebooks', medium: ' — laptops', high: ' — gaming PCs', ultra: ' — best looking' }[v] || ''}`)));
     const fps = el('input', { type: 'checkbox', checked: !!st.showFps, onclick: (e) => e.stopPropagation(),
       onchange: (e) => { st.showFps = e.target.checked; ctx.save.save(); } });
     return [

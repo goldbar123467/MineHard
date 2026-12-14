@@ -52,8 +52,13 @@ TIERS.safe = {
   scale: 0.6, minScale: 0.45, maxScale: 0.7, particles: 0.25, decor: 0.3, rockDetail: 18, crystalDetail: 14,
   geoScale: 0.4, rubble: 0.2, plainRock: true, models: false,
 };
+// Ultra: opt-in for strong GPUs — sharper (up to 2x pixel ratio), 4K shadow map, denser rock, more particles.
+TIERS.ultra = {
+  ...TIERS.high, label: 'Ultra', blurb: 'strong gaming PCs',
+  maxDpr: 2, scale: 1, minScale: 0.75, maxScale: 1, shadowSize: 4096, rockDetail: 56, crystalDetail: 42, particles: 1.3,
+};
 export const LEVELS = ['low', 'medium', 'high'];
-export const SETTINGS = ['auto', 'safe', 'low', 'medium', 'high'];
+export const SETTINGS = ['auto', 'safe', 'low', 'medium', 'high', 'ultra'];
 const ALIVE_KEY = 'bedrock-vault-alive-v1';
 
 const SOFTWARE = /swiftshader|llvmpipe|softpipe|software|basic render|microsoft basic|mesa offscreen|lavapipe/i;
@@ -193,7 +198,7 @@ export function createQuality(params) {
     downgradeSuggested: null,
     /** Persist a manual choice ('auto' | 'low' | 'medium' | 'high'); takes effect on reload. */
     choose(next) { writeSaved({ setting: next, autoCap: null, crashSafe: false }); },
-    labels: Object.fromEntries([...LEVELS, 'safe'].map((l) => [l, TIERS[l].label])),
+    labels: Object.fromEntries([...LEVELS, 'safe', 'ultra'].map((l) => [l, TIERS[l].label])),
   };
   return api;
 }

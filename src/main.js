@@ -44,6 +44,17 @@ const errorsSeen = new Set();
 // quality tier is chosen before the context exists (antialias / shadow setup can't change later)
 const quality = createQuality(params);
 const Q = quality.tier;
+document.documentElement.classList.add(`bv-q-${quality.level}`);
+// low / safe: no always-running CSS effects (they repaint every frame on Chromebook GPUs)
+if (Q.lambert) {
+  const st = document.createElement('style');
+  st.textContent = `
+  .bv-card .bv-holo-sweep { display: none !important; }
+  .bv-card.holo-idle:not(.holo-on) .bv-holo-foil, .bv-card.holo-idle:not(.holo-on) .bv-holo-glitter, .bv-card.holo-idle:not(.holo-on) .bv-holo-burst { opacity: 0 !important; }
+  .bv-card.r-legendary .bv-card-face, .bv-card .bv-badge.new, .bv-cr-rays, .bv-cr-flip.up .face.front, .bve-dot.on { animation: none !important; }
+  .bv-panel { box-shadow: 0 8px 24px rgba(0,0,0,0.55) !important; }`;
+  document.head.appendChild(st);
+}
 const renderer = new THREE.WebGLRenderer({ antialias: Q.antialias, powerPreference: 'high-performance', stencil: false });
 renderer.setPixelRatio(quality.pixelRatio());
 renderer.setSize(window.innerWidth, window.innerHeight);
