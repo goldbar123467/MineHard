@@ -65,7 +65,8 @@ export function freshState() {
     idle: { awaySec: 0, shards: 0, gold: 0, ore: 0, reports: 0 },
     cat: { purr: 0, cd: 0, pets: 0 },
     holiday: { lastGift: '', gifts: 0 },
-    journal: { counts: {}, claimed: {}, seen: {} }, // Mining Journal milestones (src/ui/journal.js)     // the winter tree's daily gift (real local date)        // Biscuit the mine cat: purr buff seconds left, cooldown, times petted
+    journal: { counts: {}, claimed: {}, seen: {} }, // Mining Journal milestones (src/ui/journal.js)
+    decor: { owned: {} },                    // Mine Decor pieces bought (src/world/decor.js)     // the winter tree's daily gift (real local date)        // Biscuit the mine cat: purr buff seconds left, cooldown, times petted
   };
 }
 

@@ -22,6 +22,7 @@ export const WHATS_NEW = [
     ['⇡', 'Mine Lift elevator', 'Watch your machines’ ore ride up in buckets.'],
     ['🌀', 'Mine Services', 'Ventilation fans clear the dust; festoon lights find more shards.'],
     ['✧', 'Cave life', 'Glowworm colonies on the ceiling, bats, and a winter tree with a daily gift.'],
+    ['⛲', 'Mine Decor', 'Bunting, a bench, glowshrooms, lamp posts, crystals and a fountain — each adds a little coziness.'],
   ]],
   ['Everything else', [
     ['L', 'Mining Journal', '26 milestones that each pay a little reward.'],

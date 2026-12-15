@@ -34,6 +34,7 @@ SPEC = {
     'grand_tumbler':   dict(pivot='floor', box=((-1.30, 0.0, -0.80), (2.10, 2.65, 1.30))),
     'ore_elevator':    dict(pivot='floor', box=((-1.05, 0.0, -1.55), (1.05, 6.80, 0.95))),
     'holiday_tree':    dict(pivot='floor', box=((-1.0, 0.0, -1.0), (1.0, 2.70, 1.0))),
+    'decor_mushrooms': dict(pivot='floor', box=((-0.85, -0.25, -0.70), (0.85, 1.00, 0.75))),
     'workshop_bench':  dict(pivot='floor', box=((-1.10, 0.0, -0.55), (1.10, 2.90, 0.50))),
     'vent_fan':        dict(pivot='center', box=((-0.58, -0.58, -0.16), (0.58, 0.58, 0.18))),
     'lantern':         dict(pivot='top',   box=((-0.125, -0.45, -0.125), (0.125, 0.0, 0.125))),

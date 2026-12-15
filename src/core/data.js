@@ -38,6 +38,24 @@ export const LAYOUT = {
  *  after the cooldown starts a purr that adds `shardMult` to ore shards for `duration` s. */
 export const CAT = { name: 'Biscuit', scale: 1.3, ring: 10.3, speed: 0.75, purr: { shardMult: 0.1, duration: 90, cooldown: 180 } };
 
+/** Mine Decor (src/world/decor.js, Sell Counter → Decor): cozy pieces at fixed spots on the cave's outer ring
+ *  (angle in degrees like the tunnels, 0 = behind the spawn; r metres). Every piece owned adds DECOR_COZY to ore shards. */
+export const DECOR_COZY = 0.015;
+export const DECOR = [
+  { id: 'bunting', name: 'Bunting', glyph: '🎏', cost: 250, model: 'bunting', blurb: 'Strings of bright pennants across the cave.',
+    strings: [[-38, 38, 5.6], [100, 158, 5.1], [-100, -158, 5.1]] },
+  { id: 'bench', name: 'Miner’s Rest', glyph: '🪑', cost: 400, model: 'town_bench', collide: 0.7, blurb: 'A bench on the east side to sit and watch the machines work.',
+    spots: [{ angle: 70, r: 12.3 }] },
+  { id: 'mushrooms', name: 'Glowshroom Patch', glyph: '🍄', cost: 700, model: 'decor_mushrooms', collide: 0.7, blurb: 'A mossy mound of softly glowing cave mushrooms.',
+    spots: [{ angle: -70, r: 12.6 }] },
+  { id: 'lamps', name: 'Lamplit Path', glyph: '🏮', cost: 1100, model: 'lamp_post', collide: 0.25, blurb: 'Two lamp posts with flower baskets lighting the way to The Deep.',
+    spots: [{ angle: 160, r: 12.0, yaw: 0.0 }, { angle: -160, r: 12.0, yaw: Math.PI }] },
+  { id: 'crystals', name: 'Crystal Garden', glyph: '💎', cost: 1600, model: 'crystal_cluster', scale: 1.25, collide: 0.45, blurb: 'Three glittering crystal clusters by the Polishing Works tunnel.',
+    spots: [{ angle: 125, r: 12.7 }, { angle: 132, r: 13.1, yaw: 1.2 }, { angle: 128, r: 13.6, yaw: 2.4 }] },
+  { id: 'fountain', name: 'Wishing Fountain', glyph: '⛲', cost: 2500, model: 'town_fountain', scale: 0.55, collide: 1.4, blurb: 'A little fountain by the Gem Market tunnel. Toss a shard, make a wish.',
+    spots: [{ angle: -130, r: 12.0 }] },
+];
+
 /** Rich seams (src/rock/richSeam.js): every `every` s of mining (first after `first` s) a gold seam opens on the rock for
  *  `life` s; a pickaxe hit within `radius` m of it pays shards worth `minutes` of the machines' output (at least
  *  `minShards` × (depth + 1)) and a guaranteed raw gem. */

@@ -288,9 +288,10 @@ export function createTutorial(ctx) {
           el('li', 'Own two third-tier skills of a machine to unlock its ', el('b', 'Mastery'), ' (a legendary gem) — each machine type gets its own special trick.'),
           el('li', 'The first tab is ', el('b', 'your pickaxe'), ': harder hits, faster swings, more shards, crits and the odd gem — and its mastery makes rich seams come more often and pay double.'),
           el('li', 'The blueprint on the bench glows when you can afford a skill. Mastered machines wear a ', el('b', 'gold star'), ' and a gold ring on their pad.')),
-        el('h3', 'Mine Services'),
+        el('h3', 'Mine Services & Decor'),
         el('p', 'Sold at the Sell Counter. ', el('b', MINE_SERVICES.vent.name || 'Ventilation'), ' fans clear the dust your rock-breaking raises (thick dust slows machines down); ',
-          el('b', MINE_SERVICES.light.name || 'Lighting'), ' strings warm bulbs across the cave and every hit finds a few more shards.'),
+          el('b', MINE_SERVICES.light.name || 'Lighting'), ' strings warm bulbs across the cave and every hit finds a few more shards. ',
+          'The ', el('b', 'Decor'), ' tab sells cozy pieces for the cave — bunting, a bench, glowing mushrooms, lamp posts, crystals, a fountain — each one a little more shards.'),
       ],
     },
     {
