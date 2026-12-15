@@ -64,7 +64,9 @@ export function create(ctx) {
     const E = CHEST_EXTRAS;
     const shift = (w) => ({ common: w.common * Math.max(0.25, 1 - 0.25 * luck), rare: w.rare * (1 + 0.3 * luck), epic: w.epic * (1 + 0.9 * luck), legendary: w.legendary * (1 + 1.2 * luck) });
     const gemW = shift({ common: 64, rare: 26, epic: 8, legendary: 1.2 + (L.isCore ? 3 : 0) });
-    const n = E.gems.count[0] + Math.floor(rand() * (E.gems.count[1] - E.gems.count[0] + 1)) + luck * E.gems.bonusPerLuck;
+    let extra = 0;
+    try { extra = ctx.cards?.getModifiers?.().chestGems || 0; } catch { extra = 0; }   // cards: Gem Pouch, Collector's Satchel…
+    const n = E.gems.count[0] + Math.floor(rand() * (E.gems.count[1] - E.gems.count[0] + 1)) + luck * E.gems.bonusPerLuck + extra;
     const gems = [];
     for (let i = 0; i < n; i++) {
       const ids = gemsOfRarity(pickRarity(gemW));

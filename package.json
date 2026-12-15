@@ -6,7 +6,8 @@
     "start": "node server.mjs",
     "build": "node scripts/build.mjs",
     "playtest": "node tests/playtest.mjs",
-    "manifest": "node scripts/assets-manifest.mjs"
+    "manifest": "node scripts/assets-manifest.mjs",
+    "card-prompts": "node scripts/card-prompts.mjs"
   },
   "repository": {
     "type": "git",

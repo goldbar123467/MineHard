@@ -429,7 +429,10 @@ export function create(ctx) {
     if (performance.now() - lastClose < 120) return; // the click that closed a panel isn't a swing
     holding = true;
     // click once by the rock → keep mining (see "click-once mining" below)
-    if ((ctx.zones?.current ?? 'mine') === 'mine') { nearT = 0; if (nearRock() && !clickAimsAtMachine()) setMining(true); }
+    if ((ctx.zones?.current ?? 'mine') === 'mine' && ctx.combat?.canDamage?.() && !clickAimsAtMachine()) {
+      nearT = 0;
+      if (clickAimsAtRock() || nearRock(1, PLAYER.reach + 0.4)) { setMining(true); nearT = 0; }
+    }
     if (swing()) sw.auto = mining;
     else if (cooldown < 0.16) queued = true; // input buffer: a click just before ready still lands
   });
@@ -455,9 +458,11 @@ export function create(ctx) {
   // long as you stay by it. Look around freely — a swing that isn't aimed at the rock lands on the nearest face.
   // Walking out of reach, the rock breaking, a zone change or the fishing rod coming out stops it.
   let mining = false;
+  const AUTO_REACH = PLAYER.reach + 1;   // click-once mining keeps going (and its swings land) a step further out
   const nearEye = new THREE.Vector3();
   let nearT = 0, nearOk = false;
-  function nearRock(dt = 1) {
+  /** Is the player standing next to the rock? (eye-height distance to its surface, toward the rock's axis) */
+  function nearRock(dt = 1, range = AUTO_REACH) {
     nearT -= dt;
     if (nearT > 0) return nearOk;
     nearT = 0.12;
@@ -466,9 +471,17 @@ export function create(ctx) {
       if ((ctx.zones?.current ?? 'mine') !== 'mine' || !ctx.combat?.canDamage?.() || ctx.fishing?.active?.() || ctx.player?.seated?.()) return false;
       ctx.player.getEyePosition(nearEye);
       const sp = ctx.rock?.surfacePointToward?.(nearEye);
-      nearOk = !!sp && sp.point.distanceTo(nearEye) <= PLAYER.reach - 0.05;
+      nearOk = !!sp && sp.point.distanceTo(nearEye) <= range;
     } catch { nearOk = false; }
     return nearOk;
+  }
+  /** Does the click aim straight at the rock (within normal reach)? */
+  function clickAimsAtRock() {
+    try {
+      ctx.player.getEyePosition(eye);
+      ctx.player.getLookDirection(dir);
+      return !!ctx.rock?.raycast?.(eye, dir, PLAYER.reach);
+    } catch { return false; }
   }
   /** Is the click aimed at a machine in front of the rock? (that's a whack to tune it, not "start mining") */
   function clickAimsAtMachine() {
@@ -595,7 +608,7 @@ export function create(ctx) {
       // click-once mining: a swing that isn't aimed at the rock still lands on its nearest face
       if (sw.auto) {
         let rh = null;
-        try { rh = ctx.rock?.raycast?.(eye, dir, PLAYER.reach); } catch { rh = null; }
+        try { rh = ctx.rock?.raycast?.(eye, dir, AUTO_REACH); } catch { rh = null; }
         if (!rh) {
           let sp = null;
           try { sp = ctx.rock?.surfacePointToward?.(eye); } catch { sp = null; }
@@ -605,7 +618,7 @@ export function create(ctx) {
     }
     try {
       if (zone === 'arena') r = ctx.arena?.playerAttack?.(eye, dir) || { hit: false };
-      else r = ctx.combat.swingImpact(eye, dir) || { hit: false };
+      else r = ctx.combat.swingImpact(eye, dir, sw.auto ? { reach: AUTO_REACH } : undefined) || { hit: false };
     } catch (err) { console.error('[pickaxe] impact threw', err); r = { hit: false }; }
     sw.hit = !!r.hit;
     if (!r.hit) {

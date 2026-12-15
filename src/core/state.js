@@ -102,7 +102,7 @@ function hydrate(raw) {
   const L = layerDef(s.rock.tier, s.rock.layer);
   // keep the HP the layer started with (it may be capped — see layerStartHp); with no machine yet, cap it now
   const startHp = layerStartHp(s, L);
-  s.rock.maxHp = s.rock.maxHp > 0 && s.rock.maxHp <= L.hp ? Math.min(s.rock.maxHp, s.machines?.length ? L.hp : startHp) : startHp;
+  s.rock.maxHp = s.rock.maxHp > 0 && s.rock.maxHp <= L.hp ? Math.min(s.rock.maxHp, startHp < L.hp ? startHp : L.hp) : startHp;
   if (!(s.rock.hp >= 0) || s.rock.hp > s.rock.maxHp) s.rock.hp = s.rock.maxHp;
   if (s.rock.phase === 'broken' && !s.chest) s.rock.phase = 'intact', s.rock.hp = s.rock.maxHp;
   s.version = SAVE_VERSION;

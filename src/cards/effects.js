@@ -15,10 +15,11 @@ import { CARDS, MAX_CARD_LEVEL, ordinal, PICKAXES, pickSkillMods } from '../core
 export const DEFAULT_MODS = Object.freeze({
   damageMult: 1, swingSpeed: 1, critChance: 0, critMult: 2, weakSpots: 0, weakMult: 1, veinShatter: false,
   echoEvery: 0, echoMult: 1, machineSpeed: 1, machineDamage: 1, shardMult: 1, goldMult: 1,
+  gemChance: 0, chestGems: 0,   // 100-card set: raw gems from your hits / extra raw gems in every chest
 });
 
 const MULT = ['damageMult', 'swingSpeed', 'machineSpeed', 'machineDamage', 'shardMult', 'goldMult'];
-const ADD = ['critChance', 'weakSpots'];
+const ADD = ['critChance', 'weakSpots', 'gemChance', 'chestGems'];
 const MAX = ['critMult', 'weakMult', 'echoMult'];
 
 export function computeModifiers(state) {
@@ -51,6 +52,7 @@ export function computeModifiers(state) {
   const ps = pickSkillMods(state);
   m.damageMult *= ps.damageMult; m.swingSpeed *= ps.swingSpeed; m.shardMult *= ps.shardMult; m.critChance += ps.critChance;
   m.critChance = Math.min(0.75, m.critChance);
+  m.gemChance = Math.min(0.1, m.gemChance);   // the pickaxe skill's Gem Sense adds on top (combat.js)
   return m;
 }
 
@@ -75,6 +77,8 @@ export const STAT_INFO = {
   machineDamage: { label: 'Auto-miner damage', fmt: plusPct, tone: 'machine' },
   shardMult:     { label: 'Ore shards',        fmt: plusPct, tone: 'loot' },
   goldMult:      { label: 'Chest gold',        fmt: times, tone: 'loot' },
+  gemChance:     { label: 'Gem per hit',       fmt: (v) => `${num(v * 100)}%`, tone: 'loot' },
+  chestGems:     { label: 'Chest gems',        fmt: (v) => `+${v}`, tone: 'loot' },
 };
 const STAT_ORDER = Object.keys(STAT_INFO);
 
@@ -118,6 +122,8 @@ export function modifierLines(m) {
   if (m.machineDamage !== 1) push('machineDamage', `Auto-miner damage ×${num(m.machineDamage)}`);
   if (m.shardMult !== 1) push('shardMult', `Ore shards ×${num(m.shardMult)}`);
   if (m.goldMult !== 1) push('goldMult', `Chest gold ×${num(m.goldMult)}`);
+  if (m.gemChance > 0) push('gemChance', `${num(m.gemChance * 100)}% chance per hit for a raw gem`);
+  if (m.chestGems > 0) push('chestGems', `+${m.chestGems} raw gem${m.chestGems > 1 ? 's' : ''} in every chest`);
   return out;
 }
 

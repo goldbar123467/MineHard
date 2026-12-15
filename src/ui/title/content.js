@@ -1,9 +1,16 @@
 // BEDROCK VAULT — title screen content: save summary, tips, Undertown Gazette news lines, small inline icons.
 // OWNER: title agent. Everything reads ctx.state / ctx.data defensively (other modules may not exist yet).
 
-export const VERSION = 'v0.6 beta · Build It Up';
+export const VERSION = 'v0.7 beta · 100 Cards';
 /** The title's "What's New" page: [section, [[key-or-glyph, title, line]]] */
 export const WHATS_NEW = [
+  ['100 cards, one at a time', [
+    ['🂠', 'A hundred cards to find', '45 common, 30 rare, 20 epic and 5 legendary — new ones for damage, speed, crits, weak spots, echoes, shards, gold, machines and gems. Tab shows how many you\'ve found.'],
+    ['◈', 'One card per chest', 'Every vault chest holds a single card, so each one counts. Chests lean toward cards you don\'t have yet.'],
+    ['◇', 'Gem cards', 'Some cards make your hits knock loose raw gems, or tuck extra gems into every chest.'],
+    ['⛏', 'Click once to mine', 'Click the rock once and you keep mining while you stay next to it — walk away to stop.'],
+    ['⛰', 'A fair start', 'Until your first machine is on a pad, no rock (except a Crystal Core) has more than 3,000 HP.'],
+  ]],
   ['Beta: start with nothing, build it all', [
     ['B', 'Larry\'s Build Board', 'Every station starts as stakes in the ground. Pay in shards and gold and Larry\'s crew builds it — one at a time, even while you\'re away.'],
     ['⏳', 'A longer, cozier dig', 'Rocks are much tougher now: the first Crystal Core is an hour or so of mining, building and planning.'],
@@ -17,7 +24,7 @@ export const WHATS_NEW = [
   ['One Workshop for every machine', [
     ['⚙', 'The Machine Workshop does it all', 'Buy, level and tier-up machines in one place (K, or M for the overview). Every machine of a type shares one level, 1–50.'],
     ['★', 'Tier-ups', 'Every 10th level costs gold + gems: the machines get rebuilt (more damage, faster, new parts) and you pick a perk — Power, Tempo or Yield. Level 50 is Mastery.'],
-    ['⚙', 'Machine Parts', 'Overclock, Foreman, Shockwave and Heart of the Vault slot into a machine type from Lv 10 — their machine effect only works there.'],
+    ['⚙', 'Machine Parts', 'Cards with a machine effect (Overclock, Grease Can, Steam Valve, Thunder Core…) slot into a machine type from Lv 10 — their machine effect only works there.'],
     ['👉', 'Larry shows you every step', 'A "Do this now" banner, a glowing button to press and Larry nudging you along — the tour won\'t let you get lost.'],
     ['🆕', 'Fresh start', 'The beta starts everyone with a new vault (older saves can\'t be loaded).'],
   ]],

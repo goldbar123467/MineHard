@@ -323,6 +323,15 @@ export function create(ctx) {
     return g;
   }
 
+  /** "Common 9/45 · Rare 3/30 · Epic 1/20 · Legendary 0/5" — hover text on the collection count. */
+  function collectionTip(groups) {
+    const have = new Set(groups.map((g) => g.id));
+    return Object.keys(RARITY_RANK).map((r) => {
+      const ids = Object.keys(CARDS).filter((id) => CARDS[id].rarity === r);
+      return `${r[0].toUpperCase()}${r.slice(1)} ${ids.filter((id) => have.has(id)).length}/${ids.length}`;
+    }).join(' · ');
+  }
+
   function render(body) {
     if (!seenInit) markAllSeen();
     if (choosing != null && (!findCard(choosing) || ctx.actions.isEquipped(choosing))) choosing = null;
@@ -359,7 +368,7 @@ export function create(ctx) {
       },
     }, alreadyBest ? '✓ Best cards equipped' : '⚡ Equip best');
     right.appendChild(el('div.bv-inv-bar',
-      el('div.bv-inv-h', `Collection · ${ctx.state.cards.length} card${ctx.state.cards.length === 1 ? '' : 's'} · ${groups.length} kind${groups.length === 1 ? '' : 's'}`),
+      el('div.bv-inv-h', { 'data-test': 'collection-count', title: collectionTip(groups) }, `Collection · ${groups.length} / ${Object.keys(CARDS).length} found · ${ctx.state.cards.length} card${ctx.state.cards.length === 1 ? '' : 's'}`),
       bestBtn,
       el('span', { style: { fontSize: '12px', color: 'var(--bv-muted)' } }, 'Sort'), seg));
     const fresh = note && performance.now() - note.t < 3000;

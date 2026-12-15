@@ -801,21 +801,64 @@ export const ART_THEMES = {
   },
 };
 
+/** Placeholder for cards that have no hand-made illustration yet (the 100-card set: drop a picture into
+ *  assets/cards/<id>.webp to replace it): a rarity-coloured medallion with the card's glyph on a rock ledge. */
 const FALLBACK = {
   accent: '#ffb347',
   paint(P, id) {
-    const { g } = P;
+    const { g, R, cx, cy } = P;
     const def = CARDS[id];
-    radial(g, 50, 50, 30, P.rc, 0.6);
-    g.font = '40px serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = '#fff'; glow(P, P.rc, 8); g.fillText(def?.glyph || '?', 50, 50); noGlow(P);
+    const c = P.rc;
+    ledge(P, cy + 24);
+    // rays
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    const n = 10 + Math.floor(R() * 6), a0 = R() * TAU;
+    for (let i = 0; i < n; i++) {
+      const a = a0 + (i / n) * TAU, w = 0.05 + R() * 0.06, len = 30 + R() * 16;
+      g.beginPath(); g.moveTo(cx, cy);
+      g.lineTo(cx + Math.cos(a - w) * len, cy + Math.sin(a - w) * len);
+      g.lineTo(cx + Math.cos(a + w) * len, cy + Math.sin(a + w) * len);
+      g.closePath();
+      const lg = g.createRadialGradient(cx, cy, 4, cx, cy, len);
+      lg.addColorStop(0, rgba(lighten(c, 0.3), 0.32)); lg.addColorStop(1, rgba(c, 0));
+      g.fillStyle = lg; g.fill();
+    }
+    g.restore();
+    radial(g, cx, cy, 32, c, 0.5);
+    // medallion
+    g.beginPath(); g.arc(cx, cy, 18, 0, TAU);
+    const mg = g.createRadialGradient(cx - 5, cy - 6, 2, cx, cy, 18);
+    mg.addColorStop(0, darken(c, 0.35)); mg.addColorStop(1, darken(c, 0.82));
+    g.fillStyle = mg; g.fill();
+    g.save(); glow(P, c, 5);
+    g.lineWidth = 1.3; g.strokeStyle = rgba(lighten(c, 0.45), 0.95); g.stroke();
+    g.beginPath(); g.arc(cx, cy, 14.8, 0, TAU); g.lineWidth = 0.45; g.strokeStyle = rgba(lighten(c, 0.2), 0.6); g.stroke();
+    noGlow(P); g.restore();
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU;
+      g.beginPath(); g.arc(cx + Math.cos(a) * 16.4, cy + Math.sin(a) * 16.4, 0.5, 0, TAU);
+      g.fillStyle = rgba(lighten(c, 0.5), 0.8); g.fill();
+    }
+    // glyph
+    g.font = '17px "Segoe UI Symbol", "Noto Sans Symbols 2", "Noto Sans Symbols", "DejaVu Sans", serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.save(); glow(P, c, 7);
+    g.fillStyle = lighten(c, 0.75); g.fillText(def?.glyph || '?', cx, cy + 0.8);
+    noGlow(P); g.restore();
+    // a few crystals on the ledge
+    for (let i = 0; i < 5; i++) {
+      const x = 12 + R() * 76, y = cy + 23 + R() * 4, h = 3 + R() * 5, w = 1 + R() * 1.6;
+      poly(g, [[x - w, y], [x, y - h], [x + w, y]]);
+      g.fillStyle = rgba(lighten(c, 0.25 + R() * 0.3), 0.85); g.fill();
+    }
   },
 };
 
 /** Paint the full-bleed illustration for a card into (0, 0, w, h) of `g`. */
 export function paintCardArt(g, id, w, h) {
   const def = CARDS[id];
-  const th = ART_THEMES[id] || FALLBACK;
+  const th = ART_THEMES[id] || { ...FALLBACK, accent: RARITIES[def?.rarity || 'common'].color };
   const U = w / 100;
   const P = { g, R: rng(hashStr(id)), U, H: h / U, rc: RARITIES[def?.rarity || 'common'].color, cx: 50, cy: Math.min(50, (h / U) * 0.36) };
   g.save();

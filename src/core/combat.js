@@ -1,7 +1,8 @@
 // BEDROCK VAULT — damage resolution. OWNER: lead.
 // The single place where card modifiers turn into rock damage.
 //
-//   ctx.combat.swingImpact(origin, dir)  → called by the pickaxe at its impact frame.
+//   ctx.combat.swingImpact(origin, dir, { reach? })  → called by the pickaxe at its impact frame (reach: click-once
+//        mining reaches a little further than an aimed swing).
 //        returns { hit, damage, weak, crit, echo, veinShatter, point, normal }
 //   ctx.combat.machineHit(machine, baseDamage, point?, normal?) → called by machines.js each strike/tick.
 //        returns damage dealt (0 if the rock isn't damageable).
@@ -69,7 +70,7 @@ export function createCombat(ctx) {
     return dealt;
   }
 
-  function swingImpact(origin, dir) {
+  function swingImpact(origin, dir, { reach = PLAYER.reach } = {}) {
     state.stats.swings++;
     swingCounter++;
     const m = mods();
@@ -77,7 +78,7 @@ export function createCombat(ctx) {
       events.emit('player:impact', { hit: false });
       return { hit: false };
     }
-    const hit = ctx.rock.raycast(origin, dir, PLAYER.reach);
+    const hit = ctx.rock.raycast(origin, dir, reach);
     if (!hit) {
       events.emit('rock:miss', {});
       events.emit('player:impact', { hit: false });
@@ -107,7 +108,7 @@ export function createCombat(ctx) {
     }
     if (weak && state.rock.phase === 'intact') ctx.rock.relocateWeakSpot?.(hit.weakSpot);
     // Workshop pickaxe skill Gem Sense: a hit sometimes knocks loose a raw gem
-    const gc = pickSkillMods(state).gemChance;
+    const gc = pickSkillMods(state).gemChance + (m.gemChance || 0);   // + cards (Gem Loupe, Jeweller's Glass…)
     if (gc > 0 && Math.random() < gc) { try { ctx.progression?.rollGem?.('pickaxe', { chance: 1, point }); } catch { /* optional */ } }
     if (echo) pending.push({ t: 0.14, amount: dmg * m.echoMult, point, normal });
 

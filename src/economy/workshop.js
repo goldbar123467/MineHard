@@ -359,7 +359,7 @@ export function create(ctx) {
     const open = ctx.actions.partSocketOpen(type);
     const uid = state.machineParts?.[type];
     const card = uid != null ? state.cards.find((c) => c.uid === uid) : null;
-    if (!open) return el('div.bvw-socket', el('div.sl', '⚙'), el('div.tx', el('b', 'Opens at Lv 10. '), 'Machine cards (Overclock, Foreman, Shockwave, Heart of the Vault) slot in here and boost every machine of this type.'));
+    if (!open) return el('div.bvw-socket', el('div.sl', '⚙'), el('div.tx', el('b', 'Opens at Lv 10. '), 'Machine cards (any card with a machine effect — Overclock, Grease Can, Steam Valve, Clockwork Heart…) slot in here and boost every machine of this type.'));
     if (card) {
       const def = CARDS[card.id];
       return el('div.bvw-socket.full', el('div.sl', def.glyph || '⚙'),
@@ -367,7 +367,7 @@ export function create(ctx) {
         el('button.bv-btn', { dataset: { test: `workshop-unsocket-${type}` }, onclick: () => { const r = ctx.actions.unsocketPart(type); if (!r.ok) ctx.ui.toast(r.reason, 'bad'); panel.rerender(); } }, 'Take out'));
     }
     const parts = state.cards.filter((c) => cardIsPart(c.id) && !ctx.actions.socketOf(c.uid));
-    if (!parts.length) return el('div.bvw-socket', el('div.sl', '⚙'), el('div.tx', el('b', 'Empty socket. '), 'Machine cards from chests (Overclock, Foreman, Shockwave, Heart of the Vault) slot in here.'));
+    if (!parts.length) return el('div.bvw-socket', el('div.sl', '⚙'), el('div.tx', el('b', 'Empty socket. '), 'Machine cards from chests (any card with a machine effect — Overclock, Grease Can, Steam Valve, Clockwork Heart…) slot in here.'));
     return el('div.bvw-socket', el('div.sl', '⚙'), el('div.tx', el('b', 'Empty socket — '), 'pick a machine card to slot in:'),
       el('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } }, ...parts.map((c) => el('button.bv-btn.good', {
         dataset: { test: `workshop-socket-${type}-${c.id}` },

@@ -1,6 +1,8 @@
 // BEDROCK VAULT — shared balance data and layout constants.
 // OWNER: lead. Every module reads from here; nobody hard-codes balance numbers elsewhere.
 
+import { MORE_CARDS } from './cardCatalog.js';
+
 // The beta (v2) starts everyone fresh: a new key, so older saves are simply not read (and Save File refuses them).
 export const SAVE_KEY = 'bedrock-vault-beta-1';
 export const SAVE_VERSION = 2;
@@ -217,12 +219,14 @@ export const TIER_HP_MULT = 6;
  *  layer still pays the same), and Larry's crew builds 20× faster. Players never see this. */
 export const PACE_HP = (typeof location !== 'undefined' && /[?&]pace=quick\b/.test(location.search || '')) ? 0.1 : 1;
 
-/** Until the first machine sits on a pad, no rock has more HP than this, so the pickaxe alone can always break it.
- *  A layer keeps the HP it started with: placing a machine mid-layer doesn't raise it. */
+/** Until the first machine goes on a pad, no rock has more HP than this, so the pickaxe alone can always break it.
+ *  Crystal Cores are never capped. A layer keeps the HP it started with: placing a machine mid-layer doesn't raise
+ *  it. Once a machine has been placed (stats.firstMachineAt, kept through a New Vein) the cap is gone for good. */
 export const NO_MACHINE_HP_CAP = 3000;
-/** HP of a layer that starts now (L = layerDef(...)): capped while no machine is installed. */
+/** HP of a layer that starts now (L = layerDef(...)): capped until the first machine is placed. */
 export function layerStartHp(state, L) {
-  return state?.machines?.length ? L.hp : Math.min(L.hp, Math.round(NO_MACHINE_HP_CAP * PACE_HP));
+  const hadMachine = (state?.machines?.length || 0) > 0 || state?.stats?.firstMachineAt != null;
+  return hadMachine || L.isCore ? L.hp : Math.min(L.hp, Math.round(NO_MACHINE_HP_CAP * PACE_HP));
 }
 
 export const LAYERS = [
@@ -375,6 +379,8 @@ export function roman(n) {
 //   machineDamage multiply auto-miner damage
 //   shardMult     multiply ore shards gained from all damage
 //   goldMult      multiply chest gold
+//   gemChance     add chance (0..1) per pickaxe hit to knock loose a raw gem (total capped at 0.1)
+//   chestGems     add raw gems to every vault chest
 // ---------------------------------------------------------------------------
 export const RARITIES = {
   common:    { name: 'Common',    color: '#a9b4bf', value: 20,  upgradeCost: [200, 600] },
@@ -469,6 +475,8 @@ export const CARDS = {
     text: (v) => `+${pct(v.damageMult)} swing damage, ${v.weakSpots} extra weak spot${v.weakSpots > 1 ? 's' : ''} (×${v.weakMult}) — or, as a Machine Part, one machine type ${pct(v.machineSpeed)} faster.`,
   },
 };
+// …and the rest of the 100-card set (45 common · 30 rare · 20 epic · 5 legendary): src/core/cardCatalog.js
+Object.assign(CARDS, MORE_CARDS);
 
 export function ordinal(n) {
   const s = ['th', 'st', 'nd', 'rd'];
@@ -712,8 +720,8 @@ export function machineTypeStats(type, typeLevel) {
   const mult = machineLevelMult(typeLevel);
   return { ...st, damage: st.damage * mult, dps: (st.damage * mult) / st.cycle, levelMult: mult, stage: machineStage(typeLevel) };
 }
-/** Cards that work as MACHINE PARTS (they have an auto-miner effect). Overclock / Foreman are parts only. */
-export const PART_ONLY_CARDS = ['overclock', 'foreman'];
+/** Cards that work ONLY as Machine Parts: every level has nothing but auto-miner keys (Overclock, Foreman, Grease Can…). */
+export const PART_ONLY_CARDS = Object.keys(CARDS).filter((id) => CARDS[id].levels.every((l) => Object.keys(l).every((k) => k === 'machineSpeed' || k === 'machineDamage')));
 export function cardIsPart(id) { const L = CARDS[id]?.levels?.[0]; return !!L && (L.machineSpeed != null || L.machineDamage != null); }
 /** A socketed part's effect on its machine type → { speed, damage } (1 = none). */
 export function partEffect(state, type) {

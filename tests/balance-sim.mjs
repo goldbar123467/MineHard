@@ -219,7 +219,7 @@ function simulate(D, P, S, seed) {
     st.layer++;
     if (st.layer >= D.LAYERS.length) { st.layer = 0; st.tier++; }
     L = layerDef(D, st.tier, st.layer);
-    st.phase = 'intact'; st.hp = st.maxHp = st.machines.length ? L.hp : Math.min(L.hp, D.NO_MACHINE_HP_CAP ?? 3000); chest = null;   // layerStartHp
+    st.phase = 'intact'; st.hp = st.maxHp = st.machines.length || L.isCore ? L.hp : Math.min(L.hp, D.NO_MACHINE_HP_CAP ?? 3000); chest = null;   // layerStartHp
     riseUntil = t + 0.8;
     newLayerRec();
     checkUnlocks();

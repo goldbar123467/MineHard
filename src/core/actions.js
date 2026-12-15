@@ -20,6 +20,13 @@ export function createActions(ctx) {
   /** The machine type a card is socketed in as a Machine Part, or null. */
   const socketOf = (uid) => Object.keys(state.machineParts || {}).find((t) => state.machineParts[t] === uid) || null;
 
+  /** Equip-priority nudge for cards without a hand-set one: hitting harder beats loot. */
+  function autoBonus(id) {
+    const l = CARDS[id]?.levels?.[0] || {};
+    if ((l.damageMult || 1) >= 1.5 || l.weakSpots || l.veinShatter) return 2;
+    if (l.damageMult || l.swingSpeed || l.critChance || l.echoEvery) return 1;
+    return -1;   // shards / gold / gems only
+  }
   function stamp(key) {
     if (state.stats[key] == null) state.stats[key] = Math.round(state.stats.playTime * 10) / 10;
   }
@@ -104,7 +111,7 @@ export function createActions(ctx) {
     /** How good a card is to have equipped right now (rarity, level, and whether its effect applies yet). */
     cardScore(card) {
       const rank = { common: 1, rare: 2, epic: 3, legendary: 4 }[CARDS[card.id]?.rarity] || 0;
-      const bonus = { heavy_head: 3, fault_finder: 3, shockwave: 3, heart_of_vault: 5, lucky_strike: 2, echo_strike: 2, quick_grip: 1, motherlode: 0, prospector: -1 }[card.id] ?? 0;
+      const bonus = { heavy_head: 3, fault_finder: 3, shockwave: 3, heart_of_vault: 5, lucky_strike: 2, echo_strike: 2, quick_grip: 1, motherlode: 0, prospector: -1 }[card.id] ?? autoBonus(card.id);
       if (PART_ONLY_CARDS.includes(card.id) || socketOf(card.uid)) return -100;   // Machine Parts never go in your own slots
       return rank * 10 + card.level * 4 + bonus;
     },
