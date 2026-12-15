@@ -291,7 +291,7 @@ Levers in the code:
 | **2. Build Board + construction** | start with nothing; build each station | `state.stations {id: {level, buildingUntil}}`; Larry's tent + board (a Blender prop); a construction-site prop per station; stations hidden or replaced by sites until built; tunnels blocked by rubble until cleared; build timers that finish offline; celebration; tutorial chapters rewritten around the board; migration grandfathers stations for existing saves | new `src/world/buildBoard.js`, `forge.js`, `shop.js`, `fuser.js`, `workshop.js`, `oreLift.js`, `rooms.js` (tunnels), `undertown.js`, `tutorial/chain.js`, `objectives.js` |
 | **3. Pacing retune** | the game takes hours | new targets in the simulator; HP / shards / costs / ticket rate; chest rack + rock advancing offline; extend the simulator to builds, ore and gems | `tests/balance-sim.mjs`, `tests/lib/model.mjs`, `data.js`, `progression.js`, `idle.js`, `playtest.mjs` PACING |
 | **4. Synergy** | placement and the chain matter | neighbour auras + pairings; synergy lines and the placement preview; visible ore heaps and backlogs; a bottleneck hint on the board | `machines.js`, `machineModels*.js`, `business.js`, `oreLift.js`, `buildBoard.js` |
-| **5. Station levels + town** | the long tail | station levels 1–3 replace the scattered upgrades; Undertown buildings built in order by reputation; optional "New Vein" prestige later (trigger at +50–200% gain, keeps stations and decor) | `buildBoard.js`, `business.js`, `undertown.js`, `gacha/*` |
+| **5. Station levels + rank + New Vein** | the long tail | station levels 1–3 replace the scattered upgrades; Undertown buildings built in order by reputation; optional "New Vein" prestige later (trigger at +50–200% gain, keeps stations and decor) | `buildBoard.js`, `business.js`, `undertown.js`, `gacha/*` |
 | Quick wins (any time) | correctness | enforce the Ore Railway depth gate; Workshop ownership check; honest DPS; matching online/offline ore overflow; fix stale crew slots and docs | see §1.6 |
 
 **Save migration is the main risk.** Every phase needs a `state.version` bump and a migration: existing players keep their machines and gold, and get their stations already built.
@@ -317,6 +317,46 @@ Levers in the code:
   - Larry repeats the step if you idle
   - new tour steps: buy at the Workshop, then level up your Pistons
 - The playtest bot and the balance simulator follow the new rules.
+
+### Phases 2–5 status: shipped in the beta (v0.6 "Build It Up")
+
+**Phase 2 — Build Board.** A fresh vault starts with nothing but the rock and Larry's Build Board (B, by the spawn; a
+Blender prop). Every station starts as a construction site (stakes, rope, lumber; a scaffold while the crew works) and is
+built for shards / gold / gems with a timer that also runs while you are away. One build at a time. Station
+interactions and their hotkeys say "build me first" and open the board. Pads 2–4 are build sites; pad 1 comes with the
+Workshop. Tutorial chapter 1 is rebuilt around the board (build the Sell Counter → sell → Forge → upgrade → Workshop →
+buy → place). The Deep is the optional side station.
+
+**Phase 3 — Pacing.** Layer HP ×6 per tier step, much tougher layers (Layer 1 120 HP → Core 340k) and fewer shards per
+HP; the first Crystal Core takes about 45–75 minutes in the simulator. The rock's chest opens itself if your machines
+broke it while you weren't looking. `?pace=quick` divides rock HP and build times for testing.
+
+**Phase 4 — Synergy.** Machines help their neighbours round the ring of pads (nearest occupied pad each way, so building
+a pad never breaks a link). Sonic Resonators and Lodestone Cranes only reach their two neighbours, at ×2 strength.
+Eight pairings (Drill → Crusher +25% damage, Crusher → Sifter gems +50%, Blast Rig → Crane pull +50%, Laser → Piston,
+Piston → Drill, Resonator → Laser, Sifter → Blast Rig ore, Crane → Resonator). Glowing lines on the floor show the
+links (one merged mesh, rebuilt only when links change). The pad panel has a "Next door" section, placement buttons
+and the Workshop buy row preview the links, and each Workshop machine page lists its good neighbours. The Build Board
+lists "What's holding you back" (full lift, broken rock, machines waiting, dusty air, full pads, a station you can
+afford, no synergy).
+
+**Phase 5 — Station levels, Miner Rank, New Vein.**
+- Station levels 2 and 3 on the Build Board (crew time + gold + shards): Sell Counter (card gold +20 / +45%), Forge
+  (upgrade shards −15 / −30%), Workshop (machine damage +8 / +18%), Ore Lift (lift ×1.6 / ×2.5), Polishing Works
+  (−25 / −45% time), Gem Market (gem prices +15 / +30%). They feed one live `BONUS` table in data.js.
+- Miner Rank: XP from layers (more the deeper), cores, stations, levels, chests, pads and fish. +1% shards and card gold
+  per rank (max +60%). Kept for good.
+- New Vein (after a Crystal Core in this vein): earn Vein Stars = floor(√(gold this vein / 2500)), at least 1. Each
+  star is +10% shards, machine damage and card gold for good. Keeps stations and levels, pads, decor, charms, gear,
+  gems, crew, the business, the journal, the fish log and the rank; the rock (new seed), machines, machine levels,
+  gold, shards and cards start over, with the starter chest again.
+
+**Cozy HUD pass.** The quest card hides while the "Do this now" banner shows the same step; journal pages arrive as one
+quiet note (none during a guided step); at most 3 toasts (2 over a panel) and no duplicates; no empty card slots (one
+"Tab" pill when cards wait); the day clock only after the Undertown is restored, the lift meter only when it's half full;
+status chips share one stack; key hints leave after 3 minutes and while Larry talks; common gems your machines find go
+quietly into the bag; the rock bar no longer repeats the banner. Fixed: the waypoint label was stuck in the top-left
+corner (its first position was NaN).
 
 ---
 

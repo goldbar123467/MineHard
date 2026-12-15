@@ -5,7 +5,7 @@
 // Test hooks: polish-start-<bay>-<gemId>, polish-collect-<bay>, polish-collect-all, polish-unlock.
 
 import * as THREE from 'three';
-import { GEMS, POLISH, RARITIES } from '../core/data.js';
+import { GEMS, POLISH, RARITIES, BONUS } from '../core/data.js';
 import { el, injectStyle, fmt } from '../ui/dom.js';
 import { M } from '../world/mats.js';
 import { gemIcon, rarityChip, createGemModel } from './gemArt.js';
@@ -345,7 +345,7 @@ export function createPolishing(ctx) {
         for (const b of free) {
           acts.appendChild(el(`button.bv-btn${b === pref ? '.good' : ''}`, { 'data-test': `polish-start-${b}-${id}`, disabled: !canPay, onclick: () => {
             const r = ctx.actions.startPolish(b, id);
-            if (r.ok) ctx.ui.toast(`Bay ${b + 1}: polishing ${g.name} (${fmtTime(g.polishTime)})`, 'good'); // sound: audio 'polishStart'
+            if (r.ok) ctx.ui.toast(`Bay ${b + 1}: polishing ${g.name} (${fmtTime(Math.round(g.polishTime * BONUS.polish))})`, 'good'); // sound: audio 'polishStart'
             else ctx.ui.toast(r.reason, 'bad');
           } }, `Bay ${b + 1}`));
         }
@@ -354,7 +354,7 @@ export function createPolishing(ctx) {
           el('div.t1', g.name, rarityChip(g.rarity), el('span', { style: { color: 'var(--bv-muted)', fontWeight: 400, fontSize: '13px' } }, `×${n}`)),
           el('div.vals',
             el('span', 'Value ', el('b', `${g.raw}g`), ' → ', el('b', `${g.polished}g`), ' ', el('span.up', `+${g.polished - g.raw}g`)),
-            el('span.cost', 'Cost ', el('b', `${g.polishCost} ◆`), ` · ${fmtTime(g.polishTime)}`)),
+            el('span.cost', 'Cost ', el('b', `${g.polishCost} ◆`), ` · ${fmtTime(Math.round(g.polishTime * BONUS.polish))}`)),
           acts));
       }
       root.appendChild(list);

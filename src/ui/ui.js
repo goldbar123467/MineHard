@@ -138,8 +138,8 @@ export function createUI(ctx) {
       el('b', 'Click / hold'), el('span', 'Swing the pickaxe'),
       el('b', '', kbd('F')), el('span', 'Auto-swing on/off (no need to hold)'),
       el('b', '', kbd('V')), el('span', 'Inspect your pickaxe'),
-      el('b', '', kbd('K')), el('span', 'Machine Workshop — skill trees paid with gems'),
-      el('b', '', kbd('M')), el('span', 'Machine Fleet — every machine, upgrade all at once'),
+      el('b', '', kbd('B')), el('span', 'Larry\'s Build Board — build and improve stations, your Miner Rank'),
+      el('b', '', kbd('K')), el('span', 'Machine Workshop — buy, level up and tier up machines'),
       el('b', '', kbd('L')), el('span', 'Mining Journal — milestones with rewards'),
       el('b', '', kbd('P')), el('span', 'Photo mode — hide the HUD and the pickaxe'),
       el('b', '', kbd('E')), el('span', 'Interact — chest, forge, counter, pads'),
@@ -325,18 +325,23 @@ export function createUI(ctx) {
     if (e.code === 'Tab' || e.code === 'KeyI') { if (!e.repeat) ctx.cards?.openInventory?.(); }
     else if (e.code === 'KeyH' && !e.repeat) ctx.tutorial?.openGuide?.();
     else if (e.code === 'KeyG' && !e.repeat) ctx.gear?.openGear?.();
-    else if (e.code === 'KeyB' && !e.repeat) ctx.rails?.toggleBuild?.();     // track building (Undertown)
+    else if (e.code === 'KeyB' && !e.repeat) { if ((ctx.zones?.current ?? 'mine') === 'undertown') ctx.rails?.toggleBuild?.(); else ctx.stations?.open?.(); }   // track building (Undertown) · Larry's Build Board
     else if (e.code === 'KeyJ' && !e.repeat) ctx.tutorial?.openQuestLog?.(); // quest log
     else if (e.code === 'KeyK' && !e.repeat) ctx.workshop?.open?.('overview');   // Machine Workshop: the one place machines get stronger
   });
 
   // ------------------------------------------------------------------ feedback
   function toast(text, kind = 'info', duration = 2400) {
+    // cozy: the same message twice just stays up a little longer; never more than 3 at once
+    for (const o of toastBox.children) {
+      if (o.textContent === String(text) && !o.classList.contains('out')) { clearTimeout(o._bvT); o._bvT = setTimeout(() => fade(o), duration); return; }
+    }
     const t = el(`div.bv-toast.${kind}`, text);
     toastBox.appendChild(t);
-    while (toastBox.children.length > 5) toastBox.firstChild.remove();
-    setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 400); }, duration);
+    while (toastBox.children.length > (toastBox.classList.contains('top') ? 2 : 3)) toastBox.firstChild.remove();
+    t._bvT = setTimeout(() => fade(t), duration);
   }
+  function fade(t) { t.classList.add('out'); setTimeout(() => t.remove(), 400); }
 
   function banner(title, sub = '', { color, duration = 3200 } = {}) {
     bannerBox.innerHTML = '';

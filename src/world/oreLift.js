@@ -8,7 +8,7 @@
 //   ctx.oreLift.speed()  chain speed m/s (debug / tests)
 
 import * as THREE from 'three';
-import { LAYOUT, ORES, ROCK_ORE, layerDef } from '../core/data.js';
+import { LAYOUT, ORES, ROCK_ORE, layerDef, stationBuilt } from '../core/data.js';
 import { clamp, damp } from '../player/noise.js';
 
 const ANGLE = 90;          // degrees around the cave (same convention as the tunnels: 0 = behind the spawn)
@@ -112,7 +112,7 @@ export function create(ctx) {
 
   function update(dt) {
     const inMine = (ctx.zones?.current ?? 'mine') === 'mine';
-    root.visible = inMine;
+    root.visible = inMine && stationBuilt(state, 'oreLift');   // beta: built at Larry's Build Board
     t += dt;
     flowT += dt;
     if (flowT >= 1) { rate += (inst / flowT - rate) * (1 - Math.exp(-flowT / 6)); inst = 0; flowT = 0; }

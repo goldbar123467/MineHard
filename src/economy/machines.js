@@ -23,11 +23,11 @@ import { el, injectStyle } from '../ui/dom.js';
 import {
   LAYOUT, MACHINES, MACHINE_ORDER, machineStats, machineUnlocked, machineUnlockText, layerDef,
   padBuilt, padBuildable, machinePerk, machineSkillMods, TUNEUP, skillOwned, SKILL_MASTERY,
-  machineTypeLevel, machineTypeStats, partEffect, MACHINE_MAX_LEVEL,
+  machineTypeLevel, machineTypeStats, partEffect, MACHINE_MAX_LEVEL, machineSynergy, PAD_RING, BONUS,
 } from '../core/data.js';
 import {
   injectEconStyle, effectiveStats, machineMods, machineNumbers, machineArt, padMap, padName, typeLevelTag, num,
-  createGoldCounter, machineColor,
+  createGoldCounter, machineColor, synergyBlock, synergyPreviewText,
 } from './econ.js';
 
 const DROP_TIME = 0.5;      // s falling from above
@@ -153,6 +153,7 @@ export function create(ctx) {
 
   /** Make the 3D machines match state.machines (after load, or if anything drifted). */
   function sync() {
+    flushSynergy();
     const want = new Map(state.machines.filter(valid).map((m) => [m.uid, m]));
     for (const [uid, rec] of live) {
       const m = want.get(uid);
@@ -253,6 +254,88 @@ export function create(ctx) {
     if (rec.pop === 0) rec.model.object3D.scale.copy(rec.baseScale);
   }
 
+  // ------------------------------------------------------------------------- synergy links
+  // Machines that help each other (machineSynergy) are joined by a softly flowing line on the floor, following the
+  // ring of pads round the rock: cyan for pairings, warm gold for a Resonator's hum / a Crane's pull. One merged mesh,
+  // rebuilt only when the set of links changes.
+  const LINK_VS = `attribute vec3 color; varying vec2 vUv; varying vec3 vCol;
+    void main() { vUv = uv; vCol = color; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+  const LINK_FS = `uniform float uTime; varying vec2 vUv; varying vec3 vCol;
+    void main() {
+      float edge = 1.0 - abs(vUv.y - 0.5) * 2.0;
+      float flow = 0.45 + 0.55 * pow(0.5 + 0.5 * sin(vUv.x * 5.0 - uTime * 2.6), 3.0);
+      gl_FragColor = vec4(vCol * 1.5, smoothstep(0.0, 0.6, edge) * flow * 0.8);
+    }`;
+  let linkMesh = null, linkMat = null, linkSig = null;
+  function rebuildLinks() {
+    const pairs = new Map();   // "a-b" → { a, b, warm }
+    for (const m of state.machines) {
+      if (!valid(m)) continue;
+      for (const l of synergyOf(m).links) {
+        const a = Math.min(m.pad, l.pad), b = Math.max(m.pad, l.pad);
+        if (a === b) continue;
+        const k = `${a}-${b}`;
+        const warm = l.name === 'Hum' || l.name === 'Pull';
+        const prev = pairs.get(k);
+        pairs.set(k, { a, b, warm: prev ? prev.warm && warm : warm });
+      }
+    }
+    const sig = [...pairs.entries()].map(([k, v]) => `${k}${v.warm ? 'w' : 'c'}`).sort().join('|');
+    if (sig === linkSig) return;
+    linkSig = sig;
+    if (linkMesh) { linkMesh.geometry.dispose(); ctx.scene.remove(linkMesh); linkMesh = null; }
+    if (!pairs.size) return;
+    const pos = [], uv = [], col = [], idx = [];
+    const W = 0.2, Y = 0.12, padR = (LAYOUT.padRadius || 1.15) * 0.92;
+    const cool = new THREE.Color('#7fd4ff'), warmC = new THREE.Color('#ffc861');
+    for (const { a, b, warm } of pairs.values()) {
+      const A = LAYOUT.pads[a], B = LAYOUT.pads[b];
+      const ra = Math.hypot(A.x, A.z), rb = Math.hypot(B.x, B.z);
+      const ta = Math.atan2(A.z, A.x);
+      // go round the ring the way the link was found: the side with no machine between a and b
+      const occ = new Set(state.machines.filter(valid).map((m) => m.pad));
+      const n = PAD_RING.length, ka = PAD_RING.indexOf(a);
+      let up = false;
+      for (let s2 = 1; s2 < n; s2++) { const j = PAD_RING[(ka + s2) % n]; if (occ.has(j)) { up = j === b; break; } }
+      let d = Math.atan2(B.z, B.x) - ta;
+      if (up) { while (d <= 0) d += Math.PI * 2; } else { while (d >= 0) d -= Math.PI * 2; }
+      const t0 = padR / ra, t1 = Math.abs(d) - padR / rb;
+      if (t1 <= t0) continue;
+      const len = (t1 - t0) * (ra + rb) / 2;
+      const segs = Math.max(4, Math.ceil(len / 0.22));
+      const c = warm ? warmC : cool;
+      const base = pos.length / 3;
+      for (let k = 0; k <= segs; k++) {
+        const f = k / segs, ang = ta + Math.sign(d) * (t0 + (t1 - t0) * f), r = ra + (rb - ra) * f;
+        const cx = Math.cos(ang), cz = Math.sin(ang);
+        pos.push(cx * (r - W / 2), Y, cz * (r - W / 2), cx * (r + W / 2), Y, cz * (r + W / 2));
+        uv.push(f * len, 0, f * len, 1);
+        col.push(c.r, c.g, c.b, c.r, c.g, c.b);
+        if (k < segs) { const i = base + k * 2; idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2); }
+      }
+    }
+    if (!idx.length) return;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(idx);
+    g.computeBoundingSphere();
+    if (!linkMat) {
+      linkMat = new THREE.ShaderMaterial({
+        uniforms: { uTime: { value: 0 } }, vertexShader: LINK_VS, fragmentShader: LINK_FS,
+        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      });
+    }
+    linkMesh = new THREE.Mesh(g, linkMat);
+    linkMesh.name = 'machine-synergy-links';
+    linkMesh.renderOrder = 4;
+    ctx.scene.add(linkMesh);
+  }
+  /** Which pads are linked now → ["0-4", …] (tests / debug). */
+  const linkPairs = () => (linkSig ? linkSig.split('|').filter(Boolean).map((x) => x.slice(0, -1)) : []);
+
   // ------------------------------------------------------------------------- pad beacons ("glowing pads")
 
   const columnVS = `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
@@ -342,9 +425,12 @@ export function create(ctx) {
     const mods = machineMods(ctx);
     let canHit = false;
     try { canHit = !!ctx.combat?.canDamage?.(); } catch { canHit = false; }
-    const aura = resonatorAura();
+    synT -= dt;
+    if (synT <= 0) { synT = 0.5; synCache.clear(); rebuildLinks(); }
+    if (linkMat) linkMat.uniforms.uTime.value = clock;
     for (const rec of live.values()) {
       const m = rec.machine;
+      const syn = synergyOf(m);                             // neighbour synergies (hum, pairings)
       if (rec.deploy >= 0) animateDeploy(rec, dt);
       animatePop(rec, dt);
       const deploying = rec.deploy >= 0;
@@ -355,7 +441,7 @@ export function create(ctx) {
       // percussive maintenance: a whacked machine runs faster for a while
       if (rec.boost > 0) rec.boost = Math.max(0, rec.boost - dt);
       if (rec.boostCd > 0) rec.boostCd = Math.max(0, rec.boostCd - dt);
-      const cycle = st.cycle / mods.speed / part.speed / (1 + sk.speed) / (rec.boost > 0 ? 1 + TUNEUP.speed : 1);
+      const cycle = st.cycle / mods.speed / part.speed / (1 + sk.speed) / (1 + syn.speed) / (rec.boost > 0 ? 1 + TUNEUP.speed : 1);
       // Mastery: Hot Bit (drill) — damage climbs while it cuts without a break
       if (sk.mastery?.heat) rec.heat = active ? Math.min(sk.mastery.heatMax, (rec.heat || 0) + sk.mastery.heat * dt) : 0;
       // Mastery: Aftershock (piston) — the echo of the last blow lands a moment later
@@ -383,13 +469,13 @@ export function create(ctx) {
           try {
             // a Miner assigned to this pad (Bunkhouse) adds their bonus
             const crew = 1 + (ctx.actions.crewBonus?.('pad', m.pad) || 0);
-            const hum = m.type === 'resonator' ? 1 : 1 + aura;          // a Resonator's hum boosts the OTHER machines
-            const skill = (1 + sk.damage) * (1 + (rec.heat || 0)) * part.damage;
+            const hum = (1 + syn.hum) * (1 + syn.damage);               // neighbours: a Resonator's hum + pairings
+            const skill = (1 + sk.damage) * (1 + (rec.heat || 0)) * part.damage * BONUS.machine;   // + Workshop level, Vein Stars
             if (ctx.combat.canDamage()) dealt = ctx.combat.machineHit(m, st.damage * hits * crew * hum * skill, rec.target.clone(), rec.normal.clone()) || 0;
             if (dealt > 0 && sk.mastery?.echo) { rec.echoT = 0.28; rec.echoDmg = dealt * sk.mastery.echo; }
             // Gem Sifter: every sift has its own chance to turn up a raw gem from the rubble (Gemologist: more + rarer)
             if (m.type === 'sifter' && st.gem > 0) {
-              const ch = st.gem * (sk.mastery?.gemMult || 1);
+              const ch = st.gem * (sk.mastery?.gemMult || 1) * (1 + syn.gem);   // Fresh gravel: a Crusher next door
               for (let k = 0; k < hits; k++) if (ctx.progression?.rollGem?.('sifter', { chance: ch, luck: sk.mastery?.luck || 0, point: rec.target.clone() })) rec.model.gemFound?.();
             }
           } catch (err) {
@@ -565,31 +651,31 @@ export function create(ctx) {
   // ------------------------------------------------------------------------- queries
 
   function list() {
-    const mods = machineMods(ctx);
-    const aura = resonatorAura();
     return state.machines.filter(valid).map((m) => {
       const rec = live.get(m.uid);
-      const e = machineNumbers(ctx, m, { aura, boost: rec?.boost || 0 });
+      const e = machineNumbers(ctx, m, { boost: rec?.boost || 0, syn: synergyOf(m) });
       return {
         uid: m.uid, type: m.type, name: MACHINES[m.type]?.name || m.type, level: m.level, typeLevel: e.level, pad: m.pad,
-        damage: e.damage, cycle: e.cycle, dps: e.dps, hum: e.hum, crew: e.crew, gem: e.base.gem || 0,
+        damage: e.damage, cycle: e.cycle, dps: e.dps, hum: e.hum, crew: e.crew, gem: e.base.gem || 0, syn: e.syn,
         active: !!rec?.active, deploying: !!rec && rec.deploy >= 0, progress: rec?.t ?? 0,
         dealt: sessionDealt.get(m.uid) || 0, boost: rec?.boost || 0, boostCd: rec?.boostCd || 0,
       };
     });
   }
-  /** Sonic Resonators: summed hum bonus for the other machines (each installed resonator adds its level's aura). */
-  function resonatorAura() {
-    let a = 0;
-    for (const m of state.machines) if (m.type === 'resonator' && valid(m)) a += machineStats(m.type, m.level).aura || 0;
-    return a * (machineSkillMods(state, 'resonator').mastery?.auraMult || 1);   // Perfect Pitch
+  /** Neighbour synergies for one placed machine (cached for half a second; cleared when machines change). */
+  const synCache = new Map();
+  let synT = 0;
+  function synergyOf(m) {
+    if (!m) return machineSynergy(state, m);
+    let v = synCache.get(m.uid);
+    if (!v) { v = machineSynergy(state, m); synCache.set(m.uid, v); }
+    return v;
   }
-  /** Lodestone Cranes: summed ore bonus for every machine's ore (each installed crane adds its level's pull). */
-  function magnetAura() {
-    let a = 0;
-    for (const m of state.machines) if (m.type === 'magnet' && valid(m)) a += machineStats(m.type, m.level).ore || 0;
-    return a * (machineSkillMods(state, 'magnet').mastery?.oreAuraMult || 1);   // Supercharged Coil
-  }
+  const flushSynergy = () => { synCache.clear(); synT = 0; };
+  /** Legacy: the old cave-wide hum. Resonators now hum only for their neighbours (machineSynergy). */
+  function resonatorAura() { return 0; }
+  /** Ore bonus for machine `m`'s ore: Cranes next door (and its own pull) + pairings. No machine → 0. */
+  function magnetAura(m) { if (!m) return 0; const s = synergyOf(m); return s.pull + s.ore; }
   const totalDps = () => list().reduce((s, m) => s + m.dps, 0);
   const activeDps = () => list().reduce((s, m) => s + (m.active ? m.dps : 0), 0);
 
@@ -682,7 +768,7 @@ export function create(ctx) {
   function renderMachine(main, m) {
     const def = MACHINES[m.type];
     const rec = live.get(m.uid);
-    const n = machineNumbers(ctx, m, { aura: resonatorAura(), boost: rec?.boost || 0 });
+    const n = machineNumbers(ctx, m, { boost: rec?.boost || 0, syn: synergyOf(m) });
     const L = machineTypeLevel(state, m.type);
     const s = statusEls();
     const dealt = el('div.bvm-dealt', '');
@@ -701,8 +787,11 @@ export function create(ctx) {
       el('div.bvm-sec', 'Right now'),
       el('div.bvm-now',
         el('span', 'Each hit ', el('b', num.dmg(n.damage))), ' · ', el('span', 'every ', el('b', num.cycle(n.cycle))), ' · ', el('span', el('b', num.dps(n.dps)), ' damage/s'),
-        n.crew ? el('span.bve-hint', ` · crew +${Math.round(n.crew * 100)}%`) : null, n.hum ? el('span.bve-hint', ` · resonator hum +${Math.round(n.hum * 100)}%`) : null),
+        n.crew ? el('span.bve-hint', ` · crew +${Math.round(n.crew * 100)}%`) : null, n.hum ? el('span.bve-hint', ` · resonator hum +${Math.round(n.hum * 100)}%`) : null,
+        n.pair ? el('span.bve-hint', ` · neighbours +${Math.round(n.pair * 100)}%`) : null),
       machinePerk(m.type, m.level) ? el('div.bve-perk', '★ ', machinePerk(m.type, m.level)) : null,
+      el('div.bvm-sec', 'Next door'),
+      synergyBlock(ctx, m),
       el('div.bvm-sec', 'Make it stronger'),
       el('div.bve-hint', `Levels, tier-ups and parts all live in the Machine Workshop. Every ${def.name} shares one level (Lv ${L} of ${MACHINE_MAX_LEVEL}).`),
       el('div', { style: { marginTop: '10px', display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' } },
@@ -721,10 +810,15 @@ export function create(ctx) {
       'Machines strike the rock on their own — while you mine, forge or shop. You buy them, level them and tier them up at the Machine Workshop.'));
     if (types.length) {
       main.appendChild(el('div.bvm-sec', 'Ready to place'));
-      main.appendChild(el('div.bvm-stock', ...types.map((t) => el('button.bv-btn.good', {
-        dataset: { test: `pad-place-${t}` },
-        onclick: () => { const r = placeFromStock(t, pad); if (r.ok) panel.close(); },
-      }, `Place ${MACHINES[t].name}`, stockCount(t) > 1 ? el('span.bve-btn-cost', `×${stockCount(t)}`) : null))));
+      main.appendChild(el('div.bvm-stock', ...types.map((t) => {
+        const prev = synergyPreviewText(state, t, pad);
+        return el('div', { style: { display: 'flex', flexDirection: 'column', gap: '2px' } },
+          el('button.bv-btn.good', {
+            dataset: { test: `pad-place-${t}` },
+            onclick: () => { const r = placeFromStock(t, pad); if (r.ok) panel.close(); },
+          }, `Place ${MACHINES[t].name}`, stockCount(t) > 1 ? el('span.bve-btn-cost', `×${stockCount(t)}`) : null),
+          prev ? el('div.bve-syn-prev', `🔗 ${prev}`) : null);
+      })));
     }
     main.appendChild(el('div.bvm-sec', 'Choose a machine for this pad'));
     main.appendChild(el('button.bv-btn.good', { dataset: { test: `pad-open-workshop-${pad}` }, style: { fontSize: '15px', padding: '8px 16px' },
@@ -740,7 +834,7 @@ export function create(ctx) {
     let text, cls;
     if (rec.deploy >= 0) { text = 'Installing…'; cls = 'idle'; }
     else if (rec.active && rec.boost > 0) { text = `Tuned up! Running ${Math.round(TUNEUP.speed * 100)}% faster — ${Math.ceil(rec.boost)} s left`; cls = 'on'; }
-    else if (rec.active) { text = `Working — strikes every ${num.cycle(machineNumbers(ctx, rec.machine, { aura: resonatorAura() }).cycle)}${rec.boostCd <= 0 ? ' · give it a whack for a burst' : ''}`; cls = 'on'; }
+    else if (rec.active) { text = `Working — strikes every ${num.cycle(machineNumbers(ctx, rec.machine, { syn: synergyOf(rec.machine) }).cycle)}${rec.boostCd <= 0 ? ' · give it a whack for a burst' : ''}`; cls = 'on'; }
     else if (state.rock.phase !== 'intact') { text = 'Idle — rock broken, waiting for the next layer'; cls = 'idle'; }
     else { text = 'Idle — the next layer is rising'; cls = 'idle'; }
     if (force || pl.text.textContent !== text) {
@@ -796,7 +890,7 @@ export function create(ctx) {
   events.on('rock:layerStart', () => { for (const rec of live.values()) rec.aimT = 0; });
 
   return {
-    start, update, openPad, list, totalDps, activeDps, resonatorAura, magnetAura, pick, whack,
+    start, update, openPad, list, totalDps, activeDps, resonatorAura, magnetAura, synergyOf, flushSynergy, linkPairs, pick, whack,
     effectiveStats: (type, level) => effectiveStats(ctx, type, level),
     padPrompt,
   };

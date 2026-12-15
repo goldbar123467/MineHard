@@ -34,6 +34,7 @@ export function normalizeData(d) {
     TIER_HP_MULT: d.TIER_HP_MULT, EQUIP_SLOTS: d.EQUIP_SLOTS, MAX_CARD_LEVEL: d.MAX_CARD_LEVEL,
     MAX_MACHINE_LEVEL: d.MAX_MACHINE_LEVEL, LEVEL_VALUE_MULT: d.LEVEL_VALUE_MULT, LAYOUT: d.LAYOUT,
     VEIN_SHATTER_THRESHOLD: d.VEIN_SHATTER_THRESHOLD,
+    STATIONS: d.STATIONS,   // beta: stations are built at Larry's Build Board
   };
   const D = JSON.parse(JSON.stringify(pick));
   D.VEINS_PER_LAYER ??= 4;
@@ -226,10 +227,10 @@ export function duplicateCards(cards, equipped) {
  * Pads are permanent (no scrap/replace), so a sensible player keeps room for better machines: every type except the
  * last in MACHINE_ORDER is capped at `lowTierCap` pads (default 2), and lower tiers never take the last free pad.
  */
-export function planMachine(D, { machines, tier, layer, mods, freePads, maxCost = Infinity, lowTierCap = 2, typeLevels = null }) {
+export function planMachine(D, { machines, tier, layer, mods, freePads, maxCost = Infinity, lowTierCap = 2, typeLevels = null, padCount = null }) {
   const k = mods.machineSpeed * mods.machineDamage;
   const order = D.MACHINE_ORDER;
-  const pads = (D.LAYOUT?.pads || []).filter((p) => !p.cost).length || 4;   // build-site pads (cost) aren't free
+  const pads = padCount ?? (D.STATIONS ? (D.LAYOUT?.pads || []).length : (D.LAYOUT?.pads || []).filter((p) => !p.cost).length || 4);   // beta: pads are built over time
   // 1. a free pad and an affordable machine: buy the strongest one (players buy the shiniest machine they can afford)
   let buy = null;
   if (freePads > 0) {

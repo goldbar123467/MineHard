@@ -27,6 +27,8 @@ const ENTRIES = [
   { id: 'swings_1k', ch: 'mining', name: 'Sore shoulders', text: 'Swing your pickaxe 1,000 times.', need: 1000, read: (c) => c.state.stats.swings, reward: { shards: 400 } },
   { id: 'damage_100k', ch: 'mining', name: 'Rockbreaker', text: 'Deal 100,000 damage to the rock (you + machines).', need: 100000, read: (c) => c.state.stats.damageDealt, reward: { shards: 2500 } },
   { id: 'seams_5', ch: 'mining', name: 'Gold fever', text: 'Strike 5 rich seams before they fade.', need: 5, read: (c) => J(c).counts.seams, reward: { gem: 'epic' } },
+  { id: 'build_3', ch: 'town', name: 'Hard hats on', text: 'Build 3 stations at Larry\'s Build Board.', need: 3, read: (c) => Object.values(c.state.stations || {}).filter((x) => x.built).length, reward: { gold: 200 } },
+  { id: 'build_8', ch: 'town', name: 'Master builder', text: 'Build 8 stations at Larry\'s Build Board.', need: 8, read: (c) => Object.values(c.state.stations || {}).filter((x) => x.built).length, reward: { gold: 2500, gem: 'rare' } },
   { id: 'machine_1', ch: 'machines', name: 'Helping hands', text: 'Place your first machine on a pad.', need: 1, read: (c) => c.state.machines.length, reward: { gold: 100 } },
   { id: 'machines_4', ch: 'machines', name: 'A busy pit', text: 'Run 4 machines at once.', need: 4, read: (c) => c.state.machines.length, reward: { gold: 800 } },
   { id: 'pad_built', ch: 'machines', name: 'Breaking ground', text: 'Build a new machine pad at a build site.', need: 1, read: (c) => (c.state.padsBuilt || []).length, reward: { shards: 600 } },
@@ -95,6 +97,8 @@ const CSS = `
 #bv-journal-badge { position: absolute; left: 16px; top: 168px; display: none; gap: 6px; align-items: center; padding: 4px 10px; font-size: 12.5px;
   font-family: var(--bv-font, system-ui, sans-serif); background: rgba(12,10,9,0.72); border-left: 2px solid #ffd27a; color: #ffe2a8; text-shadow: 0 1px 3px #000; pointer-events: none; }
 #bv-journal-badge.on { display: flex; }
+#bv-res #bv-journal-badge { position: static; width: max-content; }
+#bv-journal-badge .k { font-size: 10px; font-weight: 800; padding: 0 5px; border: 1px solid rgba(255,226,168,0.45); border-bottom-width: 2px; border-radius: 3px; }
 `;
 
 export function create(ctx) {
@@ -115,6 +119,7 @@ export function create(ctx) {
   events.on('charm:bought', () => bump('charms'));
   events.on('decor:bought', () => check());
   events.on('fishing:caught', () => check());
+  events.on('station:built', () => check());
   events.on('cat:wardrobe', () => check());
   events.on('services:bought', () => check());
   events.on('contract:completed', () => bump('contracts'));
@@ -132,24 +137,29 @@ export function create(ctx) {
 
   // ---- completion toasts (once each) + HUD badge
   const badge = el('div', { id: 'bv-journal-badge' });
-  const attach = () => { const hud = document.getElementById('bv-hud'); if (hud && badge.parentNode !== hud) hud.appendChild(badge); };
+  const attach = () => { const host = document.getElementById('bv-res') || document.getElementById('bv-hud'); if (host && badge.parentNode !== host) host.appendChild(badge); };   // flows under gold / shards
   events.on('game:start', attach); setTimeout(attach, 0);
   let badgeN = -1, started = false;
   events.on('game:start', () => { started = true; for (const e of ENTRIES) if (progress(e.id).done) J(ctx).seen[e.id] = true; check(); });
   function check() {
     if (!started) return;
     const j = J(ctx);
+    const fresh = [];
     for (const e of ENTRIES) {
       if (j.seen[e.id] || !progress(e.id).done) continue;
       j.seen[e.id] = true;
-      ctx.ui?.toast?.(`Journal: “${e.name}” done — press L to claim your reward`, 'gold', 3600);
-      try { ctx.audio?.play?.('seam', {}); } catch { /* optional */ }
+      fresh.push(e);
     }
+    // cozy: one quiet note for a batch (and none while Larry is walking you through a step — the badge is enough)
+    if (fresh.length && !document.body.classList.contains('bv-guided')) {
+      ctx.ui?.toast?.(fresh.length === 1 ? `📖 Journal: “${fresh[0].name}” — claim it with L` : `📖 ${fresh.length} journal pages done — claim them with L`, 'gold', 3200);
+    }
+    if (fresh.length) { try { ctx.audio?.play?.('seam', {}); } catch { /* optional */ } }
     const n = unclaimed().length;
     if (n !== badgeN) {
       badgeN = n;
       badge.classList.toggle('on', n > 0);
-      badge.replaceChildren(el('span', '📖'), el('span', `${n} journal reward${n > 1 ? 's' : ''} to claim (L)`));
+      badge.replaceChildren(el('span', '📖'), el('span', `${n} to claim`), el('span.k', 'L'));
     }
   }
 

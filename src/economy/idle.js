@@ -8,13 +8,13 @@
 //   ctx.idle.preview(seconds) → { credited, shards, ore, oreId, toLift, over, gold, dps } | null (no machines / too short)
 //   ctx.idle.rate()           → { shardsPerMin, orePerMin } at full (online) speed — for the HUD
 // Events: idle:credited { …report }.
-import { IDLE, ORES, ROCK_ORE, ORE_ECON, MACHINES, GEMS, layerDef } from '../core/data.js';
+import { IDLE, ORES, ROCK_ORE, ORE_ECON, MACHINES, GEMS, layerDef, stationBuilt, BONUS } from '../core/data.js';
 
 export function create(ctx) {
   const { state, events } = ctx;
   let started = false, pending = null, hiddenAt = 0;
 
-  const shardMult = () => { try { return ctx.cards?.getModifiers?.()?.shardMult ?? 1; } catch { return 1; } };
+  const shardMult = () => { try { return (ctx.cards?.getModifiers?.()?.shardMult ?? 1) * BONUS.shards; } catch { return BONUS.shards; } };   // + Vein Stars, Miner Rank
   const dps = () => { try { return ctx.machines?.totalDps?.() || 0; } catch { return 0; } };
 
   function preview(seconds) {
@@ -28,11 +28,13 @@ export function create(ctx) {
     let list = [];
     try { list = ctx.machines?.list?.() || []; } catch { list = []; }
     for (const m of list) {
-      oreDmg += m.dps * work * (m.type === 'crusher' ? (MACHINES.crusher?.oreMult || 1) : 1);
-      if (m.type === 'sifter' && m.gem > 0) gemsExpected += (work / m.cycle) * m.gem;
+      const syn = m.syn || { pull: 0, ore: 0, gem: 0 };   // neighbour synergies (Cranes next door, pairings)
+      oreDmg += m.dps * work * (m.type === 'crusher' ? (MACHINES.crusher?.oreMult || 1) : 1) * (1 + syn.pull + syn.ore);
+      if (m.type === 'sifter' && m.gem > 0) gemsExpected += (work / m.cycle) * m.gem * (1 + syn.gem);
     }
     if (!list.length) oreDmg = dmg;
-    oreDmg *= (1 + (ctx.machines?.magnetAura?.() || 0)) * (ctx.oreRail?.oreMult?.() || 1);   // Lodestone Cranes + Ore Railway
+    oreDmg *= (ctx.oreRail?.oreMult?.() || 1);   // Ore Railway
+    if (!stationBuilt(ctx.state, 'oreLift')) oreDmg = 0;   // beta: no Ore Lift, no ore
     const L = layerDef(state.rock.tier, state.rock.layer);
     const shards = Math.floor(dmg * L.shardsPerHp * shardMult());
     const oreId = ROCK_ORE[L.typeKey] || 'copper';

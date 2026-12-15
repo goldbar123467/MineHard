@@ -193,7 +193,7 @@ export function create(ctx) {
   color: var(--bv-text, #eee); pointer-events: none; }
 #bv-purr.on { display: flex; } #bv-purr .m { color: #ffb6c9; font-variant-numeric: tabular-nums; }`);
   const chip = el('div', { id: 'bv-purr' });
-  const attach = () => { const hud = document.getElementById('bv-hud'); if (hud && chip.parentNode !== hud) hud.appendChild(chip); };
+  const attach = () => { const hud = document.getElementById('bv-status') || document.getElementById('bv-hud'); if (hud && chip.parentNode !== hud) hud.appendChild(chip); };   // cozy HUD: one status stack
   events.on('game:start', attach);
   setTimeout(attach, 0);
   let chipKey = '';

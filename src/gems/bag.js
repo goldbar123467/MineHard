@@ -83,7 +83,7 @@ export function createGemHud(ctx, { bayState, fmtTime }) {
   pol.append(polIcon, polText, polBar);
   const bag = el('div.bv-gh', { style: { '--hc': '#c061ff' } });
   root.append(pol, bag);
-  ctx.events.on('game:start', () => root.classList.remove('prestart'));
+  ctx.events.on('game:start', () => { root.classList.remove('prestart'); const s = document.getElementById('bv-status'); if (s && root.parentNode !== s) s.appendChild(root); });   // cozy HUD: one status stack
 
   let lastPol = '', lastBag = '', iconKey = '';
   let t = 0;

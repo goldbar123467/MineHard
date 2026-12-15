@@ -4,7 +4,7 @@
 // the per-frame path allocates nothing.
 
 import { el, injectStyle } from '../ui/dom.js';
-import { ORES, DAY, CLIENTS, GACHA } from '../core/data.js';
+import { ORES, DAY, CLIENTS, GACHA, stationBuilt } from '../core/data.js';
 import { sourceInfo, sum } from './ledger.js';
 import { contractTitle } from './contracts.js';
 
@@ -34,6 +34,7 @@ const CSS = `
 .bvb-chip.lift.full { --cc: #ffb347; background: linear-gradient(90deg, rgba(60,34,8,0.85), rgba(40,24,8,0.4) 82%, transparent); }
 .bvb-chip.lift.full .t { color: #ffd59a; }
 .bvb-chip.lift.pop .t { color: #ffe0b0; }
+.bvb-chip.hide { display: none !important; }
 .bvb-chip.ev { --cc: #ffd25e; display: none; }
 .bvb-chip.ev.on { display: flex; }
 .bvb-chip.ev.down { --cc: #8fb8ff; }
@@ -162,6 +163,7 @@ export function createHud(ctx, sys) {
 
   function hideCard() { eod.classList.remove('on'); eodOn = false; }
   function dayEnded(entry, extra) {
+    if (!stationBuilt(state, 'town')) return;   // no End of Day card before the business exists
     const card = { entry, extra };
     if (ctx.ui.isPanelOpen?.() || !ctx.ui.isStarted?.()) { queued = card; return; }
     showCard(card);
@@ -241,7 +243,21 @@ export function createHud(ctx, sys) {
   void GACHA;
 
   // ------------------------------------------------------------------------------------------ frame
+  // cozy HUD: the day clock only once the Undertown is restored (it only matters for the business); the lift chip only
+  // when the Mine Lift is half full or more (or you are in the Undertown hauling it)
+  let visT = 0, clockOn = null, liftOn = null;
+  function syncVisible() {
+    const town = stationBuilt(state, 'town');
+    const zone = ctx.zones?.current ?? 'mine';
+    let fill = 0;
+    try { const c = sys.liftCap(); fill = c > 0 ? sys.liftTotal() / c : 0; } catch { fill = 0; }
+    const c = town, l = stationBuilt(state, 'oreLift') && (fill >= 0.5 || zone === 'undertown');
+    if (c !== clockOn) { clockOn = c; clockChip.classList.toggle('hide', !c); }
+    if (l !== liftOn) { liftOn = l; liftChip.classList.toggle('hide', !l); }
+  }
   function update(dt) {
+    visT -= dt;
+    if (visT <= 0) { visT = 0.5; syncVisible(); }
     writeClock();
     liftT += dt;
     if ((liftDirty && liftT >= 0.25) || liftT >= 1) { liftDirty = false; liftT = 0; writeLift(); }

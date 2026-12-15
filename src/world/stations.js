@@ -3,7 +3,7 @@
 // lights and the animated bits (coals, flames, embers, pad rings). OWNER: agent 5.
 
 import * as THREE from 'three';
-import { LAYOUT } from '../core/data.js';
+import { LAYOUT, stationBuilt } from '../core/data.js';
 import { M } from './mats.js';
 import { merge } from './props.js';
 import { rng, fieldstoneTextures, treadTextures, hazardTexture, signTextures, awningTexture, softSprite } from './tex.js';
@@ -298,18 +298,29 @@ function buildSign(text, opts) {
  * Build every station at its LAYOUT position. Returns handles for animation (lights are created by the caller
  * through `addLight(kind, light)` so the lighting rig can flicker/tint them).
  */
+export { buildSign };
 export function buildStations(ctx, root, addLight) {
   const swap = (name, group) => { try { const p = ctx.assets?.swapIn?.(name, group); p?.catch?.(() => {}); return p; } catch { return null; } };
   const out = { pads: [], ticking: [] };
 
+  // beta: a station that isn't built yet starts hidden (so it stays out of the static batch and can appear later);
+  // its construction site is drawn by src/world/buildBoard.js. Lights stay outside (the light count never changes).
+  const holderFor = (id) => {
+    const h = new THREE.Group(); h.name = `station-${id}`;
+    h.visible = stationBuilt(ctx.state, id);
+    return h;
+  };
+
   // ---- forge
   {
     const L = LAYOUT.forge;
+    const holder = holderFor('forge');
+    root.add(holder);
     const base = new THREE.Group(); base.position.set(L.x, 0, L.z); base.rotation.y = L.facing;
     const f = buildForge();
     base.add(f.group);
     base.add(blobShadow(3.6, 2.6, 0.7));
-    root.add(base);
+    holder.add(base);
     const fswap = swap('forge', f.group);
     fswap?.then?.((ok) => { if (!ok) return; f.group.traverse((o) => { if (o.isMesh && o.material?.name?.startsWith?.('Emissive_')) f.glbCoals.push(o.material); }); });
     base.updateMatrixWorld(true);
@@ -318,24 +329,24 @@ export function buildStations(ctx, root, addLight) {
     const ceil = ceilingAt(top.x, top.z) + 0.4;
     const len = Math.max(1, ceil - top.y);
     const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, len, 14, 1, true), M.darkIron());
-    pipe.position.set(top.x, top.y + len / 2, top.z); root.add(pipe);
+    pipe.position.set(top.x, top.y + len / 2, top.z); holder.add(pipe);
     const bands = []; for (let y = 1.2; y < len; y += 1.6) bands.push([new THREE.CylinderGeometry(0.2, 0.2, 0.08, 14), T(0, -len / 2 + y, 0)]);
-    if (bands.length) { const b = new THREE.Mesh(merge(bands), M.rust()); b.position.copy(pipe.position); root.add(b); }
+    if (bands.length) { const b = new THREE.Mesh(merge(bands), M.rust()); b.position.copy(pipe.position); holder.add(b); }
     // sign hanging in front of the chimney pipe from an iron bracket
     const sign = buildSign('FORGE', { glyph: '⚒', sub: 'UPGRADE CARDS WITH ORE SHARDS', color: '#ffb066', width: 2.5 });
     const signAt = new THREE.Vector3(-0.25, 3.32, 0.34).applyMatrix4(base.matrixWorld);
     sign.group.position.copy(signAt);
     sign.group.rotation.y = L.facing + 0.3;
-    root.add(sign.group);
+    holder.add(sign.group);
     const brk = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.4), M.darkIron());
     brk.position.set((top.x + signAt.x) / 2, 3.32 + sign.height / 2 + 0.5, (top.z + signAt.z) / 2); brk.lookAt(top.x, brk.position.y, top.z);
     brk.scale.z = Math.max(0.5, top.distanceTo(new THREE.Vector3(signAt.x, top.y, signAt.z)) / 0.4);
-    root.add(brk);
+    holder.add(brk);
     const light = new THREE.PointLight('#ff7a30', 15, 11, 2);
     light.position.copy(f.mouth.clone().add(new THREE.Vector3(0, 0.35, 1.1)).applyMatrix4(base.matrixWorld));
     root.add(light);
     addLight('forge', light);
-    out.forge = { ...f, base, light, sign, anvilWorld: f.anvilTop.clone().applyMatrix4(base.matrixWorld), mouthWorld: f.mouth.clone().applyMatrix4(base.matrixWorld), chimneyWorld: top };
+    out.forge = { ...f, base, holder, light, sign, anvilWorld: f.anvilTop.clone().applyMatrix4(base.matrixWorld), mouthWorld: f.mouth.clone().applyMatrix4(base.matrixWorld), chimneyWorld: top };
     ctx.addCollider({ x: L.x, z: L.z, r: 1.45 });
     const off = new THREE.Vector3(-1.2, 0, 0.3).applyAxisAngle(new THREE.Vector3(0, 1, 0), L.facing);
     ctx.addCollider({ x: L.x + off.x, z: L.z + off.z, r: 0.5 });
@@ -344,27 +355,29 @@ export function buildStations(ctx, root, addLight) {
   // ---- sell counter
   {
     const L = LAYOUT.shop;
+    const holder = holderFor('shop');
+    root.add(holder);
     const base = new THREE.Group(); base.position.set(L.x, 0, L.z); base.rotation.y = L.facing;
     const c = buildCounter();
     base.add(c.group, blobShadow(3.6, 1.9, 0.75));
-    root.add(base);
+    holder.add(base);
     swap('shop_counter', c.group);
     base.updateMatrixWorld(true);
-    const sign = buildSign('SELL COUNTER', { glyph: '◆', sub: 'CARDS → GOLD · MACHINES', color: '#ffd25e', width: 2.6 });
-    root.add(sign.group);
+    const sign = buildSign('SELL COUNTER', { glyph: '◆', sub: 'CARDS → GOLD', color: '#ffd25e', width: 2.6 });
+    holder.add(sign.group);
     for (const sx of [-1, 1]) {
       const p = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.5, 0.12), M.timber());
-      p.position.copy(new THREE.Vector3(sx * 1.33, 3.2, -0.48).applyMatrix4(base.matrixWorld)); p.rotation.y = L.facing; root.add(p);
+      p.position.copy(new THREE.Vector3(sx * 1.33, 3.2, -0.48).applyMatrix4(base.matrixWorld)); p.rotation.y = L.facing; holder.add(p);
     }
     const bar = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.08, 0.08), M.darkIron());
-    bar.position.copy(new THREE.Vector3(0, 3.92, -0.48).applyMatrix4(base.matrixWorld)); bar.rotation.y = L.facing; root.add(bar);
+    bar.position.copy(new THREE.Vector3(0, 3.92, -0.48).applyMatrix4(base.matrixWorld)); bar.rotation.y = L.facing; holder.add(bar);
     sign.group.position.copy(new THREE.Vector3(0, 3.92 - sign.height / 2 - 0.5, -0.4).applyMatrix4(base.matrixWorld));
     sign.group.rotation.set(0, L.facing - 0.3, 0);
     const light = new THREE.PointLight('#ffb766', 9, 9, 2);
     light.position.copy(c.lamp.clone().add(new THREE.Vector3(0, 0.2, 0.3)).applyMatrix4(base.matrixWorld));
     root.add(light);
     addLight('counter', light);
-    out.counter = { ...c, base, light, sign, coinsWorld: c.coinsTop.clone().applyMatrix4(base.matrixWorld) };
+    out.counter = { ...c, base, holder, light, sign, coinsWorld: c.coinsTop.clone().applyMatrix4(base.matrixWorld) };
     ctx.addCollider({ x: L.x, z: L.z, r: 1.45 });
   }
   // ---- machine pads

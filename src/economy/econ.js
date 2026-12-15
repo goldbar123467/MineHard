@@ -5,7 +5,8 @@
 import { el, injectStyle } from '../ui/dom.js';
 import {
   CARDS, MACHINES, LAYOUT, MAX_MACHINE_LEVEL, machineStats, layerDef, padBuilt, machineSkillMods,
-  machineTypeLevel, machineTypeStats, partEffect, MACHINE_MAX_LEVEL, machineStage,
+  machineTypeLevel, machineTypeStats, partEffect, MACHINE_MAX_LEVEL, machineStage, machineSynergy,
+  machineNeighbours, synergyPreview, synergyPairsFor, BONUS,
 } from '../core/data.js';
 
 // ----------------------------------------------------------------------------- numbers
@@ -28,21 +29,74 @@ export function effectiveStats(ctx, type, typeLevel = machineTypeLevel(ctx.state
   const sk = machineSkillMods(ctx.state, type);       // tier-up perks (Power / Tempo / Yield) + Mastery
   const part = partEffect(ctx.state, type);           // Machine Part socket
   const dmgMult = mods.damage * part.damage * (1 + sk.damage), speed = mods.speed * part.speed * (1 + sk.speed);
-  const damage = base.damage * dmgMult;
+  const damage = base.damage * dmgMult * BONUS.machine;   // Workshop level + Vein Stars
   const cycle = base.cycle / speed;
   return { base, damage, cycle, dps: damage / cycle, speed, dmgMult, skills: sk, part, level: typeLevel, stage: base.stage };
 }
 /** One placed machine's full numbers: its type's effectiveStats × the crew Miner on its pad × the resonators' hum
  *  (resonators don't hum for themselves) × an active tune-up. Everything the HUD, Workshop and offline income show. */
-export function machineNumbers(ctx, m, { aura = ctx.machines?.resonatorAura?.() || 0, boost = 0 } = {}) {
+export function machineNumbers(ctx, m, { boost = 0, syn = ctx.machines?.synergyOf?.(m) || machineSynergy(ctx.state, m) } = {}) {
   const e = effectiveStats(ctx, m.type);
   const crew = 1 + (ctx.actions?.crewBonus?.('pad', m.pad) || 0);
-  const hum = m.type === 'resonator' ? 1 : 1 + aura;
+  const hum = 1 + (syn.hum || 0);                      // Resonators next door
+  const pair = 1 + (syn.damage || 0);                  // neighbour pairings (Pre-cracked rock, …)
   const tune = boost > 0 ? 1 + 0.5 : 1;
-  const damage = e.damage * crew * hum;
-  const cycle = e.cycle / tune;
-  return { ...e, damage, cycle, dps: damage / cycle, crew: crew - 1, hum: hum - 1 };
+  const damage = e.damage * crew * hum * pair;
+  const cycle = e.cycle / tune / (1 + (syn.speed || 0));
+  return { ...e, damage, cycle, dps: damage / cycle, crew: crew - 1, hum: hum - 1, pair: pair - 1, syn };
 }
+// ----------------------------------------------------------------------------- neighbour synergies (UI)
+
+const mName = (t) => MACHINES[t]?.name || t;
+/** "Next door" block for a placed machine: who sits beside it, what they give it and what it gives them. */
+export function synergyBlock(ctx, m) {
+  const st = ctx.state;
+  const nb = machineNeighbours(st, m);
+  const mine = machineSynergy(st, m);
+  const box = el('div.bve-syn', { dataset: { test: `synergy-${m.uid}` } });
+  if (!nb.length) {
+    box.append(el('div.bve-hint', 'No machine next door yet. Machines on neighbouring pads help each other — see the pairs below.'));
+  }
+  for (const o of nb) {
+    const gets = mine.links.filter((l) => l.uid === o.uid);
+    const gives = machineSynergy(st, o).links.filter((l) => l.uid === m.uid);
+    const row = el(gets.length || gives.length ? 'div.bve-syn-row.on' : 'div.bve-syn-row',
+      el('span.bve-syn-dot', { style: { background: machineColor(o.type) } }),
+      el('b', `${padName(o.pad).split(' · ')[0]} · ${mName(o.type)}`),
+      ...(gets.length ? gets.map((l) => el('span.bve-syn-tag.get', `◀ ${l.name}: ${l.text}`)) : []),
+      ...(gives.length ? gives.map((l) => el('span.bve-syn-tag.give', `▶ gives ${l.name}: ${l.text}`)) : []),
+      !gets.length && !gives.length ? el('span.bve-hint', ' no pairing') : null);
+    box.append(row);
+  }
+  const pairs = synergyPairsFor(m.type);
+  const want = [...new Set(pairs.filter((p) => p.dir === 'gets').map((p) => mName(p.other)))];
+  const hum = m.type !== 'resonator' ? 'Sonic Resonator (hum)' : null;
+  const crane = 'Lodestone Crane (ore)';
+  box.append(el('div.bve-hint', { style: { marginTop: '4px' } }, `Good neighbours for a ${mName(m.type)}: ${[...want, hum, crane].filter(Boolean).join(', ')}.`));
+  return box;
+}
+/** Preview of the links a `type` machine would make on `pad` (buy / place rows). Empty string = none. */
+export function synergyPreviewText(state, type, pad) {
+  if (pad == null || pad < 0) return '';
+  const res = synergyPreview(state, type, pad);
+  if (!res.length) return '';
+  return res.map((r) => (r.gives ? `gives the ${mName(r.type)} ${r.name} (${r.text})` : `${r.name} from the ${mName(r.type)} (${r.text})`)).join(' · ');
+}
+/** Workshop: what this type pairs with → element. */
+export function synergyPairsEl(type) {
+  const pairs = synergyPairsFor(type);
+  const kids = [];
+  for (const p of pairs) {
+    kids.push(el(p.dir === 'gets' ? 'span.bve-syn-tag.get' : 'span.bve-syn-tag.give',
+      p.dir === 'gets' ? `${mName(p.other)} next door → ${p.name}: ${p.text}` : `next to a ${mName(p.other)} → it gets ${p.name}: ${p.text}`));
+  }
+  if (type !== 'resonator') kids.push(el('span.bve-syn-tag.get', `Sonic Resonator next door → hum: more damage`));
+  if (type === 'resonator') kids.push(el('span.bve-syn-tag.give', `hums for the two machines next to it (not itself)`));
+  if (type === 'magnet') kids.push(el('span.bve-syn-tag.give', `pulls ore for itself and the two machines next to it`));
+  else kids.push(el('span.bve-syn-tag.get', `Lodestone Crane next door → more ore`));
+  return el('div.bve-syn-pairs', ...kids);
+}
+
 /** "Lv 23" + stage pips. */
 export function typeLevelTag(level) {
   const st = machineStage(level);
@@ -140,6 +194,16 @@ const CSS = `
 .bve-lvl i { font-style: normal; color: var(--bv-muted); }
 
 .bve-need { font-size: 12px; color: #ffb3a8; }
+.bve-syn { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 2px; }
+.bve-syn-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12.5px; padding: 4px 8px; border-radius: 6px;
+  background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); }
+.bve-syn-row.on { border-color: rgba(127,212,255,0.35); background: rgba(127,212,255,0.06); }
+.bve-syn-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; box-shadow: 0 0 6px currentColor; }
+.bve-syn-tag { font-size: 11.5px; padding: 1px 7px; border-radius: 10px; white-space: nowrap; }
+.bve-syn-tag.get { color: #8fe8ff; background: rgba(127,212,255,0.1); }
+.bve-syn-tag.give { color: #ffd27a; background: rgba(255,210,122,0.1); }
+.bve-syn-pairs { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+.bve-syn-prev { font-size: 11.5px; color: #8fe8ff; margin-top: 2px; }
 .bve-lock { font-size: 12px; color: var(--bv-muted); }
 .bve-hint { font-size: 12px; color: var(--bv-muted); line-height: 1.45; }
 .bve-perk { font-size: 12px; color: #ffd27a; margin: 6px 0 4px; line-height: 1.4; } .bve-perk .nx { color: var(--bv-muted); }

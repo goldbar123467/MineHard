@@ -95,6 +95,8 @@ export function createGemToasts(ctx) {
     const g = GEMS[id];
     if (!g) return;
     rarity = rarity || g.rarity;
+    // cozy: common gems your machines turn up go quietly into the bag (the gem tally shows them); rare+ still get a card
+    if (rarity === 'common' && by === 'machine') return;
     const R = RARITIES[rarity] || { name: rarity, color: '#a89c8d' };
     const now = performance.now();
     if (last && last.id === id && now - last.at < 2600 && last.el.isConnected) {

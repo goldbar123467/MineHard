@@ -28,6 +28,18 @@ export function create(ctx) {
 
   function register(def) {
     const item = { priority: 0, radius: PLAYER.interactRange, enabled: () => true, ...def };
+    // beta: a station that isn't built yet (Larry's Build Board) answers with "build me" instead of its own action
+    const basePrompt = item.prompt, baseAct = item.onInteract;
+    item.prompt = () => {
+      const g = ctx.stations?.gate?.(item.id);
+      if (g) return g.prompt;
+      return typeof basePrompt === 'function' ? basePrompt() : basePrompt;
+    };
+    item.onInteract = () => {
+      const g = ctx.stations?.gate?.(item.id);
+      if (g) return g.act();
+      return baseAct?.();
+    };
     items.push(item);
     return {
       unregister() {

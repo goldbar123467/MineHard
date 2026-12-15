@@ -13,12 +13,12 @@
 //   comboPayout(combo, ids) / listBase(ids)
 //   toSellList(ids) → [{ id, n, polished: true }]
 
-import { GEMS, MARKET } from '../core/data.js';
+import { GEMS, MARKET, BONUS } from '../core/data.js';
 
 export const RARITY_ORDER = ['common', 'rare', 'epic', 'legendary'];
 export const rarityIndex = (r) => RARITY_ORDER.indexOf(r);
 
-export function gemValue(id, polished) { return GEMS[id]?.[polished ? 'polished' : 'raw'] ?? 0; }
+export function gemValue(id, polished) { return Math.round((GEMS[id]?.[polished ? 'polished' : 'raw'] ?? 0) * BONUS.gems); }   // + Gem Market level
 export function bagUnits(bag) { let n = 0; for (const k in bag) n += bag[k] || 0; return n; }
 export function bagValue(bag, polished) { let v = 0; for (const k in bag) v += gemValue(k, polished) * (bag[k] || 0); return v; }
 /** Gem ids sorted rarest first, then by value. */

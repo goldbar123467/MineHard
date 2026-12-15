@@ -259,6 +259,7 @@ export function buildTerrain(ctx) {
     { x: LAYOUT.fuser.x, z: LAYOUT.fuser.z, r: 1.7 }, { x: LAYOUT.workshop.x, z: LAYOUT.workshop.z, r: 1.7 },
     { x: 14.05, z: 0, r: 1.6 }, // the Mine Lift's bucket elevator (src/world/oreLift.js)
     { x: LAYOUT.pond.x, z: LAYOUT.pond.z, r: 3.0 }, // Glimmer Pond (src/world/fishing.js)
+    { x: LAYOUT.buildBoard.x, z: LAYOUT.buildBoard.z, r: 1.5 }, // Larry's Build Board (src/world/buildBoard.js)
     { x: 3.3, z: 12.8, r: 1.2 },  // the seasonal tree (src/world/holiday.js)
     ...DECOR.filter((d) => d.spots).flatMap((d) => d.spots.map((s) => ({ x: Math.sin(s.angle * Math.PI / 180) * s.r, z: Math.cos(s.angle * Math.PI / 180) * s.r, r: 1.0 + (d.collide || 0.5) * (d.scale || 1) }))), // Mine Decor
     ...LAYOUT.pads.map((pd) => ({ x: pd.x, z: pd.z, r: LAYOUT.padRadius + 0.5 })),

@@ -19,7 +19,7 @@ export function createProgression(ctx) {
     const L = currentLayer();
     rock.hp = 0;
     rock.phase = 'broken';
-    const isFirst = state.stats.layersBroken === 0;
+    const isFirst = (state.run?.layers ?? state.stats.layersBroken) === 0 || state.stats.layersBroken === 0;   // a New Vein starts with the starter chest again
     state.chest = isFirst
       ? { cards: FIRST_CHEST.cards.map((c) => ({ ...c })), gold: FIRST_CHEST.gold, weapons: [...(FIRST_CHEST.weapons || [])], pickaxes: [], gems: (FIRST_CHEST.gems || []).map((g) => ({ ...g })) }
       : ctx.drops.rollChest({ tier: rock.tier, layer: rock.layer, depth: depthOf(rock.tier, rock.layer), isCore: !!L.isCore });
@@ -33,7 +33,7 @@ export function createProgression(ctx) {
     ctx.save.saveNow();
   }
 
-  function openChest() {
+  function openChest({ silent = false } = {}) {
     const rock = state.rock;
     if (rock.phase !== 'broken' || !state.chest) return null;
     const chest = state.chest;
@@ -57,7 +57,7 @@ export function createProgression(ctx) {
     state.stats.chestsOpened++;
     if (state.stats.firstChestAt == null) state.stats.firstChestAt = Math.round(state.stats.playTime * 10) / 10;
     const opened = { ...chest, gold };
-    events.emit('chest:open', { chest: opened, cards, gear, gems: chest.gems || [] });
+    events.emit('chest:open', { chest: opened, cards, gear, gems: chest.gems || [], silent });
     ctx.save.saveNow();
     return { chest: opened, cards, gear, gems: chest.gems || [] };
   }

@@ -112,7 +112,7 @@ export function create(ctx) {
 `);
   const chip = el('div', { id: 'bv-air' });
   // the HUD is created after this module: attach once it exists (inherits the UI font + hides with the HUD)
-  const attach = () => { const hud = document.getElementById('bv-hud'); if (hud && chip.parentNode !== hud) hud.appendChild(chip); };
+  const attach = () => { const hud = document.getElementById('bv-status') || document.getElementById('bv-hud'); if (hud && chip.parentNode !== hud) hud.appendChild(chip); };   // cozy HUD: one status stack
   events.on('game:start', attach);
   setTimeout(attach, 0);
   let chipKey = '';

@@ -13,7 +13,7 @@ const CSS = `
 #bv-hud { position: absolute; inset: 0; pointer-events: none; transition: opacity 0.35s; }
 #bv-hud.prestart { opacity: 0; }
 /* The Deep has its own HUD at the top: hide the mine's objective + card dock, move tips down out of its way */
-body[data-zone="arena"] #bv-objective, body:not([data-zone="mine"]) #bv-dock { display: none; }
+body[data-zone="arena"] #bv-objective, body:not([data-zone="mine"]) #bv-dock > :not(#bv-status) { display: none; }
 body[data-zone="arena"] #bv-tip:not(.low) { top: auto; bottom: 110px; }
 #bv-hud .tnum { font-variant-numeric: tabular-nums; }
 
@@ -94,6 +94,9 @@ body[data-zone="arena"] #bv-tip:not(.low) { top: auto; bottom: 110px; }
 
 /* ---------------------------------------------------------------- bottom-left dock: machines + cards */
 #bv-dock { position: absolute; left: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 7px; align-items: flex-start; }
+#bv-status { display: flex; flex-direction: column; gap: 5px; align-items: flex-start; }
+#bv-status:empty { display: none; }
+#bv-status > * { position: static !important; }
 #bv-mach { display: none; align-items: center; gap: 8px; padding: 5px 12px 5px 8px; font-size: 13px; background: rgba(12,10,9,0.72); border-left: 2px solid #7fd4ff; text-shadow: 0 1px 3px #000; }
 #bv-mach.on { display: flex; }
 #bv-mach b.inc { color: #ffd27a; }
@@ -121,6 +124,7 @@ body[data-zone="arena"] #bv-tip:not(.low) { top: auto; bottom: 110px; }
 @keyframes bv-mc-wait { 50% { box-shadow: 0 0 14px rgba(255,179,71,0.55); background: rgba(255,179,71,0.12); } }
 .bv-mc.empty { --rc: rgba(255,255,255,0.35); background: rgba(12,10,9,0.5); border: 1px dashed rgba(255,255,255,0.22); border-left: 1px dashed rgba(255,255,255,0.22);
   justify-content: center; color: var(--bv-muted); font-size: 12px; letter-spacing: 0.06em; box-shadow: none; }
+.bv-mc.pill { width: auto; height: 30px; padding: 4px 12px; }
 .bv-mc.new { animation: bv-mc-in 0.5s cubic-bezier(.2,.9,.3,1.3); }
 @keyframes bv-mc-in { from { transform: translateY(10px) scale(0.92); opacity: 0; filter: brightness(2); } }
 #bv-echo { display: none; align-items: center; gap: 5px; font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: #8fefff; text-shadow: 0 1px 3px #000; }
@@ -132,7 +136,7 @@ body[data-zone="arena"] #bv-tip:not(.low) { top: auto; bottom: 110px; }
 /* ---------------------------------------------------------------- key hints */
 #bv-keys { position: absolute; right: 14px; bottom: 12px; display: flex; gap: 12px; align-items: center; font-size: 11px; color: var(--bv-muted);
   padding: 5px 10px; background: rgba(10,8,7,0.62); border-radius: 3px; text-shadow: 0 1px 2px #000; transition: opacity 1.2s; }
-#bv-keys.quiet { opacity: 0.45; }
+#bv-keys.quiet { opacity: 0; }
 #bv-keys #bv-auto.on { color: #ffd27a; } #bv-keys #bv-auto.on .kc { border-color: #ffb347; background: rgba(255,179,71,0.18); color: #ffd27a; }
 #bv-keys div { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
 #bv-keys .kc { display: inline-flex; justify-content: center; min-width: 16px; padding: 0 5px; border: 1px solid rgba(255,255,255,0.32); border-bottom-width: 2px; border-radius: 3px;
@@ -191,7 +195,7 @@ export function create(ctx) {
   // ------------------------------------------------------------------ rock bar
   const rk = {
     name: el('div.nm'), tier: el('div.tier'), ghost: el('div.ghost'), fill: el('div.fill'), flash: el('div.flash'),
-    hp: el('div.hp.tnum'), veins: el('div.veins'), broken: el('div.broken', 'Broken — open the chest', el('span.s', 'Walk into the split rock · press E')),
+    hp: el('div.hp.tnum'), veins: el('div.veins'), broken: el('div.broken', 'Broken — open the chest'),
   };
   const ticks = [];
   for (let i = 1; i < VEINS_PER_LAYER; i++) { const t = el('div.tick'); t.style.left = `${(i / VEINS_PER_LAYER) * 100}%`; ticks.push(t); }
@@ -211,7 +215,8 @@ export function create(ctx) {
   const eqh = el('div', { id: 'bv-eqh' }, el('span', 'Equipped'));
   const eq = el('div', { id: 'bv-eq' });
   const echo = el('div', { id: 'bv-echo' });
-  const dock = el('div', { id: 'bv-dock' }, mach, echo, eqh, eq);
+  const status = el('div', { id: 'bv-status' });   // little status chips (building, purring, well fed, dusty air, polishing) stack here
+  const dock = el('div', { id: 'bv-dock' }, status, mach, echo, eqh, eq);
 
   // ------------------------------------------------------------------ key hints
   const kh = (k, t) => el('div', el('span.kc', k), el('span', t));
@@ -317,12 +322,18 @@ export function create(ctx) {
     const prev = eqKey.split('|');
     eqKey = key;
     eq.innerHTML = '';
+    // cozy HUD: no empty slots on screen. Equipped cards show; free slots + cards waiting → one small "Tab" pill.
+    const waitingN = waitingCards();
+    const anyEquipped = cards.some((c) => c && CARDS[c.id]);
+    eqh.style.display = 'none';
+    eq.style.display = anyEquipped || waitingN ? '' : 'none';
+    let pill = false;
     cards.forEach((c, i) => {
       if (!c || !CARDS[c.id]) {
-        const waiting = waitingCards();
-        eq.appendChild(waiting
-          ? el('div.bv-mc.empty.waiting', el('span', '', el('b', { style: { color: 'var(--bv-amber)' } }, 'Tab'), ` — ${waiting} card${waiting > 1 ? 's' : ''} to equip`))
-          : el('div.bv-mc.empty', el('span', '', 'Empty — ', el('b', { style: { color: 'var(--bv-amber)' } }, 'Tab'), ' to equip')));
+        if (waitingN && !pill) {
+          pill = true;
+          eq.appendChild(el('div.bv-mc.empty.waiting.pill', el('span', '', el('b', { style: { color: 'var(--bv-amber)' } }, 'Tab'), ` — ${waitingN} card${waitingN > 1 ? 's' : ''} to equip`)));
+        }
         return;
       }
       const def = CARDS[c.id];
@@ -381,9 +392,9 @@ export function create(ctx) {
     mach.classList.toggle('on', n + stock > 0);
     mach.firstChild.classList.toggle('spin', n > 0 && working);
     machTxt.innerHTML = '';
-    if (n) machTxt.append(el('b', `${n} auto-miner${n > 1 ? 's' : ''}`), el('span.m', ' · '), el('b', `${fmt.num(dps, 1)} dmg/s`),
-      spm > 0 ? el('span.m', ' · ') : '', spm > 0 ? el('b.inc', { title: 'Ore shards your machines mine per minute — they keep earning (at half speed) while you are away' }, `+${fmt.num(spm, 0)}◆/min`) : '',
-      working ? '' : el('span.m', ' · idle'));
+    if (n) machTxt.append(el('b', `${n} machine${n > 1 ? 's' : ''}`),
+      spm > 0 && working ? el('span.m', ' · ') : '', spm > 0 && working ? el('b.inc', { title: 'Ore shards your machines mine per minute — they keep earning (at half speed) while you are away' }, `+${fmt.num(spm, 0)}◆/min`) : '',
+      working ? '' : el('span.m', ' · resting'));
     if (stock) machTxt.append(n ? el('span.m', ' · ') : '', el('span.stock', `${stock} to place — E on a pad`));
   }
 
@@ -508,7 +519,8 @@ export function create(ctx) {
     if (machAcc > 0.25) {
       machAcc = 0;
       updateMachines();
-      const quiet = (state.stats?.playTime || 0) > 90;
+      const talking = !!document.querySelector('#bv-pip.show');
+      const quiet = talking || (state.stats?.playTime || 0) > 180;   // cozy: the key hints leave after the first few minutes, and while Larry talks
       if (quiet !== keysQuiet) { keysQuiet = quiet; keys.classList.toggle('quiet', quiet); }
     }
   }

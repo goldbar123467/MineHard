@@ -8,7 +8,7 @@ import {
   CREW, CREW_ROLES, CREW_RARITY, CREW_MAX_STARS, crewPerk,
   cardSellValue, cardUpgradeCost, machineUnlocked, machineUnlockText, padBuilt, padBuildable,
   GEM_POINTS, gemsOfRarity, skillOwned, skillAvailable, skillCost, CHARMS,
-  MACHINE_MAX_LEVEL, machineTypeLevel, machineStage, machineLevelCost, machineBranchRank, cardIsPart, PART_ONLY_CARDS, SKILL_NODES, MACHINE_ORDER,
+  MACHINE_MAX_LEVEL, machineTypeLevel, machineStage, machineLevelCost, machineBranchRank, cardIsPart, PART_ONLY_CARDS, SKILL_NODES, MACHINE_ORDER, BONUS,
 } from './data.js';
 
 export function createActions(ctx) {
@@ -338,7 +338,8 @@ export function createActions(ctx) {
       if (state.shards < def.polishCost) return { ok: false, reason: `Need ${def.polishCost} ore shards` };
       state.shards -= def.polishCost;
       api.takeGems([{ id: gemId, n: 1, polished: false }]);
-      P.bays[bay] = { gem: gemId, left: def.polishTime, total: def.polishTime };
+      const t = Math.max(1, Math.round(def.polishTime * BONUS.polish));   // Polishing Works level
+      P.bays[bay] = { gem: gemId, left: t, total: t };
       events.emit('shards:changed', { shards: state.shards, delta: -def.polishCost });
       events.emit('polish:started', { bay, gem: gemId });
       save();

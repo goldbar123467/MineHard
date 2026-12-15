@@ -8,7 +8,7 @@
 //   ctx.combat.canDamage()  → is there an intact, damageable rock right now?
 
 import * as THREE from 'three';
-import { PLAYER, VEINS_PER_LAYER, VEIN_SHATTER_THRESHOLD, layerDef, machineSkillMods, pickSkillMods } from './data.js';
+import { PLAYER, VEINS_PER_LAYER, VEIN_SHATTER_THRESHOLD, layerDef, machineSkillMods, pickSkillMods, BONUS } from './data.js';
 
 export function createCombat(ctx) {
   const { state, events } = ctx;
@@ -41,7 +41,7 @@ export function createCombat(ctx) {
     // ore shards from every point of damage
     // Machine Workshop: Shard Catcher boosts shards from that machine type's hits
     const skillShards = info.source === 'machine' && info.machine ? 1 + (machineSkillMods(state, info.machine.type).shards || 0) : 1;
-    const shardGain = dealt * L.shardsPerHp * mods().shardMult * skillShards * (ctx.mineAir?.shardMult?.() ?? 1) * (ctx.cat?.shardMult?.() ?? 1) * (ctx.decor?.shardMult?.() ?? 1);   // + Mine Services lighting, Biscuit's purr, Mine Decor
+    const shardGain = dealt * L.shardsPerHp * mods().shardMult * skillShards * (ctx.mineAir?.shardMult?.() ?? 1) * (ctx.cat?.shardMult?.() ?? 1) * (ctx.decor?.shardMult?.() ?? 1) * BONUS.shards;   // + Mine Services lighting, Biscuit's purr, Mine Decor, Vein Stars + rank
     state.shards += shardGain;
     state.stats.damageDealt += dealt;
     if (info.source === 'machine') state.stats.machineDamage += dealt;

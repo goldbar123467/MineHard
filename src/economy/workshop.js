@@ -23,7 +23,7 @@ import {
   machineBranchRank, MACHINE_MAX_LEVEL, MACHINE_TIERUPS, cardIsPart, padBuilt, padBuildable, machineLevelGoldTo,
 } from '../core/data.js';
 import { signTextures } from '../world/tex.js';
-import { machineArt, machineColor, effectiveStats, padName, num } from './econ.js';
+import { machineArt, machineColor, effectiveStats, padName, num, synergyPreviewText, synergyPairsEl } from './econ.js';
 
 const RARITY_ORDER = ['common', 'rare', 'epic', 'legendary'];
 // little charm icons for the shelf (the real ones are Blender models: pickaxe_charms.glb)
@@ -302,13 +302,14 @@ export function create(ctx) {
         done ? (lv === 50 ? `★ ${SKILL_MASTERY[type]?.name}` : pickAt(type, lv)) : `${g.n} ${RARITIES[g.rarity]?.name || g.rarity} ◆ + gold`);
     })), perkSummary(type), gemPointsRow());
     wrap.append(el('div.bvw-sec', 'Machine Part'), partSocket(type, panel));
+    wrap.append(el('div.bvw-sec', 'Neighbours'), el('div.bvw-note', 'Machines on pads next to each other around the rock help each other. Put these side by side:'), synergyPairsEl(type));
     if (mine.length) {
       wrap.append(el('div.bvw-sec', `Your ${def.name}s`), el('div.bvw-rows', ...mine.map((m) => {
         const named = state.machines.find((x) => x.uid === m.uid)?.name;
         return el('div.bvw-row',
           el('div', { style: { textAlign: 'center', fontSize: '13px', color: 'var(--bv-muted)' } }, `Pad ${m.pad + 1}`),
           el('div', el('div.nm', named ? `“${named}”` : def.name),
-            el('div.sub', `${num.dps(m.dps)} damage/s${m.crew ? ` · crew +${Math.round(m.crew * 100)}%` : ''}${m.hum ? ` · hum +${Math.round(m.hum * 100)}%` : ''}`)),
+            el('div.sub', `${num.dps(m.dps)} damage/s${m.crew ? ` · crew +${Math.round(m.crew * 100)}%` : ''}${m.hum ? ` · hum +${Math.round(m.hum * 100)}%` : ''}${m.syn?.links?.length ? ` · 🔗 ${m.syn.links.map((l) => l.name).join(', ')}` : ''}`)),
           el('div.acts', el('span.bve-hint', m.active ? 'working' : 'idle')));
       }), buyRow(type, panel)));
     }
@@ -388,7 +389,8 @@ export function create(ctx) {
           onclick: () => buy(type, pad, panel) }, `Buy & place on ${padName(pad)}`, el('span.bve-btn-cost', `${def.cost.toLocaleString('en-US')}g`));
     return el('div.bvw-row', el('div', { style: { fontSize: '26px', textAlign: 'center' } }, '+'),
       el('div', el('div.nm', state.machines.some((m) => m.type === type) ? `Another ${def.name}` : `Your first ${def.name}`),
-        el('div.sub', short > 0 && !stock && pad != null ? `Need ${short.toLocaleString('en-US')} more gold` : `It arrives at your ${def.name} level (Lv ${machineTypeLevel(state, type)}).`)),
+        el('div.sub', short > 0 && !stock && pad != null ? `Need ${short.toLocaleString('en-US')} more gold` : `It arrives at your ${def.name} level (Lv ${machineTypeLevel(state, type)}).`),
+        pad != null && synergyPreviewText(state, type, pad) ? el('div.bve-syn-prev', `🔗 On ${padName(pad).split(' · ')[0]}: ${synergyPreviewText(state, type, pad)}`) : null),
       el('div.acts', act));
   }
 

@@ -20,14 +20,15 @@ export const LAYOUT = {
   shop: { x: -10.2, z: 8.6, facing: 2.27 },
   fuser: { x: 6.6, z: 10.6, facing: -2.585 },  // Card Fuser, between the spawn point and the forge
   workshop: { x: -6.6, z: 10.6, facing: 2.585 }, // Machine Workshop bench, between the spawn point and the Sell Counter
+  buildBoard: { x: -2.9, z: 10.3, facing: 2.42 },   // Larry's Build Board (src/world/buildBoard.js): every station is commissioned here
   pond: { x: -12.8, z: 0, facing: Math.PI / 2 },    // Glimmer Pond (src/world/fishing.js): west wall, opposite the Ore Lift; the jetty faces the rock
   pads: [                  // machine pads around the rock, radius ~7.2 from its axis
-    { x: 5.5, z: 4.65 },
-    { x: 5.5, z: -4.65 },
-    { x: -5.5, z: -4.65 },
-    { x: -5.5, z: 4.65 },
-    // build sites: bought with gold once you've dug deep enough (padBuilt) — more machines on the rock
-    { x: 7.3, z: 0, cost: 900, unlockDepth: 1 },
+    { x: 5.5, z: 4.65 },                                   // pad 1 comes with the Machine Workshop (beta)
+    // build sites (beta: every other pad is built — stakes in the ground, E to build it once you can afford it)
+    { x: 5.5, z: -4.65, cost: 150, unlockDepth: 0 },
+    { x: -5.5, z: -4.65, cost: 400, unlockDepth: 1 },
+    { x: -5.5, z: 4.65, cost: 700, unlockDepth: 1 },
+    { x: 7.3, z: 0, cost: 1200, unlockDepth: 2 },
     { x: -7.3, z: 0, cost: 2400, unlockDepth: 2 },
     // behind the rock, either side of the path to The Deep (r 7.2 like the rest, so every machine still reaches)
     { x: 2.81, z: -6.63, cost: 5000, unlockDepth: 4 },
@@ -39,6 +40,103 @@ export const LAYOUT = {
 /** Biscuit, the mine cat (src/world/cat.js): walks a ring of radius `ring` m around the rock at `speed` m/s; a pet
  *  after the cooldown starts a purr that adds `shardMult` to ore shards for `duration` s. */
 /** Biscuit's wardrobe (Sell Counter → Decor): tiny Blender hats that sit on her head. */
+/** STATIONS (beta, docs/COZY_TYCOON_REWORK.md §3.5): you start with nothing but the rock, Larry and his Build Board.
+ *  Every station is commissioned there: pay its cost, Larry's crew builds it (real seconds, keeps going while you're
+ *  away; one build at a time), and it appears where its construction site stood. Each one's materials come from the
+ *  stations before it (shards → gold → ore money → gems → reputation).
+ *    cost  { shards, gold, gems: { rarity, n } }   time  build seconds   needs  stations built first
+ *    depth rock depth reached (0 = first layer)    rep   reputation level (Undertown)   gates  interact ids it unlocks
+ *    site  where its construction site stands ({ layout } key or { x, z, facing }) + scale   optional  a side station */
+export const STATIONS = [
+  { id: 'shop', name: 'Sell Counter', glyph: '◎', blurb: 'Sell spare cards and gear for gold — the first coins of your mine.',
+    cost: { shards: 40 }, time: 20, needs: [], gates: ['shop'], site: { layout: 'shop', scale: 1.25 } },
+  { id: 'forge', name: 'Forge', glyph: '⚒', blurb: 'Turn ore shards into card levels.',
+    cost: { shards: 150, gold: 30 }, time: 60, needs: ['shop'], gates: ['forge'], site: { layout: 'forge', scale: 1.25 } },
+  { id: 'workshop', name: 'Machine Workshop', glyph: '⚙', blurb: 'Machines that mine for you: buy them, level them, tier them up. Comes with your first machine pad.',
+    cost: { shards: 300, gold: 80 }, time: 90, needs: ['forge'], gates: ['workshop', 'pad-0'], site: { layout: 'workshop', scale: 1.0 } },
+  { id: 'oreLift', name: 'Ore Lift', glyph: '⛓', blurb: 'A bucket elevator that carries your machines\' ore up to Undertown. Until it\'s built, the ore just piles up and goes nowhere.',
+    cost: { gold: 400, shards: 200 }, time: 120, needs: ['workshop'], depth: 1, gates: ['ore-elevator'], site: { x: 14.05, z: 0, facing: -Math.PI / 2, scale: 1.0 } },
+  { id: 'fuser', name: 'Card Fuser', glyph: '✦', blurb: 'Three cards of a rarity in, one of the next rarity out.',
+    cost: { gold: 250, shards: 500 }, time: 90, needs: ['forge'], depth: 1, gates: ['fuser'], site: { layout: 'fuser', scale: 1.0 } },
+  { id: 'polish', name: 'Polishing Works', glyph: '◇', blurb: 'Clear the rubble from the tunnel to the old Polishing Works: polished gems are worth 3 gem points.',
+    cost: { gold: 600, shards: 400 }, time: 120, needs: ['workshop'], depth: 1, gates: ['tunnel-factory'], site: { tunnel: 'tunnel-factory' } },
+  { id: 'market', name: 'Gem Market', glyph: '◆', blurb: 'Clear the tunnel to the Gem Market: three traders who pay well for gems.',
+    cost: { gold: 1000, shards: 600 }, time: 150, needs: ['polish'], depth: 2, gates: ['tunnel-market'], site: { tunnel: 'tunnel-market' } },
+  { id: 'town', name: 'Undertown', glyph: '⌂', blurb: 'Clear the tunnel to Undertown: the Ore Depot buys your ore, and the town opens up.',
+    cost: { gold: 1500, shards: 800 }, time: 180, needs: ['oreLift'], depth: 2, gates: ['tunnel-undertown'], site: { tunnel: 'tunnel-undertown' } },
+  { id: 'crew', name: 'Crew Quarters', glyph: '☺', blurb: 'Restore the Bunkhouse and the Hiring Hall: hire crew with Crew Tickets.',
+    cost: { gold: 3000 }, time: 240, needs: ['town'], rep: 2, gates: ['hiring-hall', 'gacha-machine', 'bunkhouse'], site: { town: 'hall' } },
+  { id: 'office', name: 'Company Office', glyph: '✎', blurb: 'Restore the Company Office: contracts, the ledger and your reputation.',
+    cost: { gold: 4000 }, time: 240, needs: ['town'], rep: 3, gates: ['business-office'], site: { town: 'office' } },
+  { id: 'vault', name: 'Gem Vault', glyph: '❖', blurb: 'Restore the Gem Vault: every gem you own on display.',
+    cost: { gold: 2500, gems: { rarity: 'rare', n: 3 } }, time: 240, needs: ['town', 'market'], gates: ['gem-vault'], site: { town: 'vault' } },
+  { id: 'deep', name: 'The Deep', glyph: '⚔', blurb: 'An optional side station: clear the tunnel to The Deep, where monsters come in rounds.',
+    cost: { gold: 8000, shards: 3000 }, time: 300, needs: ['town'], depth: 4, gates: ['tunnel-arena'], site: { tunnel: 'tunnel-arena' }, optional: true },
+];
+export const STATION_BY_ID = Object.fromEntries(STATIONS.map((s) => [s.id, s]));
+/** Which station unlocks an interact id (null = always usable). */
+export const GATED_BY = Object.fromEntries(STATIONS.flatMap((s) => s.gates.map((g) => [g, s.id])));
+export function stationBuilt(state, id) { return !!state?.stations?.[id]?.built; }
+export function stationLevel(state, id) { const r = state?.stations?.[id]; return r?.built ? Math.max(1, r.level || 1) : 0; }
+
+/** STATION LEVELS (beta phase 5): Larry's crew can raise these stations to level 2 and 3 from the Build Board.
+ *  vals[level-1] is the station's effect at that level; ups[k] is the cost/time of reaching level k+2. */
+export const STATION_UPS = {
+  shop:     { perk: 'sell',      vals: [1, 1.2, 1.45],  text: (v) => `cards sell for +${Math.round((v - 1) * 100)}% gold`,
+    ups: [{ cost: { gold: 900, shards: 700 }, time: 120 }, { cost: { gold: 6000, shards: 4000 }, time: 300 }] },
+  forge:    { perk: 'forgeCost', vals: [1, 0.85, 0.7],  text: (v) => `card upgrades cost ${Math.round((1 - v) * 100)}% fewer shards`,
+    ups: [{ cost: { gold: 1100, shards: 900 }, time: 120 }, { cost: { gold: 7000, shards: 4500 }, time: 300 }] },
+  workshop: { perk: 'machine',   vals: [1, 1.08, 1.18], text: (v) => `every machine +${Math.round((v - 1) * 100)}% damage`,
+    ups: [{ cost: { gold: 2200, shards: 1600 }, time: 180 }, { cost: { gold: 11000, shards: 6500 }, time: 420 }] },
+  oreLift:  { perk: 'lift',      vals: [1, 1.6, 2.5],   text: (v) => `the Mine Lift holds ×${v} ore`,
+    ups: [{ cost: { gold: 1600, shards: 900 }, time: 150 }, { cost: { gold: 7500, shards: 3500 }, time: 360 }] },
+  polish:   { perk: 'polish',    vals: [1, 0.75, 0.55], text: (v) => `polishing takes ${Math.round((1 - v) * 100)}% less time`,
+    ups: [{ cost: { gold: 2600, shards: 1600 }, time: 180 }, { cost: { gold: 9500, shards: 5000 }, time: 400 }] },
+  market:   { perk: 'gems',      vals: [1, 1.15, 1.3],  text: (v) => `gems sell for +${Math.round((v - 1) * 100)}% gold`,
+    ups: [{ cost: { gold: 3200, shards: 1600 }, time: 180 }, { cost: { gold: 12500, shards: 6000 }, time: 420 }] },
+};
+export const STATION_MAX_LEVEL = 3;
+
+/** MINER RANK (account level, kept through a New Vein): XP from everything you do. Each rank adds a little to
+ *  shards and gold for good. */
+export const RANK = {
+  xp: { layer: 20, perDepth: 12, core: 300, station: 60, stationUp: 90, machineLevel: 3, tierUp: 40, chest: 6, fish: 4, padBuilt: 30, newVein: 250 },
+  need: (r) => Math.round(110 * Math.pow(r, 1.45)),   // XP to go from rank r to r + 1
+  perRank: 0.01,                                      // +1% shards and card gold per rank above 1
+  maxBonus: 0.6,
+  titles: [[1, 'Pebble Picker'], [3, 'Tunnel Rat'], [6, 'Seam Seeker'], [10, 'Vein Chaser'], [15, 'Deep Delver'], [20, 'Core Breaker'], [30, 'Vault Legend'], [45, 'Bedrock Sage']],
+};
+export function rankTitle(rank) { let t = RANK.titles[0][1]; for (const [r, name] of RANK.titles) if (rank >= r) t = name; return t; }
+
+/** NEW VEIN (rebirth): once you have broken a Crystal Core you can start a fresh vein. You keep your stations, pads,
+ *  decor, charms, gear, gems, crew, the journal, the fish log and your Miner Rank, and earn VEIN STARS (permanent):
+ *  each star = +10% ore shards, +10% machine damage, +10% card gold. The rock, machines and their levels, gold,
+ *  shards and cards start over. */
+export const NEW_VEIN = {
+  perStar: { shards: 0.1, machine: 0.1, sell: 0.1 },
+  goldPerStar: 2500,                     // stars = floor(sqrt(gold earned this vein / 2500)), at least 1
+  starsFor: (runGold) => Math.max(1, Math.floor(Math.sqrt(Math.max(0, runGold) / 2500))),
+};
+
+/** Live multipliers from station levels, Vein Stars and Miner Rank. syncBonuses(state) recomputes them (on load,
+ *  station level-ups, rank-ups and a new vein); the economy helpers below read them. */
+export const BONUS = { sell: 1, forgeCost: 1, machine: 1, lift: 1, polish: 1, gems: 1, shards: 1 };
+export function syncBonuses(state) {
+  const lv = (id) => Math.max(1, Math.min(STATION_MAX_LEVEL, stationLevel(state, id) || 1));
+  const up = (id) => STATION_UPS[id].vals[lv(id) - 1];
+  const stars = Math.max(0, state?.rebirth?.stars || 0);
+  const rank = Math.max(1, state?.rank?.level || 1);
+  const rk = Math.min(RANK.maxBonus, (rank - 1) * RANK.perRank);
+  BONUS.sell = up('shop') * (1 + stars * NEW_VEIN.perStar.sell) * (1 + rk);
+  BONUS.forgeCost = up('forge');
+  BONUS.machine = up('workshop') * (1 + stars * NEW_VEIN.perStar.machine);
+  BONUS.lift = up('oreLift');
+  BONUS.polish = up('polish');
+  BONUS.gems = up('market');
+  BONUS.shards = (1 + stars * NEW_VEIN.perStar.shards) * (1 + rk);
+  return BONUS;
+}
+
 /** Glimmer Pond (src/world/fishing.js): what bites. weight = how often (lanternjaw bites more at night), value = gold
  *  at layer 1 (×(1 + 0.25 per layer dug)), size = cm range (bigger pays more), pull = how hard it fights (0..1),
  *  dash = how often it bolts. Model: cave_fish.glb (joint = id). */
@@ -114,7 +212,10 @@ export const PLAYER = {
 export const VEINS_PER_LAYER = 4; // HP is split into 4 veins; each vein = maxHp / 4
 /** Vein shatter triggers on a weak-spot hit when the current vein has at most this share of its HP left. */
 export const VEIN_SHATTER_THRESHOLD = 0.5;
-export const TIER_HP_MULT = 5;
+export const TIER_HP_MULT = 6;
+/** Test pace (?pace=quick in the URL — automated tests only): the rock has a tenth of its HP (shards per HP ×10, so a
+ *  layer still pays the same), and Larry's crew builds 20× faster. Players never see this. */
+export const PACE_HP = (typeof location !== 'undefined' && /[?&]pace=quick\b/.test(location.search || '')) ? 0.1 : 1;
 
 export const LAYERS = [
   {
@@ -125,24 +226,24 @@ export const LAYERS = [
     drops: { common: 70, rare: 28, epic: 2, legendary: 0 },
   },
   {
-    key: 'granite', name: 'Cobalt Granite', hp: 900, radius: 4.7, height: 6.8,
+    key: 'granite', name: 'Cobalt Granite', hp: 7000, radius: 4.7, height: 6.8,
     colors: { rock: '#5d6470', rockDark: '#2e333c', vein: '#2f7bff', glow: '#5aa2ff' },
     mineral: 'Cobalt',
-    shardsPerHp: 0.3, breakShards: 100, chestGold: 140,
+    shardsPerHp: 0.09, breakShards: 150, chestGold: 320,
     drops: { common: 58, rare: 36, epic: 6, legendary: 0 },
   },
   {
-    key: 'basalt', name: 'Emerald Basalt', hp: 3500, radius: 4.4, height: 6.4,
+    key: 'basalt', name: 'Emerald Basalt', hp: 55000, radius: 4.4, height: 6.4,
     colors: { rock: '#3c4240', rockDark: '#1c201f', vein: '#1fd17a', glow: '#4dffa6' },
     mineral: 'Emerald',
-    shardsPerHp: 0.12, breakShards: 200, chestGold: 330,
+    shardsPerHp: 0.016, breakShards: 300, chestGold: 1500,
     drops: { common: 42, rare: 43, epic: 15, legendary: 0 },
   },
   {
-    key: 'core', name: 'Crystal Core', hp: 12000, radius: 4.0, height: 6.0,
+    key: 'core', name: 'Crystal Core', hp: 340000, radius: 4.0, height: 6.0,
     colors: { rock: '#4a3a66', rockDark: '#22183a', vein: '#d46bff', glow: '#ff9cf5' },
     mineral: 'Aether Crystal',
-    shardsPerHp: 0.035, breakShards: 400, chestGold: 500,
+    shardsPerHp: 0.0035, breakShards: 600, chestGold: 2500,
     drops: { common: 25, rare: 45, epic: 30, legendary: 0 },
     isCore: true,
   },
@@ -233,8 +334,8 @@ export function layerDef(tier, layerIndex) {
     rarityName: R.name,
     rarityColor: R.color,
     drops,
-    hp: Math.round(base.hp * mult),
-    shardsPerHp: base.shardsPerHp * R.shards,
+    hp: Math.round(base.hp * mult * PACE_HP),
+    shardsPerHp: (base.shardsPerHp * R.shards) / PACE_HP,
     chestGold: Math.round(base.chestGold * (1 + 0.8 * (tier - 1)) * R.gold),
     breakShards: Math.round(base.breakShards * (1 + 0.6 * (tier - 1)) * R.shards),
     displayName: tier > 1 ? `${type.name} ${roman(tier)}` : type.name,
@@ -379,12 +480,12 @@ export function cardRarity(id) { return RARITIES[CARDS[id].rarity]; }
 export function cardText(id, level) { const d = CARDS[id]; return d.text(d.levels[level - 1]); }
 /** Gold received when selling this card instance. */
 export function cardSellValue(card) {
-  return Math.round(cardRarity(card.id).value * LEVEL_VALUE_MULT[card.level - 1]);
+  return Math.round(cardRarity(card.id).value * LEVEL_VALUE_MULT[card.level - 1] * BONUS.sell);   // Sell Counter level, Vein Stars, rank
 }
 /** Shards to go from card.level to card.level + 1, or null at max. */
 export function cardUpgradeCost(card) {
   if (card.level >= MAX_CARD_LEVEL) return null;
-  return cardRarity(card.id).upgradeCost[card.level - 1];
+  return Math.round(cardRarity(card.id).upgradeCost[card.level - 1] * BONUS.forgeCost);   // Forge level
 }
 
 // ---------------------------------------------------------------------------
@@ -548,8 +649,8 @@ export function machinePerk(type, level = 1) {
   if (!l) return '';
   if (type === 'crusher') return `Every blow knocks loose ×${MACHINES.crusher.oreMult} ore for the Mine Lift`;
   if (type === 'sifter') return `${Math.round(l.gem * 100)}% chance per sift to find a raw gem`;
-  if (type === 'resonator') return `Hum: every other machine +${Math.round(l.aura * 100)}% damage`;
-  if (type === 'magnet') return `Pull: every machine sends +${Math.round(l.ore * 100)}% ore up the lift`;
+  if (type === 'resonator') return `Hum: the machines next to it +${Math.round(l.aura * SYNERGY.humMult * 100)}% damage`;
+  if (type === 'magnet') return `Pull: it and the machines next to it send +${Math.round(l.ore * SYNERGY.pullMult * 100)}% ore up the lift`;
   if (type === 'blaster') return `One ${l.damage.toLocaleString('en-US')}-damage blast every ${l.cycle} s — kicks up a lot of dust`;
   return '';
 }
@@ -632,6 +733,105 @@ export function padBuildable(i, state) {
   if (state.gold < p.cost) return { ok: false, reason: `Need ${p.cost} gold (have ${state.gold})` };
   return { ok: true };
 }
+// ---------------------------------------------------------------------------------------------------------------
+// NEIGHBOUR SYNERGIES (beta phase 4): machines on pads that sit next to each other around the rock help each other.
+// "Next to" = the nearest OCCUPIED pad either way round the ring (empty pads are skipped, so building a new pad never
+// breaks a link). Sonic Resonators and Lodestone Cranes only reach their two neighbours now, but twice as strongly.
+// ---------------------------------------------------------------------------------------------------------------
+export const SYNERGY = {
+  humMult: 2,     // a Resonator's hum: ×2, neighbours only (it never hums for itself)
+  pullMult: 2,    // a Crane's pull: ×2, neighbours' ore only (and its own)
+  pairs: [        // `to` gets the bonus when a `from` machine is next door
+    { from: 'drill', to: 'crusher', stat: 'damage', amt: 0.25, name: 'Pre-cracked rock', text: '+25% damage' },
+    { from: 'crusher', to: 'sifter', stat: 'gem', amt: 0.5, name: 'Fresh gravel', text: 'finds gems 50% more often' },
+    { from: 'blaster', to: 'magnet', stat: 'pull', amt: 0.5, name: 'Loose ore', text: 'pull +50%' },
+    { from: 'laser', to: 'piston', stat: 'damage', amt: 0.2, name: 'Heat-scored seams', text: '+20% damage' },
+    { from: 'piston', to: 'drill', stat: 'speed', amt: 0.15, name: 'Shaken loose', text: '+15% speed' },
+    { from: 'resonator', to: 'laser', stat: 'speed', amt: 0.1, name: 'Tuned crystal', text: '+10% speed' },
+    { from: 'sifter', to: 'blaster', stat: 'ore', amt: 0.3, name: 'Nothing wasted', text: '+30% ore' },
+    { from: 'magnet', to: 'resonator', stat: 'damage', amt: 0.2, name: 'Steady field', text: '+20% damage' },
+  ],
+};
+/** Pad indices in order round the rock (by angle). */
+export const PAD_RING = LAYOUT.pads.map((p, i) => ({ i, a: Math.atan2(p.z, p.x) })).sort((a, b) => a.a - b.a).map((o) => o.i);
+/** The placed machines next to `m` (nearest occupied pad each way round the ring) → [machine] (0–2, no repeats). */
+export function machineNeighbours(state, m) {
+  const placed = new Map();
+  for (const x of state?.machines || []) if (x && MACHINES[x.type] && LAYOUT.pads[x.pad] && !placed.has(x.pad)) placed.set(x.pad, x);
+  const k = PAD_RING.indexOf(m?.pad), n = PAD_RING.length, out = [];
+  if (k < 0) return out;
+  for (const dir of [-1, 1]) {
+    for (let s = 1; s < n; s++) {
+      const o = placed.get(PAD_RING[(((k + dir * s) % n) + n) % n]);
+      if (!o) continue;
+      if (o !== m && !out.includes(o)) out.push(o);
+      break;
+    }
+  }
+  return out;
+}
+/** Every bonus machine `m` gets from its neighbours → { damage, speed, ore, gem, hum, pull, links: [{ uid, pad, type, name, text }] }.
+ *  hum: the neighbouring Resonators' damage bonus. pull: the ore bonus from Cranes next door (and m's own pull if a crane). */
+export function machineSynergy(state, m) {
+  const out = { damage: 0, speed: 0, ore: 0, gem: 0, hum: 0, pull: 0, links: [] };
+  if (!m || !MACHINES[m.type]) return out;
+  const nb = machineNeighbours(state, m);
+  const typeStat = (t) => machineTypeStats(t, machineTypeLevel(state, t));
+  const cranePull = (c) => {   // one crane's pull, with its own Loose-ore pairing
+    const loose = machineNeighbours(state, c).some((x) => x.type === 'blaster') ? SYNERGY.pairs.find((p) => p.to === 'magnet' && p.stat === 'pull')?.amt || 0 : 0;
+    return (typeStat('magnet').ore || 0) * SYNERGY.pullMult * (machineSkillMods(state, 'magnet').mastery?.oreAuraMult || 1) * (1 + loose);
+  };
+  for (const o of nb) {
+    if (o.type === 'resonator' && m.type !== 'resonator') {
+      const h = (typeStat('resonator').aura || 0) * SYNERGY.humMult * (machineSkillMods(state, 'resonator').mastery?.auraMult || 1);
+      out.hum += h;
+      out.links.push({ uid: o.uid, pad: o.pad, type: o.type, name: 'Hum', text: `+${Math.round(h * 100)}% damage` });
+    }
+    if (o.type === 'magnet') {
+      const p = cranePull(o);
+      out.pull += p;
+      out.links.push({ uid: o.uid, pad: o.pad, type: o.type, name: 'Pull', text: `+${Math.round(p * 100)}% ore` });
+    }
+    for (const p of SYNERGY.pairs) {
+      if (p.to !== m.type || p.from !== o.type) continue;
+      if (p.stat === 'pull') continue;            // folded into the crane's pull for its neighbours (below)
+      out[p.stat] += p.amt;
+      out.links.push({ uid: o.uid, pad: o.pad, type: o.type, name: p.name, text: p.text });
+    }
+  }
+  if (m.type === 'magnet') {                      // a crane pulls its own ore too
+    const own = cranePull(m);
+    out.pull += own;
+    if (nb.some((x) => x.type === 'blaster')) {
+      const p = SYNERGY.pairs.find((q) => q.to === 'magnet' && q.stat === 'pull');
+      const b = nb.find((x) => x.type === 'blaster');
+      out.links.push({ uid: b.uid, pad: b.pad, type: 'blaster', name: p.name, text: p.text });
+    }
+  }
+  return out;
+}
+/** What placing a `type` machine on pad `pad` would link to → [{ pad, type, name, text, gives }] (for the buy/place previews). */
+export function synergyPreview(state, type, pad) {
+  const probe = { uid: '__probe', type, pad, level: 1 };
+  const ghost = { ...state, machines: [...(state?.machines || []).filter((x) => x.pad !== pad), probe] };
+  const res = [];
+  for (const o of machineNeighbours(ghost, probe)) {
+    const mine = machineSynergy(ghost, probe).links.filter((l) => l.uid === o.uid);
+    for (const l of mine) res.push({ pad: o.pad, type: o.type, name: l.name, text: l.text, gives: false });
+    for (const l of machineSynergy(ghost, o).links.filter((x) => x.uid === '__probe')) res.push({ pad: o.pad, type: o.type, name: l.name, text: l.text, gives: true });
+  }
+  return res;
+}
+/** Short helper text for a type's pairings (Workshop): [{ dir: 'gets'|'gives', other, name, text }]. */
+export function synergyPairsFor(type) {
+  const out = [];
+  for (const p of SYNERGY.pairs) {
+    if (p.to === type) out.push({ dir: 'gets', other: p.from, name: p.name, text: p.text });
+    if (p.from === type) out.push({ dir: 'gives', other: p.to, name: p.name, text: p.text });
+  }
+  return out;
+}
+
 /** Has the player dug deep enough to buy this machine? */
 export function machineUnlocked(type, state) {
   if (type === 'pickaxe') return true;
@@ -973,6 +1173,7 @@ export const GACHA = {
   pity: { epicEvery: 10, legendaryAt: 60, softFrom: 45, softStep: 0.05 },
   featuredShare: 0.5,       // when the featured banner rolls epic/legendary, it is the featured crew this often
   freeTicketsPerDay: 1,
+  freeTicketEvery: 4,        // beta: the free ticket comes every 4th in-game day (≈ 3 an hour instead of 12) — and only once the Crew Quarters are built
   startTickets: 3,          // given by the tutorial when you first visit the Hiring Hall
   banners: {
     standard: { name: 'Standard Capsules', blurb: 'Everyone in the crew pool.' },

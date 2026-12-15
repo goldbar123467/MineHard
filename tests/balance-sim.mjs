@@ -51,10 +51,11 @@ const PLAYER = {
 const PATHS = opt('path', 'both') === 'both' ? ['keep', 'sell'] : [opt('path')];
 const STRATEGY = { machines: true, upgrades: true, tiers: Number(opt('tiers', 1)) };
 /** Design targets (lead, round 3: faster mining — core breach in ~4-5 min). Durations are medians; a layer's duration includes the management trip at its start. */
+// beta pacing (docs/COZY_TYCOON_REWORK.md §3.8): the first core takes about an hour; stations are built first
 const TARGETS = {
-  cardsFlipped: 60, upgradeAfterChest: 30, firstPiston: 120,
-  layers: [null, [30, 60], [60, 100], [100, 150]], core: [210, 330],
-  coreMachineShare: [0.30, 0.45], unspentShards: 80, machineAfterUnlock: 120,
+  cardsFlipped: 60, upgradeAfterChest: 600, firstPiston: 20 * 60,
+  layers: [null, [180, 480], [600, 1500], [1200, 2700]], core: [45 * 60, 75 * 60],
+  coreMachineShare: [0.45, 0.75], unspentShards: 400, machineAfterUnlock: 15 * 60,
 };
 
 // ------------------------------------------------------------------------------------------------ load data
@@ -122,6 +123,7 @@ function standPoints(D) {
     chest: { x: L.chestPos.x, z: L.chestPos.z + 1.8 },
     forge: { x: L.forge.x - f.x * 1.8, z: L.forge.z - f.z * 1.8 },
     shop: { x: L.shop.x - s.x * 1.8, z: L.shop.z - s.z * 1.8 },
+    board: L.buildBoard ? { x: L.buildBoard.x, z: L.buildBoard.z + 1.4 } : { x: 0, z: 9 },   // beta: Larry's Build Board
     workshop: { x: (L.workshop || L.shop).x * 0.85, z: (L.workshop || L.shop).z * 0.85 },   // beta: machines level at the Workshop
   };
   L.pads.forEach((p, i) => { const u = unit(p); pts[`pad${i}`] = { x: p.x + u.x * 1.8, z: p.z + u.z * 1.8 }; });
@@ -133,7 +135,7 @@ function simulate(D, P, S, seed) {
   const rng = mulberry32(seed);
   const PTS = standPoints(D);
   const walkTime = (a, b) => (Math.hypot(PTS[a].x - PTS[b].x, PTS[a].z - PTS[b].z) * 1.12) / P.walkSpeed;
-  const st = { gold: 0, shards: 0, cards: [], equipped: [], machines: [], stock: [], levels: {}, nextUid: 1, tier: 1, layer: 0, phase: 'intact', hp: 0, maxHp: 0 };
+  const st = { gold: 0, shards: 0, cards: [], equipped: [], machines: [], stock: [], levels: {}, built: new Set(), building: null, buildUntil: 0, pads: new Set(), nextUid: 1, tier: 1, layer: 0, phase: 'intact', hp: 0, maxHp: 0 };
   let L = layerDef(D, 1, 0);
   st.hp = st.maxHp = L.hp;
   const M = {};
@@ -254,10 +256,33 @@ function simulate(D, P, S, seed) {
     stamp('firstSell', t);
     recomputeMinCost();
   }
+  // ---- beta: stations are built at Larry's Build Board (shop → forge → workshop → …) before they can be used
+  const STN = (D.STATIONS || []).filter((x) => ['shop', 'forge', 'workshop'].includes(x.id));
+  function buildStep() {
+    if (!D.STATIONS || st.building) return;
+    if (process.env.SIMDBG) console.log(`[sim] t=${t.toFixed(0)} buildStep shards=${st.shards.toFixed(0)} gold=${st.gold} built=${[...st.built]}`);
+    const next = STN.find((x) => !st.built.has(x.id));
+    if (!next || (next.needs || []).some((n) => !st.built.has(n))) return;
+    const c = next.cost || {};
+    if ((c.shards || 0) > st.shards || (c.gold || 0) > st.gold) {
+      // short on gold: sell spares at the counter if it exists
+      if (st.built.has('shop') && (c.gold || 0) > st.gold && spares().length) sched(goTo('shop') + P.menuOpenSec, () => { while ((c.gold || 0) > st.gold && spares().length) sell(spares()[0]); }, 'sell for a build');
+      else return;
+    }
+    sched(goTo('board') + P.menuOpenSec + P.clickSec, () => {
+      if (st.building || (c.shards || 0) > st.shards || (c.gold || 0) > st.gold) return;
+      st.shards -= c.shards || 0; st.gold -= c.gold || 0;
+      st.building = next.id; st.buildUntil = t + next.time;
+      stamp(`buildStart_${next.id}`, t);
+      if (process.env.SIMDBG) console.log(`[sim] t=${t.toFixed(0)} start ${next.id} shards=${st.shards.toFixed(0)} gold=${st.gold}`);
+    }, `build ${next.id}`);
+  }
+  const has = (id) => !D.STATIONS || st.built.has(id);
   function planManage(tutorial) {
     sched(0, () => {
+      buildStep();
       equipBestStep();
-      forgeStep();
+      if (has('forge')) forgeStep();
       sched(0, () => {
         equipBestStep();
         sched(0, () => (tutorial ? tutorialShop() : shopAndMachines()), 'shop/machines');
@@ -266,7 +291,7 @@ function simulate(D, P, S, seed) {
   }
   function spares() { return st.cards.filter((c) => !st.equipped.includes(c.uid)).sort((a, b) => cardSellValue(D, a) - cardSellValue(D, b)); }
   function tutorialShop() {
-    if (!S.machines) return backToRock();
+    if (!S.machines || !has('shop') || !has('workshop')) return backToRock();
     const cost = D.MACHINES.piston.cost;
     sched(goTo('shop') + P.menuOpenSec, () => {
       let clicks = 0;
@@ -288,10 +313,11 @@ function simulate(D, P, S, seed) {
       }
     }, 'tutorial shop');
   }
+  function freePadCount(used) { return D.STATIONS ? [...st.pads].filter((i) => !used.has(i)).length : D.LAYOUT.pads.filter((p) => !p.cost).length - used.size; }
   function nearestPad() {
     const used = new Set(st.machines.map((m) => m.pad));
     const here = PTS[where];
-    return D.LAYOUT.pads.map((p, i) => ({ i, cost: p.cost, d: Math.hypot(PTS[`pad${i}`].x - here.x, PTS[`pad${i}`].z - here.z) })).filter((p) => !p.cost && !used.has(p.i)).sort((a, b) => a.d - b.d)[0]?.i ?? null;
+    return D.LAYOUT.pads.map((p, i) => ({ i, cost: p.cost, d: Math.hypot(PTS[`pad${i}`].x - here.x, PTS[`pad${i}`].z - here.z) })).filter((p) => (D.STATIONS ? st.pads.has(p.i) : !p.cost) && !used.has(p.i)).sort((a, b) => a.d - b.d)[0]?.i ?? null;
   }
   function placeStock(pad) {
     const type = st.stock.shift();
@@ -302,10 +328,17 @@ function simulate(D, P, S, seed) {
     refreshMods();
   }
   function shopAndMachines() {
-    if (!S.machines) return backToRock();
+    if (!S.machines || !has('workshop')) return backToRock();
+    // no free pad: build the next pad site when it's unlocked and affordable (beta: every pad but the first is built)
+    const sites = D.LAYOUT.pads.map((p, i) => ({ p, i })).filter(({ p, i }) => p.cost && !st.pads.has(i) && (p.unlockDepth || 0) <= (st.tier - 1) * D.LAYERS.length + st.layer);
+    const usedNow = new Set(st.machines.map((m) => m.pad));
+    if ([...st.pads].every((i) => usedNow.has(i)) && sites.length && st.gold >= sites[0].p.cost * 1.6) {
+      const site = sites[0];
+      sched(goTo(`pad${site.i}`) + P.menuOpenSec + P.clickSec, () => { if (st.gold >= site.p.cost) { st.gold -= site.p.cost; st.pads.add(site.i); stamp(`pad${site.i}`, t); } }, 'build pad');
+    }
     const dupes = duplicateCards(st.cards, st.equipped);
     const used = new Set(st.machines.map((m) => m.pad));
-    const best = planMachine(D, { machines: st.machines, tier: st.tier, layer: st.layer, mods, freePads: D.LAYOUT.pads.filter((p) => !p.cost).length - used.size });
+    const best = planMachine(D, { machines: st.machines, tier: st.tier, layer: st.layer, mods, freePads: freePadCount(used) });
     const spareValue = spares().reduce((a, c) => a + cardSellValue(D, c), 0);
     const needGold = best && best.cost > st.gold && best.cost <= st.gold + spareValue;
     if (dupes.length || needGold) {
@@ -320,7 +353,7 @@ function simulate(D, P, S, seed) {
   }
   function machineLoop() {
     const used = new Set(st.machines.map((m) => m.pad));
-    const plan = planMachine(D, { machines: st.machines, tier: st.tier, layer: st.layer, mods, freePads: D.LAYOUT.pads.filter((p) => !p.cost).length - used.size, maxCost: st.gold, typeLevels: st.levels });
+    const plan = planMachine(D, { machines: st.machines, tier: st.tier, layer: st.layer, mods, freePads: freePadCount(used), maxCost: st.gold, typeLevels: st.levels });
     if (!plan) return void sched(0, () => { equipBestStep(); backToRock(); });
     if (plan.kind === 'buy') {
       const pad = nearestPad();
@@ -350,6 +383,13 @@ function simulate(D, P, S, seed) {
   const maxT = S.maxTime ?? 3 * 3600;
   while (t < maxT && !M.done) {
     t += dt;
+    if (st.building && t >= st.buildUntil) {
+      st.built.add(st.building); stamp(`built_${st.building}`, t);
+      if (process.env.SIMDBG) console.log(`[sim] t=${t.toFixed(0)} built ${st.building}`);
+      if (st.building === 'workshop') st.pads.add(0);
+      st.building = null;
+      if (!current && !agenda.length) planManage(false);
+    }
     // agenda (the player is busy walking / in menus)
     if (!current && agenda.length) { current = agenda.shift(); current.end = t + current.dur; }
     while (current && t >= current.end) {
@@ -373,7 +413,7 @@ function simulate(D, P, S, seed) {
       if (st.hp > st.maxHp * 0.25) {
         const up = S.upgrades && planUpgrade(D, st.cards, st.machines, st.shards, P, st.maxHp);
         const used = new Set(st.machines.map((m) => m.pad));
-        const mach = S.machines && st.machines.length + st.stock.length > 0 && planMachine(D, { machines: st.machines, tier: st.tier, layer: st.layer, mods, freePads: D.LAYOUT.pads.filter((p) => !p.cost).length - used.size, maxCost: st.gold });
+        const mach = S.machines && st.machines.length + st.stock.length > 0 && planMachine(D, { machines: st.machines, tier: st.tier, layer: st.layer, mods, freePads: freePadCount(used), maxCost: st.gold });
         if (up || mach) {
           M.midTrips = (M.midTrips || 0) + 1;
           if (up) { forgeStep(); sched(0, () => equipBestStep()); }

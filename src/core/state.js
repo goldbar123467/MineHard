@@ -19,7 +19,7 @@
 //   settings: { sensitivity, volume },
 // }
 
-import { SAVE_KEY, SAVE_VERSION, EQUIP_SLOTS, layerDef } from './data.js';
+import { SAVE_KEY, SAVE_VERSION, EQUIP_SLOTS, layerDef, syncBonuses } from './data.js';
 
 export function freshState() {
   const L = layerDef(1, 0);
@@ -68,10 +68,15 @@ export function freshState() {
     cat: { purr: 0, cd: 0, pets: 0 },
     holiday: { lastGift: '', gifts: 0 },
     townsfolk: { fed: 0, buns: 0, pebbleCd: 0, pebbles: 0 },   // Mabel's buns (Well Fed s left) + the kids' lucky pebbles
+    stations: {},           // beta: { [stationId]: { built: true, level, at } } — commissioned at Larry's Build Board
+    stationBuild: null,     // the build Larry's crew is on: { id, start, until } (ms timestamps — it finishes while you're away)
     fishing: { caught: {}, best: {}, total: 0 },   // Glimmer Pond: catches per kind, biggest (cm), total
     charms: { owned: [], worn: null },   // pickaxe charms bought in the Machine Workshop (CHARMS) + the one worn
     journal: { counts: {}, claimed: {}, seen: {} }, // Mining Journal milestones (src/ui/journal.js)
-    decor: { owned: {} },                    // Mine Decor pieces bought (src/world/decor.js)     // the winter tree's daily gift (real local date)        // Biscuit the mine cat: purr buff seconds left, cooldown, times petted
+    decor: { owned: {} },
+    rank: { level: 1, xp: 0, total: 0 },          // Miner Rank (kept through a New Vein)
+    rebirth: { stars: 0, count: 0, history: [] }, // New Vein: Vein Stars earned (permanent bonuses)
+    run: { start: 0, gold: 0, layers: 0, cores: 0 }, // this vein: gold earned, layers / cores broken (Vein Stars)                    // Mine Decor pieces bought (src/world/decor.js)     // the winter tree's daily gift (real local date)        // Biscuit the mine cat: purr buff seconds left, cooldown, times petted
   };
 }
 
@@ -133,6 +138,7 @@ export function createSaveSystem(state, events) {
       const next = hydrate(raw);
       for (const k of Object.keys(state)) delete state[k];
       Object.assign(state, next);
+      syncBonuses(state);   // station levels, Vein Stars, Miner Rank → live economy multipliers
       return !!raw;
     },
     hasSave() { try { return !!localStorage.getItem(SAVE_KEY); } catch { return false; } },

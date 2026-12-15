@@ -1,10 +1,20 @@
 // BEDROCK VAULT — title screen content: save summary, tips, Undertown Gazette news lines, small inline icons.
 // OWNER: title agent. Everything reads ctx.state / ctx.data defensively (other modules may not exist yet).
 
-export const VERSION = 'v0.5 beta · One Workshop';
+export const VERSION = 'v0.6 beta · Build It Up';
 /** The title's "What's New" page: [section, [[key-or-glyph, title, line]]] */
 export const WHATS_NEW = [
-  ['Beta: one Workshop for every machine', [
+  ['Beta: start with nothing, build it all', [
+    ['B', 'Larry\'s Build Board', 'Every station starts as stakes in the ground. Pay in shards and gold and Larry\'s crew builds it — one at a time, even while you\'re away.'],
+    ['⏳', 'A longer, cozier dig', 'Rocks are much tougher now: the first Crystal Core is an hour or so of mining, building and planning.'],
+    ['🔗', 'Machine neighbours', 'Machines on pads next to each other help out: Drill → Crusher, Crusher → Sifter, Laser → Piston… Resonators and Cranes only reach their neighbours, twice as strongly. Glowing lines show the links.'],
+    ['⚠', 'What\'s holding you back', 'The Build Board lists what\'s slowing you down — a full Mine Lift, idle machines, dusty air, full pads.'],
+    ['Ⅲ', 'Station levels', 'Raise the Sell Counter, Forge, Workshop, Ore Lift, Polishing Works and Gem Market to level 2 and 3.'],
+    ['★', 'Miner Rank', 'Everything you do earns rank XP. Each rank adds a little to shards and card gold — and your rank is yours for good.'],
+    ['✦', 'New Vein', 'Broke a Crystal Core? Start a fresh vein: new rocks, machines and cards start over, but you keep what you built and earn Vein Stars (+10% each, for good).'],
+    ['☕', 'A calmer screen', 'Fewer pop-ups, no empty card slots, the day clock and lift meter only when they matter, and key hints that step aside.'],
+  ]],
+  ['One Workshop for every machine', [
     ['⚙', 'The Machine Workshop does it all', 'Buy, level and tier-up machines in one place (K, or M for the overview). Every machine of a type shares one level, 1–50.'],
     ['★', 'Tier-ups', 'Every 10th level costs gold + gems: the machines get rebuilt (more damage, faster, new parts) and you pick a perk — Power, Tempo or Yield. Level 50 is Mastery.'],
     ['⚙', 'Machine Parts', 'Overclock, Foreman, Shockwave and Heart of the Vault slot into a machine type from Lv 10 — their machine effect only works there.'],
@@ -18,11 +28,10 @@ export const WHATS_NEW = [
     ['✦', 'Pickaxe charms', 'Five little trinkets that swing under your pick head, each with a small perk. Workshop → Your Pickaxe.'],
   ]],
   ['Machines', [
-    ['⊍', 'Lodestone Crane', 'A slewing electromagnet crane: every machine sends more ore up the lift.'],
+    ['⊍', 'Lodestone Crane', 'A slewing electromagnet crane: it and its neighbours send more ore up the lift.'],
     ['✸', 'Blast Rig', 'A cart of dynamite with a plunger detonator — one huge BOOM every few seconds.'],
-    ['⚒', 'Rock Crusher · Gem Sifter · Sonic Resonator', 'Triple ore, raw gems from the rubble, a hum that boosts the others.'],
-    ['K', 'Machine Workshop', 'Gem-paid skill trees for every machine — and for your pickaxe. Golden masteries.'],
-    ['M', 'Machine Fleet', 'Every pad at a glance, name your machines, upgrade all at once.'],
+    ['⚒', 'Rock Crusher · Gem Sifter · Sonic Resonator', 'Triple ore, raw gems from the rubble, a hum that boosts its neighbours.'],
+    ['K', 'Machine Workshop', 'Buy, level and tier up every machine — and your pickaxe. Golden masteries.'],
     ['⬡', 'Build sites', 'Four more pads around the rock (8 in all) as you dig deeper.'],
     ['🔧', 'Percussive maintenance', 'Whack a working machine with your pickaxe: +50% speed for a while.'],
     ['⏱', 'Earnings while away', 'Machines keep working (at half speed) while you’re gone — up to 8 hours.'],

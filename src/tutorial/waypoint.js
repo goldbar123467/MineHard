@@ -125,8 +125,9 @@ export function createWaypoint(ctx) {
     v.project(camera);
     const W = window.innerWidth, H = window.innerHeight;
     let sx, sy, off = false, ang = 0;
-    if (!behind && Math.abs(v.x) < 0.9 && Math.abs(v.y) < 0.86) {
-      sx = (v.x * 0.5 + 0.5) * W; sy = (-v.y * 0.5 + 0.5) * H;
+    if (!behind && Math.abs(v.x) < 0.9) {
+      // in front of you: stay on it (just held inside the screen if it is above / below the view) — no arrow needed
+      sx = (v.x * 0.5 + 0.5) * W; sy = Math.min(H - 170, Math.max(210, (-v.y * 0.5 + 0.5) * H));
     } else {
       off = true;
       let dx = cam.x, dy = -cam.y;
@@ -141,7 +142,7 @@ export function createWaypoint(ctx) {
     if (!last.on) { last.on = true; node.classList.add('on'); }
     if (off !== last.off) { last.off = off; node.classList.toggle('off', off); }
     if (near !== last.near) { last.near = near; node.classList.toggle('near', near); }
-    if (Math.abs(sx - last.x) > 0.5 || Math.abs(sy - last.y) > 0.5) {
+    if (!(Math.abs(sx - last.x) <= 0.5 && Math.abs(sy - last.y) <= 0.5)) {   // (last starts NaN: move on the first frame)
       last.x = sx; last.y = sy;
       node.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px)`;
     }

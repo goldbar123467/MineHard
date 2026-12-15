@@ -158,7 +158,8 @@ export function create(ctx) {
     if (fromLoad) { reveal.close(true); hide(); sync(true); return; }
     if (root.visible) { mode = 'sinking'; modeT = 0; }
   });
-  events.on('chest:open', ({ cards, chest }) => {
+  events.on('chest:open', ({ cards, chest, silent }) => {
+    if (silent) return;   // set aside by Larry (machines kept working): no lid, no reveal — see autoCollect below
     mode = 'open';
     modeT = 0;
     lidTarget = -1.95;
@@ -178,9 +179,30 @@ export function create(ctx) {
   });
 
   // ------------------------------------------------------------------ per frame
+  // ---- beta: machines never wait on you. Once you have machines, a chest left unopened for AUTO_AFTER s is set aside
+  // (its gold, cards, gear and gems go straight to you, with a note) and the next layer rises.
+  const AUTO_AFTER = 45;
+  let brokenT = 0;
+  function autoCollect(dt) {
+    if (state.rock.phase !== 'broken' || !state.chest || !(state.machines?.length > 0) || ctx.ui.currentPanel?.()) { brokenT = 0; return; }
+    brokenT += dt;
+    if (brokenT < AUTO_AFTER) return;
+    brokenT = 0;
+    const r = ctx.progression.openChest({ silent: true });
+    if (!r) return;
+    const bits = [];
+    if (r.chest.gold) bits.push(`${r.chest.gold.toLocaleString('en-US')} gold`);
+    if (r.cards?.length) bits.push(`${r.cards.length} card${r.cards.length > 1 ? 's' : ''}`);
+    if (r.gems?.length) bits.push(`${r.gems.reduce((a, g) => a + (g.n || 1), 0)} gem${r.gems.length > 1 ? 's' : ''}`);
+    if (r.gear?.length) bits.push(`${r.gear.length} gear`);
+    ctx.ui?.toast?.(`📦 Larry set the chest aside for you so the machines could keep working: ${bits.join(' · ') || 'nothing much'}`, 'gold', 4200);
+    ctx.progression.closeChest();
+  }
+
   function update(dt) {
     t += dt;
     modeT += dt;
+    autoCollect(dt);
     reveal.update(dt);
     motes.update(dt);
     shaft.material.uniforms.uTime.value = t;

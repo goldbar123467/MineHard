@@ -346,6 +346,7 @@ export function installBot(opts = {}) {
     if (kind === 'forge') return { x: LAYOUT.forge.x, z: LAYOUT.forge.z, y: 1.0, id: 'forge' };
     if (kind === 'shop') return { x: LAYOUT.shop.x, z: LAYOUT.shop.z, y: 1.0, id: 'shop' };
     if (kind === 'chest') return { x: LAYOUT.chestPos.x, z: LAYOUT.chestPos.z, y: 0.6, id: 'chest' };
+    if (kind === 'board') return { x: LAYOUT.buildBoard.x, z: LAYOUT.buildBoard.z, y: 1.2, id: 'buildboard' };   // beta: Larry's Build Board
     if (kind === 'pad') return { x: LAYOUT.pads[i].x, z: LAYOUT.pads[i].z, y: 0.5, id: `pad-${i}` };
     throw new Error(`unknown station ${kind}`);
   }
@@ -380,6 +381,7 @@ export function installBot(opts = {}) {
     if (kind === 'forge') return ctx.forge.open(), true;
     if (kind === 'shop') return ctx.shop.open(), true;
     if (kind === 'chest') return !!ctx.progression.openChest();
+    if (kind === 'board') return ctx.stations.open(), true;
     if (kind === 'pad') return ctx.machines.openPad(i), true;
     return false;
   }

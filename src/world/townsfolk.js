@@ -405,7 +405,8 @@ export function create(ctx) {
   const chip = el('div', { id: 'bv-fed' });
   const attach = () => {
     const hud = document.getElementById('bv-hud');
-    if (hud && chip.parentNode !== hud) hud.appendChild(chip);
+    const stack = document.getElementById('bv-status') || hud;
+    if (stack && chip.parentNode !== stack) stack.appendChild(chip);   // cozy HUD: one status stack
     if (hud && bubble.parentNode !== hud) hud.appendChild(bubble);
   };
   events.on('game:start', attach);

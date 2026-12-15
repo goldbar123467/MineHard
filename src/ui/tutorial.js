@@ -832,7 +832,7 @@ export function createTutorial(ctx) {
   // While the tour runs, a banner at the top always says exactly what to do next (chapter · step n of m, the step, and
   // how: which key / where / "click the glowing button"). If you stay on a step for a while, Larry says it again.
   injectStyle('bv-dothis', `
-#bv-dothis { position: absolute; left: 50%; top: 86px; transform: translate(-50%, -6px); min-width: 340px; max-width: 620px; padding: 9px 18px 10px;
+#bv-dothis { position: absolute; left: 50%; top: 112px; transform: translate(-50%, -6px); min-width: 340px; max-width: 620px; padding: 9px 18px 10px;
   border-radius: 14px; text-align: center; pointer-events: none; opacity: 0; transition: opacity .3s, transform .3s;
   background: linear-gradient(180deg, rgba(58,40,18,0.96), rgba(32,22,12,0.96)); border: 2px solid #ffc35a;
   box-shadow: 0 0 0 4px rgba(255,195,90,0.18), 0 10px 30px rgba(0,0,0,0.55); font-family: var(--bv-font, system-ui, sans-serif); color: #f6ebd9; }
@@ -844,7 +844,8 @@ export function createTutorial(ctx) {
 #bv-dothis .h b { color: #ffd27a; }
 #bv-dothis.inpanel { top: auto; bottom: 8px; min-width: 300px; padding: 6px 14px 7px; }
 #bv-dothis.inpanel .t { font-size: 16px; }
-body.bv-photo #bv-dothis { display: none; }`);
+body.bv-photo #bv-dothis { display: none; }
+body.bv-guided #bv-objective { display: none !important; }`);
   const dt = { k: el('div.k'), t: el('div.t'), h: el('div.h') };
   const dothis = el('div', { id: 'bv-dothis', 'data-test': 'tour-dothis' }, dt.k, dt.t, dt.h);
   safe('banner', () => ctx.ui.layer('dothis', 27).appendChild(dothis));
@@ -852,6 +853,7 @@ body.bv-photo #bv-dothis { display: none; }`);
   function updateBanner(cur) {
     const on = !!cur && ctx.ui.isStarted?.() !== false && !document.querySelector('.bv-pause, .bvsf-wrap') && !ctx.photo?.active?.();
     dothis.classList.toggle('on', on);
+    document.body.classList.toggle('bv-guided', on);   // cozy HUD: the quest card says the same thing — hide it meanwhile
     if (!on) { dothisKey = ''; return; }
     const panelOpen = !!ctx.ui.currentPanel?.();
     const ringing = !!spot?.active;

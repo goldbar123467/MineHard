@@ -18,7 +18,7 @@
 // Rewards are small and never gold before the first chest is collected (the playtest checks the first chest's gold).
 
 import {
-  LAYOUT, TUNNELS, ZONES, TOWN, MACHINES, RAILS, GACHA, POLISH, GEMS, DAY, tunnelPos,
+  LAYOUT, TUNNELS, ZONES, TOWN, MACHINES, RAILS, GACHA, POLISH, GEMS, DAY, tunnelPos, STATION_BY_ID,
 } from '../core/data.js';
 
 // ------------------------------------------------------------------------------------------------ positions
@@ -38,6 +38,42 @@ export function exitTarget(zone) {
   return { zone, x: Z.exit.x, y: 2.6, z: Z.exit.z - 0.4, label: 'Tunnel to the mine', exit: true };
 }
 const mine = (x, y, z, label) => ({ zone: 'mine', x, y, z, label });
+
+// ---- beta: "build the X" steps (Larry's Build Board, src/world/buildBoard.js)
+const fmtLeft = (s) => { s = Math.max(0, Math.ceil(s)); const m = Math.floor(s / 60); return m ? `${m}:${String(s % 60).padStart(2, '0')}` : `${s}s`; };
+function siteTarget(sid) {
+  const st = STATION_BY_ID[sid]?.site || {};
+  if (st.layout && LAYOUT[st.layout]) return mine(LAYOUT[st.layout].x, 2.6, LAYOUT[st.layout].z, `${STATION_BY_ID[sid].name} (building)`);
+  if (st.tunnel) { const t = TUNNELS.find((x) => x.id === st.tunnel); if (t) { const p = tunnelPos(t); return mine(p.x * 0.86, 2.6, p.z * 0.86, `${STATION_BY_ID[sid].name} (clearing)`); } }
+  if (st.x != null) return mine(st.x, 2.6, st.z, `${STATION_BY_ID[sid].name} (building)`);
+  return null;
+}
+const boardTarget = () => mine(LAYOUT.buildBoard.x, 2.6, LAYOUT.buildBoard.z, 'Larry\'s Build Board');
+function buildStep(sid, { say, praise, reward = { shards: 20 } } = {}) {
+  const def = STATION_BY_ID[sid];
+  return {
+    id: `build-${sid}`, text: `Build the ${def.name}`, icon: '🔨',
+    hint: `Larry's Build Board is by the path from the spawn. ${def.blurb}`,
+    how: (ctx) => {
+      const S = ctx.stations;
+      if (!S) return '';
+      if (S.status(sid) === 'building') return `Larry's crew is building it — ${fmtLeft(S.building()?.left || 0)} left. Keep mining while you wait!`;
+      const miss = S.missing(sid);
+      if (miss.length) return `${miss[0]} — then come back to the Build Board`;
+      const c = S.canBuild(sid);
+      if (!c.ok) return `${c.reason} — keep mining, then press Build`;
+      return ctx.ui.currentPanel?.()?.id === 'buildboard' ? `Press Build on the ${def.name}` : 'Walk to Larry\'s Build Board (by the path) and press E';
+    },
+    target: (ctx) => (ctx.stations?.status(sid) === 'building' ? siteTarget(sid) : boardTarget()),
+    check: (ctx) => !!ctx.stations?.isBuilt?.(sid),
+    on: { 'station:built': (p) => p?.id === sid },
+    reward,
+    say: [say || `Next we need a ${def.name}. Go to my Build Board — by the path from the spawn — and commission it. My crew does the rest.`],
+    praise: praise || `There she stands — the ${def.name}!`,
+    spot: { panel: /^buildboard$/, sel: () => [`[data-test="build-${sid}"]:not(:disabled)`], text: `Build the ${def.name}` },
+    show: (ctx) => ctx.stations?.open?.(sid),
+  };
+}
 
 /** A building's door in Undertown (world): the undertown module's when it exists, else computed from TOWN. */
 export function townFront(ctx, id) {
@@ -80,7 +116,7 @@ export const CHAPTERS = [
     id: 'mining', n: 1, title: 'The Rock', art: 'mining', icon: '⛏',
     blurb: 'Mining, chests, cards, the Forge, the Sell Counter and your first machine — the heart of the vault.',
     intro: ['Oi! You must be the new digger. I\'m Foreman Larry — I run this pit, and today I\'m showing you the ropes.'],
-    outro: 'That\'s the whole core loop! Mine, loot, upgrade, sell, build. Now let\'s see what\'s past those tunnels.',
+    outro: 'That\'s the whole core loop! Mine, loot, build, sell, level up. Next: getting the most out of your machines.',
     reward: { gold: 50, tickets: 1 },
     steps: [
       {
@@ -117,19 +153,7 @@ export const CHAPTERS = [
         spot: { panel: /^(chest|cards)$/, sel: () => ['[data-test^="chest-equip-"]:not(:disabled)', '[data-test="equip-best"]:not(:disabled)', '[data-test^="equip-"]:not(:disabled)'], text: 'Click to equip this card' },
         show: (ctx) => ctx.cards?.openInventory?.(),
       },
-      {
-        id: 'upgrade', text: 'Upgrade a card at the Forge', icon: '⚒',
-        hint: (ctx) => `The Forge glows on your right. Upgrades cost ore shards — you have ${Math.floor(ctx.state.shards)}.`,
-        how: (ctx) => (ctx.ui.currentPanel?.()?.id === 'forge' ? 'Pick a card, then press Upgrade' : 'Walk to the glowing Forge on your right and press E'),
-        target: () => mine(LAYOUT.forge.x, 2.9, LAYOUT.forge.z, 'The Forge'),
-        check: (ctx) => ctx.state.stats.upgrades >= 1,
-        on: { 'card:upgraded': true },
-        reward: { gold: 15 },
-        say: ['See the Forge glowing over on the right? It turns ore shards into card levels. Go give a card a level!'],
-        praise: 'Hear that hiss? That card is properly tempered now.',
-        spot: { panel: /^forge$/, sel: () => ['[data-test="forge-upgrade"]:not(:disabled)', '[data-test^="forge-upgrade-"]:not(:disabled)', '[data-test^="forge-select-"]'], text: 'Pick a card, then press Upgrade' },
-        open: (ctx) => ctx.forge?.open?.(),
-      },
+      buildStep('shop', { say: 'First things first: somewhere to sell what we find. Larry\'s Build Board is right by the path — commission a Sell Counter. It only costs ore shards, and you\'ve got plenty from that first layer.', reward: { gold: 10 } }),
       {
         id: 'sell', text: 'Sell a spare card', icon: '◎',
         hint: `The Sell Counter is on your left. A Piston Hammer costs ${MACHINES.piston.cost}g.`,
@@ -143,6 +167,21 @@ export const CHAPTERS = [
         spot: { panel: /^shop$/, sel: () => ['[data-test="confirm-yes"]', '[data-test^="sell-"]:not([data-test="sell-dupes"]):not(:disabled)', '[data-test="sell-dupes"]:not(:disabled)', '[data-test="shop-tab-sell"]'], text: 'Sell a spare card for gold' },
         open: (ctx) => ctx.shop?.open?.('sell'),
       },
+      buildStep('forge', { say: 'Gold and shards in hand? Back to the Build Board — a Forge next, so you can level your cards.', reward: { shards: 20 } }),
+      {
+        id: 'upgrade', text: 'Upgrade a card at the Forge', icon: '⚒',
+        hint: (ctx) => `The Forge glows on your right. Upgrades cost ore shards — you have ${Math.floor(ctx.state.shards)}.`,
+        how: (ctx) => (ctx.ui.currentPanel?.()?.id === 'forge' ? 'Pick a card, then press Upgrade' : 'Walk to the glowing Forge on your right and press E'),
+        target: () => mine(LAYOUT.forge.x, 2.9, LAYOUT.forge.z, 'The Forge'),
+        check: (ctx) => ctx.state.stats.upgrades >= 1,
+        on: { 'card:upgraded': true },
+        reward: { gold: 15 },
+        say: ['See the Forge glowing over on the right? It turns ore shards into card levels. Go give a card a level!'],
+        praise: 'Hear that hiss? That card is properly tempered now.',
+        spot: { panel: /^forge$/, sel: () => ['[data-test="forge-upgrade"]:not(:disabled)', '[data-test^="forge-upgrade-"]:not(:disabled)', '[data-test^="forge-select-"]'], text: 'Pick a card, then press Upgrade' },
+        open: (ctx) => ctx.forge?.open?.(),
+      },
+      buildStep('workshop', { say: 'Now the big one: the Machine Workshop. Machines that mine for you! Commission it at the Build Board — it comes with your first machine pad.', reward: { gold: 20 } }),
       {
         id: 'buy', text: 'Buy a Piston Hammer at the Machine Workshop', icon: '⚙',
         hint: (ctx) => `The Machine Workshop is the bench with the blue blueprint (or press K). ${ctx.state.gold}g / ${MACHINES.piston.cost}g`,
@@ -216,65 +255,83 @@ export const CHAPTERS = [
     ],
   },
 
-  // ============================================================================================ 2 · gear & the deep
+  // ============================================================================================ 2 · gear & the deep,
   {
-    id: 'deep', n: 2, title: 'Gear & The Deep', art: 'deep', icon: '⚔',
-    blurb: 'Weapons and pickaxes, and the monster rounds in The Deep behind the rock.',
-    intro: ['Your first chest had a sword in it, remember? Time to put it to use — carefully!'],
-    outro: 'You came back in one piece! The Deep is there whenever you fancy gold, gems and new weapons.',
-    reward: { gold: 80 },
+    id: 'mechanic', n: 2, title: 'Master Mechanic', art: 'machines', icon: '✦',
+    blurb: 'Levels and tier-ups at the Machine Workshop, tune-ups, the Workshop overview, a furry friend and the Mining Journal.',
+    intro: ['Now my favourite lesson: machines. Gold levels them, gems tier them up, a good whack makes them faster — and there\'s someone you should meet.'],
+    outro: 'Your machines are in good hands. Next: gems, and the old Polishing Works.',
+    reward: { gold: 300, tickets: 2 },
     steps: [
       {
-        id: 'visit-deep-gear', text: 'Equip a weapon (G)', icon: '⚔',
-        hint: 'Press G to open your Gear and equip your sword.',
-        check: (ctx) => ctx.state.gear?.weapon != null,
-        on: { 'ui:panelOpen': (p, ctx) => p.id === 'gear' && !(ctx.state.gear?.weapons?.length) },
-        reward: { shards: 15 },
-        say: ['Press G to open your Gear bag. Pickaxes help you mine; weapons are for The Deep. Equip that sword!'],
-        praise: 'Looking dangerous! In a friendly way.',
-        spot: { panel: /^gear$/, sel: (ctx) => { const w = ctx.state.gear?.weapons?.[0]; return [...(w ? [`[data-test="gear-equip-${w.uid}"]:not(:disabled)`] : []), '[data-test="gear-best-weapon"]:not(:disabled)']; }, text: 'Equip your weapon' },
-        show: (ctx) => ctx.gear?.openGear?.(),
+        id: 'visit-mech-workshop', text: 'Visit the Machine Workshop', icon: '✦',
+        hint: 'The tinker\'s bench between the spawn and the Sell Counter (or press K).',
+        target: () => mine(LAYOUT.workshop.x, 2.2, LAYOUT.workshop.z, 'Machine Workshop'),
+        near: { zone: 'mine', at: () => ({ x: LAYOUT.workshop.x, z: LAYOUT.workshop.z }), r: 3.0 },
+        on: { 'ui:panelOpen': (p) => p.id === 'workshop' },
+        reward: { gold: 30 },
+        say: ['Back to the Machine Workshop — the one place your machines get stronger. Levels for gold, tier-ups for gems, and a socket for machine cards.'],
+        praise: 'Lovely bench, isn\'t it? The blueprint glows when something\'s ready.',
       },
       {
-        id: 'visit-deep-enter', text: 'Enter The Deep', icon: '☠',
-        hint: 'The tunnel behind the rock leads down to the monster rounds. Press E at the tunnel.',
-        target: () => tunnelTarget('arena'),
-        check: (ctx) => visited(ctx, 'arena'),
-        on: { 'zone:enter': (p) => p.id === 'arena' },
-        reward: { gold: 15 },
-        say: ['The Deep is through the tunnel behind the rock. Crawlers come in rounds — swing, then step back when they wind up.'],
-        praise: 'Brave! Mind the crawlers.',
+        id: 'visit-mech-skill', text: 'Raise any machine type to Lv 5', icon: '⬆',
+        hint: 'Gold buys levels. At Lv 10 comes the first tier-up: gold + 4 common gem points, and you pick a perk.',
+        how: (ctx) => (ctx.ui.currentPanel?.()?.id === 'workshop' ? 'Press "Level up" (or "Level up ×N") on a machine tab' : 'Press K to open the Machine Workshop'),
+        target: () => mine(LAYOUT.workshop.x, 2.2, LAYOUT.workshop.z, 'Machine Workshop'),
+        check: (ctx) => Math.max(1, ...Object.values(ctx.state.machineLevels || {})) >= 5,
+        on: { 'machine:leveled': true },
+        reward: { shards: 150 },
+        say: ['Get one of your machine types to level 5. Watch the bar: every 10th level is a tier-up — gems plus a perk: Power hits harder, Tempo runs faster, Yield finds more.'],
+        praise: 'Every one of that type just got better. That\'s the beauty of it!',
+        spot: { panel: /^workshop$/, sel: () => ['[data-test^="workshop-levelmany-"]:not(:disabled)', '[data-test^="workshop-levelup-"]:not(:disabled)', '[data-test^="workshop-quick-"]:not(:disabled)'], text: 'Level up a machine type' },
+        show: (ctx) => ctx.workshop?.open?.(ctx.state.machines[0]?.type || 'overview'),
       },
       {
-        id: 'visit-deep-round2', text: 'Survive round 2', icon: '🛡',
-        hint: 'Clear two rounds. Step back when a monster winds up — your health comes back when you rest.',
-        check: (ctx) => (ctx.state.arena?.bestRound || 0) >= 3,
-        on: { 'arena:cleared': (p) => (p.round || 0) >= 2 },
-        reward: { gold: 40 },
-        say: ['Clear two rounds! Swing, back off when they wind up, swing again. You\'ve got this.'],
-        praise: 'Round two, done and dusted!',
+        id: 'visit-mech-tune', text: 'Give a working machine a whack', icon: '🔧',
+        hint: 'Walk up to one of your machines and swing your pickaxe at it: +50% speed for a while (percussive maintenance).',
+        target: (ctx) => { const m = ctx.state.machines?.[0]; const p = m ? LAYOUT.pads[m.pad] : null; return p ? mine(p.x, 1.6, p.z, 'Your machine') : null; },
+        on: { 'machine:tuned': true },
+        reward: { gold: 30 },
+        say: ['Old miner\'s trick: when a machine\'s dragging its feet, give it a good whack with your pickaxe. Gentle, mind.'],
+        praise: 'Hear that? Purring like a kitten. Speaking of which…',
       },
       {
-        id: 'visit-deep-leave', text: 'Head back to the mine', icon: '⤺',
-        hint: 'Leave any time through the tunnel you came in by — you keep everything you earned.',
-        target: () => exitTarget('arena'),
-        check: (ctx) => ctx.zones?.current !== 'arena' && visited(ctx, 'arena'),
-        on: { 'zone:enter': (p) => p.id === 'mine' && p.from === 'arena' },
-        reward: { shards: 30 },
-        say: ['Good fighting! Head back out through the tunnel behind you — you keep all your loot.'],
-        praise: 'Home sweet pit.',
+        id: 'visit-mech-cat', text: 'Say hello to Biscuit', icon: '🐈',
+        hint: 'Biscuit, the mine cat, wanders around the rock and naps by the Forge. Look at her and press E.',
+        target: (ctx) => { const c = ctx.cat?.state?.(); return c ? mine(c.x, 0.9, c.z, 'Biscuit') : null; },
+        on: { 'cat:pet': true },
+        reward: { shards: 80 },
+        say: ['That\'s Biscuit — she runs the place, really. Give her a scratch behind the ears; she purrs, and the rock seems to give up more shards.'],
+        praise: 'She likes you! Don\'t tell her I said so.',
+      },
+      {
+        id: 'visit-mech-fleet', text: 'Check the Workshop overview (M)', icon: '⚙',
+        hint: 'Press M: every machine type at a glance — levels, how many, damage per second, empty pads.',
+        how: 'Press M',
+        on: { 'ui:panelOpen': (p) => p.id === 'workshop' },
+        reward: { gold: 25 },
+        say: ['Got a few machines now? Press M — the Workshop overview shows every machine type at once, and which ones can level up.'],
+        praise: 'Now that\'s a foreman\'s view.',
+        show: (ctx) => ctx.fleet?.open?.(),
+      },
+      {
+        id: 'visit-mech-journal', text: 'Claim a reward in the Mining Journal (L)', icon: '📖',
+        hint: 'Press L. Finished milestones glow — claim them for gold, shards or a gem.',
+        on: { 'journal:claimed': true },
+        reward: { gold: 25 },
+        say: ['One last thing: your Mining Journal (L). It keeps track of your milestones — and every one pays a little something.'],
+        praise: 'There. Write it all down, I always say.',
+        show: (ctx) => ctx.journal?.open?.(),
       },
     ],
-  },
-
-  // ============================================================================================ 3 · gems
-  {
+  },  {
     id: 'gems', n: 3, title: 'Gems', art: 'gems', icon: '◆',
     blurb: 'Polish raw gems at the Polishing Works and sell them at the Gem Market.',
     intro: ['Remember those raw gems? Raw ones sell for pebbles. Polished ones sell for a small fortune!'],
     outro: 'Look at you, a proper gem dealer! Sets and combos pay the most — keep an eye on what the traders want.',
     reward: { gold: 100, tickets: 1 },
     steps: [
+      buildStep('polish', { say: 'Raw gems are good, polished ones are better — worth three gem points. The tunnel to the old Polishing Works is full of rubble: have my crew clear it (Build Board).' }),
       {
         id: 'visit-gems-works', text: 'Visit the Polishing Works', icon: '⚙',
         hint: 'The lantern-lit tunnel past the Forge. Press E at the tunnel.',
@@ -310,6 +367,7 @@ export const CHAPTERS = [
         praise: 'Now THAT is a gem.',
         spot: { panel: /^polish$/, sel: () => ['[data-test="polish-collect-all"]:not(:disabled)', '[data-test^="polish-collect-"]:not(:disabled)'], text: 'Collect your polished gem' },
       },
+      buildStep('market', { say: 'Three gem traders used to set up shop past the Sell Counter. Clear their tunnel and they\'ll be back.' }),
       {
         id: 'visit-gems-sell', text: 'Sell a gem at the Gem Market', icon: '⚖',
         hint: 'The Gem Market is past the Sell Counter. Mara the Jeweler buys anything.',
@@ -333,7 +391,7 @@ export const CHAPTERS = [
     ],
   },
 
-  // ============================================================================================ 4 · undertown & rails
+  // ============================================================================================ 4 · undertown & rails,
   {
     id: 'undertown', n: 4, title: 'Undertown & Rails', art: 'undertown', icon: '🏘',
     blurb: 'The company town: the Mine Lift, track building, minecarts, haul routes and the Ore Depot.',
@@ -341,6 +399,8 @@ export const CHAPTERS = [
     outro: 'A working railway! Your ore now rolls to market on its own. You\'re running a real business now.',
     reward: { gold: 150, tickets: 2 },
     steps: [
+      buildStep('oreLift', { say: 'All that ore your machines knock loose is crumbling away. An Ore Lift carries it up to Undertown — commission one at the Build Board.' }),
+      buildStep('town', { say: 'And now the town itself: the tunnel behind the spawn leads to Undertown. Have my crew clear it.' }),
       {
         id: 'visit-town-enter', text: 'Visit Undertown', icon: '🏘',
         hint: 'Undertown is through the tunnel right behind the spawn. Press E at the tunnel.',
@@ -424,14 +484,15 @@ export const CHAPTERS = [
     ],
   },
 
-  // ============================================================================================ 5 · business
+  // ============================================================================================ 5 · business,
   {
     id: 'business', n: 5, title: 'Running the Business', art: 'contracts', icon: '📜',
     blurb: 'Contracts and the ledger at the Company Office, Crew Capsules, crew jobs and the Gem Vault.',
-    intro: ['Last chapter! A real Foreman takes contracts, hires a crew and keeps the books. Let\'s get you set up.'],
-    outro: 'That\'s the business side sorted. One more chapter — the machines, properly — and you\'re a real Foreman!',
+    intro: ['A real Foreman takes contracts, hires a crew and keeps the books. Let\'s get you set up — this takes a while, there\'s no rush.'],
+    outro: 'That\'s the business side sorted. You\'re a real Foreman now! One last, optional thing: The Deep.',
     reward: { gold: 250, tickets: 3 },
     steps: [
+      buildStep('office', { say: 'The Company Office needs fixing up before anyone will give us contracts. Build Board again — it wants a bit of reputation first, so sell ore at the Depot.' }),
       {
         id: 'visit-biz-contract', text: 'Accept a contract at the Company Office', icon: '📜',
         hint: 'Clients post jobs on the Office board. Finish them before the deadline for gold, reputation and tickets.',
@@ -455,6 +516,7 @@ export const CHAPTERS = [
         praise: 'Income up, costs down — that\'s the whole secret.',
         spot: { panel: /office|ledger/i, sel: () => ['[data-test*="ledger"]', '[data-test*="tab-ledger"]'], text: 'Open the ledger' },
       },
+      buildStep('crew', { say: 'Time for a crew! Restore the Bunkhouse and the Hiring Hall at the Build Board.' }),
       {
         id: 'visit-biz-pull', text: 'Pull a Crew Capsule at the Hiring Hall', icon: '🎟',
         hint: `Crew Tickets open capsules. Odds and pity are shown in the Hall — a legendary is guaranteed by pull ${GACHA.pity.legendaryAt}.`,
@@ -477,6 +539,7 @@ export const CHAPTERS = [
         praise: 'Look at them go! Wages are paid daily, mind.',
         spot: { panel: /bunk|crew|roster/i, sel: () => ['[data-test^="bunk-to-"]:not(:disabled)', '[data-test^="bunk-pick-"]:not([data-test="bunk-pick-close"]):not(:disabled)', '[data-test^="bunk-assign-"]:not(:disabled)'], text: 'Give them a job' },
       },
+      buildStep('vault', { say: 'One more: the Gem Vault, to show off every gem you own.' }),
       {
         id: 'visit-biz-vault', text: 'See your gems in the Gem Vault', icon: '🏛',
         hint: 'Every gem you own sits on display in the Gem Vault, at the top of the town square.',
@@ -489,76 +552,59 @@ export const CHAPTERS = [
       },
     ],
   },
-  // ============================================================================================ 6 · master mechanic
+  // ============================================================================================ 6 · master mechanic,
   {
-    id: 'mechanic', n: 6, title: 'Master Mechanic', art: 'machines', icon: '✦',
-    blurb: 'Levels and tier-ups at the Machine Workshop, tune-ups, the Workshop overview, a furry friend and the Mining Journal.',
-    intro: ['Right, last lesson, and it\'s my favourite: machines. Gold levels them, gems tier them up, a good whack makes them faster — and there\'s someone you should meet.'],
-    outro: 'That\'s everything I know. You\'re the Foreman now — I\'ll be by the rock if you need me!',
-    reward: { gold: 300, tickets: 2 },
+    id: 'deep', n: 6, title: 'Gear & The Deep', art: 'deep', icon: '⚔',
+    blurb: 'Weapons and pickaxes, and the monster rounds in The Deep behind the rock.',
+    intro: ['Your first chest had a sword in it, remember? When you\'re ready — and only if you fancy it — The Deep is behind the rock.'],
+    outro: 'You came back in one piece! That\'s everything I know. Two things for later: my crew can raise stations to level 2 and 3 on the Build Board (B), and once you crack a Crystal Core you can start a New Vein for Vein Stars. You\'re the Foreman now!',
+    reward: { gold: 80 },
     steps: [
       {
-        id: 'visit-mech-workshop', text: 'Visit the Machine Workshop', icon: '✦',
-        hint: 'The tinker\'s bench between the spawn and the Sell Counter (or press K).',
-        target: () => mine(LAYOUT.workshop.x, 2.2, LAYOUT.workshop.z, 'Machine Workshop'),
-        near: { zone: 'mine', at: () => ({ x: LAYOUT.workshop.x, z: LAYOUT.workshop.z }), r: 3.0 },
-        on: { 'ui:panelOpen': (p) => p.id === 'workshop' },
-        reward: { gold: 30 },
-        say: ['Back to the Machine Workshop — the one place your machines get stronger. Levels for gold, tier-ups for gems, and a socket for machine cards.'],
-        praise: 'Lovely bench, isn\'t it? The blueprint glows when something\'s ready.',
+        id: 'visit-deep-gear', text: 'Equip a weapon (G)', icon: '⚔',
+        hint: 'Press G to open your Gear and equip your sword.',
+        check: (ctx) => ctx.state.gear?.weapon != null,
+        on: { 'ui:panelOpen': (p, ctx) => p.id === 'gear' && !(ctx.state.gear?.weapons?.length) },
+        reward: { shards: 15 },
+        say: ['Press G to open your Gear bag. Pickaxes help you mine; weapons are for The Deep. Equip that sword!'],
+        praise: 'Looking dangerous! In a friendly way.',
+        spot: { panel: /^gear$/, sel: (ctx) => { const w = ctx.state.gear?.weapons?.[0]; return [...(w ? [`[data-test="gear-equip-${w.uid}"]:not(:disabled)`] : []), '[data-test="gear-best-weapon"]:not(:disabled)']; }, text: 'Equip your weapon' },
+        show: (ctx) => ctx.gear?.openGear?.(),
+      },
+      buildStep('deep', { say: 'Feeling brave? The Deep is behind the rock — monsters in rounds, good loot. Its tunnel needs clearing first (Build Board). Entirely optional!' }),
+      {
+        id: 'visit-deep-enter', text: 'Enter The Deep', icon: '☠',
+        hint: 'The tunnel behind the rock leads down to the monster rounds. Press E at the tunnel.',
+        target: () => tunnelTarget('arena'),
+        check: (ctx) => visited(ctx, 'arena'),
+        on: { 'zone:enter': (p) => p.id === 'arena' },
+        reward: { gold: 15 },
+        say: ['The Deep is through the tunnel behind the rock. Crawlers come in rounds — swing, then step back when they wind up.'],
+        praise: 'Brave! Mind the crawlers.',
       },
       {
-        id: 'visit-mech-skill', text: 'Raise any machine type to Lv 5', icon: '⬆',
-        hint: 'Gold buys levels. At Lv 10 comes the first tier-up: gold + 4 common gem points, and you pick a perk.',
-        how: (ctx) => (ctx.ui.currentPanel?.()?.id === 'workshop' ? 'Press "Level up" (or "Level up ×N") on a machine tab' : 'Press K to open the Machine Workshop'),
-        target: () => mine(LAYOUT.workshop.x, 2.2, LAYOUT.workshop.z, 'Machine Workshop'),
-        check: (ctx) => Math.max(1, ...Object.values(ctx.state.machineLevels || {})) >= 5,
-        on: { 'machine:leveled': true },
-        reward: { shards: 150 },
-        say: ['Get one of your machine types to level 5. Watch the bar: every 10th level is a tier-up — gems plus a perk: Power hits harder, Tempo runs faster, Yield finds more.'],
-        praise: 'Every one of that type just got better. That\'s the beauty of it!',
-        spot: { panel: /^workshop$/, sel: () => ['[data-test^="workshop-levelmany-"]:not(:disabled)', '[data-test^="workshop-levelup-"]:not(:disabled)', '[data-test^="workshop-quick-"]:not(:disabled)'], text: 'Level up a machine type' },
-        show: (ctx) => ctx.workshop?.open?.(ctx.state.machines[0]?.type || 'overview'),
+        id: 'visit-deep-round2', text: 'Survive round 2', icon: '🛡',
+        hint: 'Clear two rounds. Step back when a monster winds up — your health comes back when you rest.',
+        check: (ctx) => (ctx.state.arena?.bestRound || 0) >= 3,
+        on: { 'arena:cleared': (p) => (p.round || 0) >= 2 },
+        reward: { gold: 40 },
+        say: ['Clear two rounds! Swing, back off when they wind up, swing again. You\'ve got this.'],
+        praise: 'Round two, done and dusted!',
       },
       {
-        id: 'visit-mech-tune', text: 'Give a working machine a whack', icon: '🔧',
-        hint: 'Walk up to one of your machines and swing your pickaxe at it: +50% speed for a while (percussive maintenance).',
-        target: (ctx) => { const m = ctx.state.machines?.[0]; const p = m ? LAYOUT.pads[m.pad] : null; return p ? mine(p.x, 1.6, p.z, 'Your machine') : null; },
-        on: { 'machine:tuned': true },
-        reward: { gold: 30 },
-        say: ['Old miner\'s trick: when a machine\'s dragging its feet, give it a good whack with your pickaxe. Gentle, mind.'],
-        praise: 'Hear that? Purring like a kitten. Speaking of which…',
-      },
-      {
-        id: 'visit-mech-cat', text: 'Say hello to Biscuit', icon: '🐈',
-        hint: 'Biscuit, the mine cat, wanders around the rock and naps by the Forge. Look at her and press E.',
-        target: (ctx) => { const c = ctx.cat?.state?.(); return c ? mine(c.x, 0.9, c.z, 'Biscuit') : null; },
-        on: { 'cat:pet': true },
-        reward: { shards: 80 },
-        say: ['That\'s Biscuit — she runs the place, really. Give her a scratch behind the ears; she purrs, and the rock seems to give up more shards.'],
-        praise: 'She likes you! Don\'t tell her I said so.',
-      },
-      {
-        id: 'visit-mech-fleet', text: 'Check the Workshop overview (M)', icon: '⚙',
-        hint: 'Press M: every machine type at a glance — levels, how many, damage per second, empty pads.',
-        how: 'Press M',
-        on: { 'ui:panelOpen': (p) => p.id === 'workshop' },
-        reward: { gold: 25 },
-        say: ['Got a few machines now? Press M — the Workshop overview shows every machine type at once, and which ones can level up.'],
-        praise: 'Now that\'s a foreman\'s view.',
-        show: (ctx) => ctx.fleet?.open?.(),
-      },
-      {
-        id: 'visit-mech-journal', text: 'Claim a reward in the Mining Journal (L)', icon: '📖',
-        hint: 'Press L. Finished milestones glow — claim them for gold, shards or a gem.',
-        on: { 'journal:claimed': true },
-        reward: { gold: 25 },
-        say: ['One last thing: your Mining Journal (L). It keeps track of your milestones — and every one pays a little something.'],
-        praise: 'There. Write it all down, I always say.',
-        show: (ctx) => ctx.journal?.open?.(),
+        id: 'visit-deep-leave', text: 'Head back to the mine', icon: '⤺',
+        hint: 'Leave any time through the tunnel you came in by — you keep everything you earned.',
+        target: () => exitTarget('arena'),
+        check: (ctx) => ctx.zones?.current !== 'arena' && visited(ctx, 'arena'),
+        on: { 'zone:enter': (p) => p.id === 'mine' && p.from === 'arena' },
+        reward: { shards: 30 },
+        say: ['Good fighting! Head back out through the tunnel behind you — you keep all your loot.'],
+        praise: 'Home sweet pit.',
       },
     ],
   },
+
+  // ============================================================================================ 3 · gems
 ];
 
 export const STEP_INDEX = (() => {

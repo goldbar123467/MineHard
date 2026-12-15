@@ -22,7 +22,7 @@
 //   contract:offered|accepted|completed|failed (+ contract:progress, contract:ready, ore:stored, ore:spilled).
 
 import * as THREE from 'three';
-import { ORES, ROCK_ORE, ORE_ECON, DAY, REPUTATION, RAILS, GACHA, TOWN, ZONES, GEMS, MACHINES, machineSkillMods, repLevel as repLevelOf, layerDef } from '../core/data.js';
+import { ORES, ROCK_ORE, ORE_ECON, DAY, REPUTATION, RAILS, GACHA, TOWN, ZONES, GEMS, MACHINES, machineSkillMods, repLevel as repLevelOf, layerDef, stationBuilt, BONUS } from '../core/data.js';
 import { createMarket, ORE_IDS } from './market.js';
 import { createLedger, blankDay, sum } from './ledger.js';
 import { createContracts } from './contracts.js';
@@ -79,7 +79,7 @@ export function create(ctx) {
 
   // ------------------------------------------------------------------------------------------ storage
   const total = (o) => { let s = 0; for (const k in o) s += o[k]; return s; };
-  const capOf = (kind) => { const S = ORE_ECON.storage[kind]; const lv = state.ore[`${kind === 'lift' ? 'lift' : 'warehouse'}Level`]; return S.cap[Math.min(lv, S.cap.length - 1)]; };
+  const capOf = (kind) => { const S = ORE_ECON.storage[kind]; const lv = state.ore[`${kind === 'lift' ? 'lift' : 'warehouse'}Level`]; const c = S.cap[Math.min(lv, S.cap.length - 1)]; return kind === 'lift' ? Math.round(c * BONUS.lift) : c; };   // Ore Lift station level
   const liftCap = () => capOf('lift');
   const warehouseCap = () => capOf('warehouse');
   const liftTotal = () => total(state.ore.lift);
@@ -104,6 +104,7 @@ export function create(ctx) {
   let batchN = 0, spilledBatch = 0, rate = 0; // rate = ore per minute (smoothed)
 
   function addToLift(id, n, by) {
+    if (!stationBuilt(state, 'oreLift')) return;   // beta: no Ore Lift yet — the ore just crumbles away
     const room = liftCap() - liftTotal();
     const put = Math.max(0, Math.min(n, room));
     const spill = n - put;
@@ -126,7 +127,7 @@ export function create(ctx) {
     const id = oreOf(e.tier ?? state.rock.tier, e.layerIndex ?? state.rock.layer);
     const sk = e.machine ? machineSkillMods(state, e.machine.type) : null;               // Workshop: Ore Scoop / Rock Grinder
     const crush = (e.machine?.type === 'crusher' ? (sk?.mastery?.oreMult || MACHINES.crusher?.oreMult || 1) : 1) * (1 + (sk?.ore || 0))
-      * (by === 'machine' ? (1 + (ctx.machines?.magnetAura?.() || 0)) * (ctx.oreRail?.oreMult?.() || 1) : 1);   // Lodestone Cranes + Ore Railway
+      * (by === 'machine' ? (1 + (ctx.machines?.magnetAura?.(e.machine) || 0)) * (ctx.oreRail?.oreMult?.() || 1) : 1);   // Cranes next door + pairings + Ore Railway
     const a = acc[id] + amount * crush * (by === 'machine' ? ORE_ECON.perMachineDamage : ORE_ECON.perPlayerDamage);
     if (a < 1) { acc[id] = a; return; }
     const n = Math.floor(a);
@@ -376,7 +377,7 @@ export function create(ctx) {
     state.day.n = n + 1;
     const ev = market.rollEvent(n + 1, Object.keys(state.ore.seen));
     contracts.refreshOffers();
-    const tickets = GACHA.freeTicketsPerDay || 0;
+    const tickets = stationBuilt(state, 'crew') && (n + 1) % (GACHA.freeTicketEvery || 1) === 0 ? (GACHA.freeTicketsPerDay || 0) : 0;
     if (tickets) ctx.actions.addTickets?.(tickets, 'daily');
     events.emit('day:start', { day: n + 1 });
     hud.dayEnded(entry, { failed, event: ev, tickets });
