@@ -291,7 +291,7 @@ export function createTutorial(ctx) {
         el('h3', 'Mine Services & Decor'),
         el('p', 'Sold at the Sell Counter. ', el('b', MINE_SERVICES.vent.name || 'Ventilation'), ' fans clear the dust your rock-breaking raises (thick dust slows machines down); ',
           el('b', MINE_SERVICES.light.name || 'Lighting'), ' strings warm bulbs across the cave and every hit finds a few more shards. ',
-          'The ', el('b', 'Decor'), ' tab sells cozy pieces for the cave — bunting, a bench, glowing mushrooms, lamp posts, crystals, a fountain — each one a little more shards.'),
+          'The ', el('b', 'Decor'), ' tab sells cozy pieces for the cave — bunting, a bench, glowing mushrooms, lamp posts, crystals, a fountain — each one a little more shards. Sit on the bench a while (E) to get up Well Rested (faster swings), and toss a few shards in the fountain for a small blessing.'),
       ],
     },
     {

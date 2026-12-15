@@ -41,6 +41,10 @@ export const CAT = { name: 'Biscuit', scale: 1.3, ring: 10.3, speed: 0.75, purr:
 /** Mine Decor (src/world/decor.js, Sell Counter → Decor): cozy pieces at fixed spots on the cave's outer ring
  *  (angle in degrees like the tunnels, 0 = behind the spawn; r metres). Every piece owned adds DECOR_COZY to ore shards. */
 export const DECOR_COZY = 0.015;
+/** Miner's Rest: sit at least `after` s → Well Rested: swing speed +swing for `duration` s. */
+export const DECOR_REST = { after: 20, swing: 0.1, duration: 180 };
+/** Wishing Fountain: toss `cost` ore shards, once every `cooldown` s, for a small random blessing. */
+export const DECOR_WISH = { cost: 25, cooldown: 240 };
 export const DECOR = [
   { id: 'bunting', name: 'Bunting', glyph: '🎏', cost: 250, model: 'bunting', blurb: 'Strings of bright pennants across the cave.',
     strings: [[-38, 38, 5.6], [100, 158, 5.1], [-100, -158, 5.1]] },

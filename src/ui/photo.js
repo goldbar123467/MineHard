@@ -21,7 +21,6 @@ body.bv-photo > *:not(canvas):not(#bv-photo-hint) { opacity: 0 !important; point
     if (want === on) return on;
     on = want;
     document.body.classList.toggle('bv-photo', on);
-    if (ctx.pickaxe?.object3D) ctx.pickaxe.object3D.visible = !on;
     clearTimeout(hideT);
     hint.classList.toggle('on', on);
     if (on) hideT = setTimeout(() => hint.classList.remove('on'), 2200);
@@ -35,8 +34,7 @@ body.bv-photo > *:not(canvas):not(#bv-photo-hint) { opacity: 0 !important; point
   });
   events.on('ui:panelOpen', () => toggle(false));
   events.on('ui:pause', () => toggle(false));
-  events.on('zone:enter', () => { if (on && ctx.pickaxe?.object3D) ctx.pickaxe.object3D.visible = false; });
-  // the pickaxe's own update may re-show itself (draw / holster): keep it hidden while photo mode is on
-  function update() { if (on && ctx.pickaxe?.object3D?.visible) ctx.pickaxe.object3D.visible = false; }
+  // (the pickaxe holsters itself while photo mode is on — see pickaxe.js wantDraw)
+  function update() { /* nothing per frame */ }
   return { toggle, update, active: () => on };
 }

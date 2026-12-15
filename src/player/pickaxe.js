@@ -411,7 +411,7 @@ export function create(ctx) {
   const inArena = () => (ctx.zones?.current ?? 'mine') === 'arena';
   function interval() {
     if (inArena()) return Math.max(0.15, weaponDef().cooldown || UNARMED.cooldown);
-    return PLAYER.swingInterval / Math.max(0.1, mods().swingSpeed || 1);
+    return PLAYER.swingInterval / Math.max(0.1, (mods().swingSpeed || 1) * (ctx.decor?.restMult?.() ?? 1));   // + Well Rested
   }
 
   function swing() {
@@ -686,7 +686,8 @@ export function create(ctx) {
     updateInspect(dt);
 
     // ---- holster while a panel/overlay is up (or while swapping what's in the hand), draw on start
-    const wantDraw = started && !ctx.ui.isPanelOpen?.() && !pendingKey ? 0 : 1;
+    // holstered while a panel is up, while swapping, while sitting on a bench, and in photo mode
+    const wantDraw = started && !ctx.ui.isPanelOpen?.() && !pendingKey && !ctx.player?.seated?.() && !ctx.photo?.active?.() ? 0 : 1;
     draw += (wantDraw - draw) * damp(wantDraw ? (pendingKey ? 14 : 9) : 7, dt);
     if (pendingKey && draw > 0.9) applyHeld(pendingKey);
 

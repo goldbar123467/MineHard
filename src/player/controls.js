@@ -5,6 +5,8 @@
 //   ctx.player.getLookDirection(target?) → unit Vector3 (stable aim: no bob / shake)
 //   ctx.player.setPosition(x, z) / setLook(yaw, pitch)   (yaw 0 = looking toward -z)
 //   ctx.player.getYaw() / getPitch()
+//   ctx.player.sit({ x, z, yaw }) / stand() / seated()   sit down somewhere (a bench): the eye sinks, movement stops;
+//                                          any move key stands you up again (emits player:sit { on })
 //   ctx.player.shake(intensity, duration)  trauma-style camera shake. Stackable; intensity ≈ meters of jolt
 //                                          (0.02 light tap · 0.08 heavy hit · 0.3 layer break). Rotational + positional.
 //   ctx.player.kick(pitch, yaw, roll)      directional camera punch (radians) that springs back — used by the pickaxe.
@@ -196,6 +198,12 @@ export function create(ctx) {
       f = (down('KeyW', 'ArrowUp') ? 1 : 0) - (down('KeyS', 'ArrowDown') ? 1 : 0);
       s = (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0);
     }
+    // seated: stay put on the seat; a move key stands you up
+    if (seat) {
+      if (active && (f || s)) standUp();
+      else { f = 0; s = 0; position.set(seat.x, 0, seat.z); vel.x = vel.z = 0; }
+    }
+    eyeOff += ((seat ? -0.58 : 0) - eyeOff) * damp(seat ? 3 : 6, dt);
     const sprinting = active && f > 0 && (keys.has('ShiftLeft') || keys.has('ShiftRight'));
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw); // forward
     const rx = Math.cos(yaw), rz = -Math.sin(yaw);  // right
@@ -303,7 +311,7 @@ export function create(ctx) {
 
     camera.position.set(
       position.x + rx * (bobX + shX),
-      PLAYER.eyeHeight + position.y + bobY + land.x * 0.11 + shU,
+      PLAYER.eyeHeight + eyeOff + position.y + bobY + land.x * 0.11 + shU,
       position.z + rz * (bobX + shX),
     );
     camera.rotation.set(
@@ -313,6 +321,10 @@ export function create(ctx) {
       'YXZ',
     );
   }
+
+  let seat = null, eyeOff = 0;
+  const yaw0 = (y) => { yaw = y; };
+  function standUp() { if (!seat) return; seat = null; ctx.events.emit('player:sit', { on: false }); }
 
   // place the camera immediately so the first rendered frame is correct
   camera.position.set(position.x, PLAYER.eyeHeight, position.z);
@@ -327,5 +339,8 @@ export function create(ctx) {
     getPitch: () => pitch,
     getVelocity: () => vel,
     shake, kick, punchFov,
+    sit({ x, z, yaw } = {}) { seat = { x, z }; if (yaw != null) yaw0(yaw); ctx.events.emit('player:sit', { on: true }); },
+    stand: standUp,
+    seated: () => !!seat,
   };
 }

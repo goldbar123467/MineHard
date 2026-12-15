@@ -4,11 +4,14 @@
 // way of the pads, the stations, the tunnels and Biscuit's walk), drops in with a little bounce and a puff, and makes
 // the mine a bit cozier: every piece adds DECOR_COZY to ore shards from everything (combat multiplies by shardMult()).
 //   ctx.decor.buy(id) → { ok, reason? } · ctx.decor.owned(id) · ctx.decor.shardMult() · ctx.decor.render(onChange)
+// Two pieces do something: sit on the Miner's Rest (E) — the eye sinks, the HUD and the pickaxe fade away and you just
+// watch the machines; rest 20 s and you get up Well Rested (+DECOR_REST.swing swing speed for DECOR_REST.duration s).
+// Toss DECOR_WISH.cost shards in the Wishing Fountain (E, once every DECOR_WISH.cooldown s) for a small random blessing.
 // Models: town_bench, decor_mushrooms, crystal_cluster, lamp_post, town_fountain (Blender GLBs) with small procedural
 // stand-ins; the bunting is procedural. State: state.decor { owned: { id: true } }.
 
 import * as THREE from 'three';
-import { DECOR, DECOR_COZY } from '../core/data.js';
+import { DECOR, DECOR_COZY, DECOR_REST, DECOR_WISH, GEMS, depthOf } from '../core/data.js';
 import { el, injectStyle } from '../ui/dom.js';
 import { makeBunting } from './rooms/models.js';
 
@@ -65,6 +68,58 @@ export function create(ctx) {
     }
   }
   function sync() { for (const d of DECOR) if (owned(d.id)) place(d); }
+
+  // ------------------------------------------------------------------ the bench: sit and watch
+  const spot = (id, k = 0) => { const d = DECOR.find((x) => x.id === id); return d ? spotOf(d, k) : null; };
+  let restT = 0, resting = false;
+  const R = () => D().rest || (D().rest = { left: 0 });
+  const restMult = () => (R().left > 0 ? 1 + DECOR_REST.swing : 1);
+  function sit() {
+    const b = spot('bench');
+    if (!b) return;
+    // sit on the bench, facing the rock (the bench faces the cave centre)
+    ctx.player?.sit?.({ x: b.x + Math.sin(b.yaw) * 0.35, z: b.z + Math.cos(b.yaw) * 0.35, yaw: Math.atan2(b.x, b.z) });
+  }
+  events.on('player:sit', ({ on }) => {
+    resting = on; document.body.classList.toggle('bv-resting', on);
+    if (on) { restT = 0; ctx.ui?.toast?.('Resting on the bench — move to get up', 'info', 2400); }
+    else if (restT >= DECOR_REST.after) {
+      R().left = DECOR_REST.duration;
+      ctx.ui?.toast?.(`Well rested: +${Math.round(DECOR_REST.swing * 100)}% swing speed for ${Math.round(DECOR_REST.duration / 60)} min`, 'gold', 3000);
+      events.emit('cards:changed', {});   // swing speed lives in the modifiers
+      ctx.save?.save?.();
+    }
+  });
+  // ------------------------------------------------------------------ the fountain: toss a shard, make a wish
+  const W = () => D().wish || (D().wish = { cd: 0 });
+  function wish() {
+    const w = W();
+    if (w.cd > 0) { ctx.ui?.toast?.(`The water is still settling — try again in ${Math.ceil(w.cd / 60)} min`, 'info', 2200); return; }
+    if (state.shards < DECOR_WISH.cost) { ctx.ui?.toast?.(`You need ${DECOR_WISH.cost} ore shards to toss in`, 'bad', 2200); return; }
+    ctx.actions.addShards(-DECOR_WISH.cost);
+    w.cd = DECOR_WISH.cooldown;
+    const f = spot('fountain');
+    const at = f ? new THREE.Vector3(f.x, 0.8, f.z) : null;
+    try { if (at) ctx.fx?.burst?.({ position: at, normal: new THREE.Vector3(0, 1, 0), color: '#9fe6ff', count: 20, speed: 2.2, size: 0.07, gravity: 4, life: 1.1, kind: 'glint' }); ctx.audio?.play?.('catBell', { pos: at }); } catch { /* optional */ }
+    const depth = depthOf(state.rock.tier, state.rock.layer);
+    const roll = Math.random();
+    let text;
+    if (roll < 0.3) { const g = Math.round(60 * (1 + depth)); state.gold += g; events.emit('gold:changed', { gold: state.gold, delta: g, source: 'wish' }); text = `A coin bobs up: +${g} gold`; }
+    else if (roll < 0.55) { const pool = Object.keys(GEMS).filter((k) => GEMS[k].rarity === (Math.random() < 0.25 ? 'rare' : 'common')); const g = pool[Math.floor(Math.random() * pool.length)]; if (g) ctx.actions.grantGems(g, 1, false); text = `Something glitters at the bottom: a raw ${GEMS[g]?.name || 'gem'}!`; }
+    else if (roll < 0.75 && ctx.seam?.spawn && !ctx.seam.active?.()) { ctx.seam.spawn(); text = 'Your wish comes true — a rich seam glints on the rock!'; }
+    else if (roll < 0.9) { const n = DECOR_WISH.cost * 3; ctx.actions.addShards(n); text = `The fountain gives back threefold: +${n} ore shards`; }
+    else text = 'The water ripples, and you feel a little luckier. (Nothing happened. Probably.)';
+    ctx.ui?.toast?.(text, 'gold', 3400);
+    events.emit('decor:wish', { text });
+    ctx.save?.save?.();
+  }
+  function start() {
+    const b = spot('bench'), f = spot('fountain');
+    if (b) ctx.interact?.register?.({ id: 'decor-bench', position: new THREE.Vector3(b.x, 0.5, b.z), radius: 2.0, enabled: () => owned('bench') && !resting && root.visible,
+      prompt: () => 'Sit on the bench and watch the machines', onInteract: sit });
+    if (f) ctx.interact?.register?.({ id: 'decor-fountain', position: new THREE.Vector3(f.x, 0.5, f.z), radius: 2.4, enabled: () => owned('fountain') && root.visible,
+      prompt: () => (W().cd > 0 ? `Wishing Fountain (settling · ${Math.ceil(W().cd / 60)} min)` : `Toss ${DECOR_WISH.cost} shards in the Wishing Fountain`), onInteract: wish });
+  }
   events.on('save:loaded', sync);
   setTimeout(sync, 0);
 
@@ -106,9 +161,15 @@ export function create(ctx) {
       })));
   }
 
+  injectStyle('bv-rest', `body.bv-resting #bv-hud { opacity: 0.18 !important; transition: opacity 1.2s; }`);
   let t = 0;
   function update(dt) {
     t += dt;
+    if (resting) restT += dt;
+    const r = R();
+    if (r.left > 0) { r.left = Math.max(0, r.left - dt); if (r.left === 0) events.emit('cards:changed', {}); }
+    const w = W();
+    if (w.cd > 0) w.cd = Math.max(0, w.cd - dt);
     root.visible = (ctx.zones?.current ?? 'mine') === 'mine';
     for (const p of placed.values()) {
       if (p.pop >= 1) continue;
@@ -117,5 +178,5 @@ export function create(ctx) {
       p.group.scale.set(1, Math.min(1, k * 1.6) * s, 1);
     }
   }
-  return { update, buy, owned, shardMult, render, count };
+  return { start, update, buy, owned, shardMult, restMult, render, count, wish, sit };
 }
