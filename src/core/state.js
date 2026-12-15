@@ -64,7 +64,8 @@ export function freshState() {
     mine: { vent: 0, light: 0, dust: 0 },   // Mine Services: ventilation + lighting levels, dust in the air 0..1
     idle: { awaySec: 0, shards: 0, gold: 0, ore: 0, reports: 0 },
     cat: { purr: 0, cd: 0, pets: 0 },
-    holiday: { lastGift: '', gifts: 0 },     // the winter tree's daily gift (real local date)        // Biscuit the mine cat: purr buff seconds left, cooldown, times petted
+    holiday: { lastGift: '', gifts: 0 },
+    journal: { counts: {}, claimed: {}, seen: {} }, // Mining Journal milestones (src/ui/journal.js)     // the winter tree's daily gift (real local date)        // Biscuit the mine cat: purr buff seconds left, cooldown, times petted
   };
 }
 

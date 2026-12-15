@@ -140,6 +140,7 @@ export function createUI(ctx) {
       el('b', '', kbd('V')), el('span', 'Inspect your pickaxe'),
       el('b', '', kbd('K')), el('span', 'Machine Workshop — skill trees paid with gems'),
       el('b', '', kbd('M')), el('span', 'Machine Fleet — every machine, upgrade all at once'),
+      el('b', '', kbd('L')), el('span', 'Mining Journal — milestones with rewards'),
       el('b', '', kbd('E')), el('span', 'Interact — chest, forge, counter, pads'),
       el('b', '', kbd('Tab')), el('span', 'Your cards & equip slots'),
       el('b', '', kbd('H')), el('span', 'How to play (the full guide)'),
@@ -307,7 +308,7 @@ export function createUI(ctx) {
       return;
     }
     if (panel) {
-      if (e.code === 'Escape' || (e.code === 'KeyE' && panel._def.closeOnE !== false) || (e.code === 'Tab' && panel.id === 'cards') || (e.code === 'KeyH' && panel.id === 'guide') || (e.code === 'KeyG' && panel.id === 'gear') || (e.code === 'KeyJ' && panel.id === 'quests') || (e.code === 'KeyK' && panel.id === 'workshop') || (e.code === 'KeyM' && panel.id === 'fleet')) {
+      if (e.code === 'Escape' || (e.code === 'KeyE' && panel._def.closeOnE !== false) || (e.code === 'Tab' && panel.id === 'cards') || (e.code === 'KeyH' && panel.id === 'guide') || (e.code === 'KeyG' && panel.id === 'gear') || (e.code === 'KeyJ' && panel.id === 'quests') || (e.code === 'KeyK' && panel.id === 'workshop') || (e.code === 'KeyM' && panel.id === 'fleet') || (e.code === 'KeyL' && panel.id === 'journal')) {
         e.preventDefault();
         e.stopImmediatePropagation(); // the same key must not also trigger an interaction / reopen the panel
         closePanel();

@@ -1,0 +1,198 @@
+// BEDROCK VAULT — the Mining Journal: cozy milestones with small rewards. OWNER: lead.
+//
+//   ctx.journal.open()   panel (L key) · ctx.journal.progress(id) → { have, need, done, claimed }
+// Five chapters (Mining, Machines, Gems, Town, Cozy). Each entry reads a number (stats, state, or a journal counter fed
+// by events) against a target; when it's reached the entry glows, a toast says so once, and "Claim" pays its reward
+// (gold / ore shards / a raw gem of a rarity). A badge on the HUD counts unclaimed entries.
+// State: state.journal { counts: { seams, tuneups, pets, gifts, inspects, gemsFound, polished, contracts, oreUp, cores },
+//                        claimed: { id: true }, seen: { id: true } }.
+
+import { el, injectStyle } from './dom.js';
+import { LAYOUT, MAX_MACHINE_LEVEL, GEMS, padBuilt, depthOf } from '../core/data.js';
+
+const CHAPTERS = [
+  { key: 'mining', name: 'Mining', glyph: '⛏', color: '#ffb347' },
+  { key: 'machines', name: 'Machines', glyph: '⚙', color: '#7fd4ff' },
+  { key: 'gems', name: 'Gems', glyph: '◆', color: '#c99bff' },
+  { key: 'town', name: 'Town', glyph: '⌂', color: '#ffd25e' },
+  { key: 'cozy', name: 'Cozy', glyph: '♥', color: '#ff9ab8' },
+];
+
+// read(ctx) → number; need; reward { gold, shards, gem: rarity }
+const ENTRIES = [
+  { id: 'first_break', ch: 'mining', name: 'First crack', text: 'Break your first layer of rock.', need: 1, read: (c) => c.state.stats.layersBroken, reward: { gold: 60 } },
+  { id: 'layers_10', ch: 'mining', name: 'Digging in', text: 'Break 10 layers.', need: 10, read: (c) => c.state.stats.layersBroken, reward: { gold: 600 } },
+  { id: 'layers_40', ch: 'mining', name: 'Deep vault', text: 'Break 40 layers.', need: 40, read: (c) => c.state.stats.layersBroken, reward: { gold: 4000, gem: 'rare' } },
+  { id: 'core_1', ch: 'mining', name: 'Heart of the rock', text: 'Breach a Crystal Core.', need: 1, read: (c) => J(c).counts.cores, reward: { gold: 800, gem: 'rare' } },
+  { id: 'swings_1k', ch: 'mining', name: 'Sore shoulders', text: 'Swing your pickaxe 1,000 times.', need: 1000, read: (c) => c.state.stats.swings, reward: { shards: 400 } },
+  { id: 'damage_100k', ch: 'mining', name: 'Rockbreaker', text: 'Deal 100,000 damage to the rock (you + machines).', need: 100000, read: (c) => c.state.stats.damageDealt, reward: { shards: 2500 } },
+  { id: 'seams_5', ch: 'mining', name: 'Gold fever', text: 'Strike 5 rich seams before they fade.', need: 5, read: (c) => J(c).counts.seams, reward: { gem: 'epic' } },
+  { id: 'machine_1', ch: 'machines', name: 'Helping hands', text: 'Place your first machine on a pad.', need: 1, read: (c) => c.state.machines.length, reward: { gold: 100 } },
+  { id: 'machines_4', ch: 'machines', name: 'A busy pit', text: 'Run 4 machines at once.', need: 4, read: (c) => c.state.machines.length, reward: { gold: 800 } },
+  { id: 'pad_built', ch: 'machines', name: 'Breaking ground', text: 'Build a new machine pad at a build site.', need: 1, read: (c) => (c.state.padsBuilt || []).length, reward: { shards: 600 } },
+  { id: 'machines_8', ch: 'machines', name: 'Full house', text: 'Fill all 8 pads with machines.', need: 8, read: (c) => c.state.machines.length, reward: { gold: 8000, gem: 'epic' } },
+  { id: 'level_max', ch: 'machines', name: 'Top of the line', text: `Upgrade a machine to level ${MAX_MACHINE_LEVEL}.`, need: MAX_MACHINE_LEVEL, read: (c) => Math.max(0, ...c.state.machines.map((m) => m.level)), reward: { gold: 1500 } },
+  { id: 'tuneups_25', ch: 'machines', name: 'Percussive maintenance', text: 'Give machines 25 tune-ups with your pickaxe.', need: 25, read: (c) => J(c).counts.tuneups, reward: { shards: 1500 } },
+  { id: 'skill_1', ch: 'machines', name: 'Tinkerer', text: 'Learn a skill at the Machine Workshop.', need: 1, read: (c) => skillCount(c), reward: { gold: 300 } },
+  { id: 'mastery_1', ch: 'machines', name: 'Master mechanic', text: 'Learn a machine Mastery.', need: 1, read: (c) => masteryCount(c), reward: { gem: 'legendary' } },
+  { id: 'gems_10', ch: 'gems', name: 'Sparkle', text: 'Find 10 raw gems.', need: 10, read: (c) => J(c).counts.gemsFound, reward: { gold: 300 } },
+  { id: 'gems_50', ch: 'gems', name: 'Magpie', text: 'Find 50 raw gems.', need: 50, read: (c) => J(c).counts.gemsFound, reward: { gem: 'rare' } },
+  { id: 'polish_5', ch: 'gems', name: 'Polish and shine', text: 'Polish 5 gems at the Polishing Works.', need: 5, read: (c) => J(c).counts.polished, reward: { gold: 500 } },
+  { id: 'ore_1k', ch: 'town', name: 'Going up', text: 'Send 1,000 ore up the Mine Lift.', need: 1000, read: (c) => J(c).counts.oreUp, reward: { gold: 700 } },
+  { id: 'ore_25k', ch: 'town', name: 'Ore baron', text: 'Send 25,000 ore up the Mine Lift.', need: 25000, read: (c) => J(c).counts.oreUp, reward: { gold: 6000 } },
+  { id: 'contracts_3', ch: 'town', name: 'Good for business', text: 'Complete 3 contracts for the townsfolk.', need: 3, read: (c) => J(c).counts.contracts, reward: { gold: 900 } },
+  { id: 'pet_1', ch: 'cozy', name: 'New friend', text: 'Pet Biscuit, the mine cat.', need: 1, read: (c) => J(c).counts.pets, reward: { shards: 100 } },
+  { id: 'pet_50', ch: 'cozy', name: 'Best friends', text: 'Pet Biscuit 50 times.', need: 50, read: (c) => J(c).counts.pets, reward: { gem: 'rare' } },
+  { id: 'inspect_1', ch: 'cozy', name: 'Admire the shine', text: 'Inspect your pickaxe (V).', need: 1, read: (c) => J(c).counts.inspects, reward: { shards: 50 } },
+  { id: 'gift_1', ch: 'cozy', name: 'Season’s greetings', text: 'Open a gift under the winter tree.', need: 1, read: (c) => J(c).counts.gifts, reward: { shards: 200 } },
+  { id: 'away_1', ch: 'cozy', name: 'Nice to be back', text: 'Come back to what your machines earned while you were away.', need: 1, read: (c) => c.state.idle?.reports || 0, reward: { gold: 200 } },
+];
+const BY_ID = Object.fromEntries(ENTRIES.map((e) => [e.id, e]));
+
+function J(c) {
+  const s = c.state;
+  if (!s.journal) s.journal = {};
+  const j = s.journal;
+  j.counts ||= {}; j.claimed ||= {}; j.seen ||= {};
+  for (const k of ['seams', 'tuneups', 'pets', 'gifts', 'inspects', 'gemsFound', 'polished', 'contracts', 'oreUp', 'cores']) j.counts[k] ||= 0;
+  return j;
+}
+const skillCount = (c) => Object.values(c.state.skills || {}).reduce((a, ids) => a + (ids || []).filter((k) => k !== 'mastery').length, 0);
+const masteryCount = (c) => Object.values(c.state.skills || {}).filter((ids) => (ids || []).includes('mastery')).length;
+
+const CSS = `
+.bvj { display: flex; flex-direction: column; gap: 12px; }
+.bvj-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.bvj-tab { padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.04); color: var(--bv-muted); cursor: pointer; font: inherit; font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
+.bvj-tab.on { color: #1a1410; background: var(--cc); border-color: var(--cc); font-weight: 700; }
+.bvj-tab .n { font-size: 11px; padding: 0 6px; border-radius: 999px; background: #ff6a3d; color: #fff; font-weight: 800; }
+.bvj-sum { font-size: 13px; color: var(--bv-muted); }
+.bvj-list { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.bvj-e { padding: 11px 13px; border-radius: 12px; background: rgba(255,255,255,0.035); border: 1px solid rgba(255,255,255,0.08); display: flex; flex-direction: column; gap: 6px; }
+.bvj-e.done { border-color: var(--cc); background: color-mix(in srgb, var(--cc) 12%, transparent); }
+.bvj-e.claimed { opacity: 0.6; }
+.bvj-e .nm { font-weight: 800; font-size: 15px; display: flex; justify-content: space-between; gap: 8px; }
+.bvj-e .tx { font-size: 12.5px; color: var(--bv-muted); }
+.bvj-bar { height: 6px; border-radius: 3px; background: rgba(255,255,255,0.1); overflow: hidden; } .bvj-bar i { display: block; height: 100%; background: var(--cc); }
+.bvj-e .ft { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--bv-muted); gap: 8px; }
+.bvj-e .rw { color: #ffd27a; }
+.bvj-e .bv-btn { padding: 4px 12px; font-size: 12.5px; }
+#bv-journal-badge { position: absolute; left: 16px; top: 168px; display: none; gap: 6px; align-items: center; padding: 4px 10px; font-size: 12.5px;
+  font-family: var(--bv-font, system-ui, sans-serif); background: rgba(12,10,9,0.72); border-left: 2px solid #ffd27a; color: #ffe2a8; text-shadow: 0 1px 3px #000; pointer-events: none; }
+#bv-journal-badge.on { display: flex; }
+`;
+
+export function create(ctx) {
+  const { state, events } = ctx;
+  injectStyle('bv-journal', CSS);
+  let tab = 'mining';
+
+  // ---- counters fed by events
+  const bump = (k, n = 1) => { J(ctx).counts[k] += n; check(); };
+  events.on('seam:struck', () => bump('seams'));
+  events.on('machine:tuned', () => bump('tuneups'));
+  events.on('cat:pet', () => bump('pets'));
+  events.on('holiday:gift', () => bump('gifts'));
+  events.on('player:inspect', () => bump('inspects'));
+  events.on('contract:completed', () => bump('contracts'));
+  events.on('polish:done', () => bump('polished'));
+  events.on('tier:complete', () => bump('cores'));
+  events.on('gems:changed', (e) => { if (e && e.n > 0 && !e.polished && e.id) bump('gemsFound', e.n); });
+  events.on('ore:produced', (e) => { if (e?.n > 0) { J(ctx).counts.oreUp += e.n; } });
+
+  const progress = (id) => {
+    const e = BY_ID[id]; const j = J(ctx);
+    let have = 0; try { have = e.read(ctx) || 0; } catch { have = 0; }
+    return { have, need: e.need, done: have >= e.need, claimed: !!j.claimed[id] };
+  };
+  const unclaimed = () => ENTRIES.filter((e) => { const p = progress(e.id); return p.done && !p.claimed; });
+
+  // ---- completion toasts (once each) + HUD badge
+  const badge = el('div', { id: 'bv-journal-badge' });
+  const attach = () => { const hud = document.getElementById('bv-hud'); if (hud && badge.parentNode !== hud) hud.appendChild(badge); };
+  events.on('game:start', attach); setTimeout(attach, 0);
+  let badgeN = -1, started = false;
+  events.on('game:start', () => { started = true; for (const e of ENTRIES) if (progress(e.id).done) J(ctx).seen[e.id] = true; check(); });
+  function check() {
+    if (!started) return;
+    const j = J(ctx);
+    for (const e of ENTRIES) {
+      if (j.seen[e.id] || !progress(e.id).done) continue;
+      j.seen[e.id] = true;
+      ctx.ui?.toast?.(`Journal: “${e.name}” done — press L to claim your reward`, 'gold', 3600);
+      try { ctx.audio?.play?.('seam', {}); } catch { /* optional */ }
+    }
+    const n = unclaimed().length;
+    if (n !== badgeN) {
+      badgeN = n;
+      badge.classList.toggle('on', n > 0);
+      badge.replaceChildren(el('span', '📖'), el('span', `${n} journal reward${n > 1 ? 's' : ''} to claim (L)`));
+    }
+  }
+
+  function rewardText(r) {
+    const parts = [];
+    if (r.gold) parts.push(`${r.gold.toLocaleString('en-US')} gold`);
+    if (r.shards) parts.push(`${r.shards.toLocaleString('en-US')} shards`);
+    if (r.gem) parts.push(`a ${r.gem} gem`);
+    return parts.join(' + ');
+  }
+  function claim(id) {
+    const e = BY_ID[id]; const p = progress(id);
+    if (!e || !p.done || p.claimed) return false;
+    const j = J(ctx);
+    j.claimed[id] = true;
+    const r = e.reward;
+    if (r.gold) { state.gold += r.gold; events.emit('gold:changed', { gold: state.gold, delta: r.gold, source: 'journal' }); }
+    if (r.shards) ctx.actions.addShards(r.shards);
+    if (r.gem) {
+      const pool = Object.keys(GEMS).filter((k) => GEMS[k].rarity === r.gem);
+      const g = pool[Math.floor(Math.random() * pool.length)];
+      if (g) ctx.actions.grantGems(g, 1, false);
+    }
+    events.emit('journal:claimed', { id, reward: r });
+    ctx.ui?.toast?.(`${e.name}: +${rewardText(r)}`, 'gold', 2800);
+    ctx.save?.save?.();
+    check();
+    return true;
+  }
+
+  function render(body, panel) {
+    const ch = CHAPTERS.find((c) => c.key === tab) || CHAPTERS[0];
+    const total = ENTRIES.length, done = ENTRIES.filter((e) => progress(e.id).claimed).length;
+    body.append(el('div.bvj',
+      el('div.bvj-tabs', ...CHAPTERS.map((c) => {
+        const n = ENTRIES.filter((e) => e.ch === c.key).filter((e) => { const p = progress(e.id); return p.done && !p.claimed; }).length;
+        return el(`button.bvj-tab${c.key === tab ? '.on' : ''}`, { style: { '--cc': c.color }, onclick: () => { tab = c.key; panel.rerender(); } },
+          `${c.glyph} ${c.name}`, n ? el('span.n', String(n)) : '');
+      })),
+      el('div.bvj-sum', `${done} of ${total} entries claimed`),
+      el('div.bvj-list', ...ENTRIES.filter((e) => e.ch === ch.key).map((e) => {
+        const p = progress(e.id);
+        const frac = Math.min(1, p.have / p.need);
+        return el(`div.bvj-e${p.done ? '.done' : ''}${p.claimed ? '.claimed' : ''}`, { style: { '--cc': ch.color }, 'data-test': `journal-${e.id}` },
+          el('div.nm', el('span', e.name), el('span', p.claimed ? '✓' : '')),
+          el('div.tx', e.text),
+          el('div.bvj-bar', el('i', { style: { width: `${(frac * 100).toFixed(1)}%` } })),
+          el('div.ft', el('span', `${Math.min(p.have, p.need).toLocaleString('en-US')} / ${p.need.toLocaleString('en-US')}`),
+            p.claimed ? el('span.rw', rewardText(e.reward)) : p.done
+              ? el('button.bv-btn.gold', { 'data-test': `journal-claim-${e.id}`, onclick: () => { claim(e.id); panel.rerender(); } }, `Claim ${rewardText(e.reward)}`)
+              : el('span.rw', rewardText(e.reward))));
+      }))));
+  }
+  function open(t) {
+    if (t) tab = t;
+    else { const first = CHAPTERS.find((c) => ENTRIES.some((e) => e.ch === c.key && progress(e.id).done && !progress(e.id).claimed)); if (first) tab = first.key; }
+    ctx.ui.openPanel({ id: 'journal', title: 'Mining Journal', subtitle: 'Milestones from your time in the vault — each one pays a little something', accent: '#ffd27a', wide: true,
+      refreshOn: ['journal:claimed'], render });
+  }
+  window.addEventListener('keydown', (e) => {
+    if (e.code !== 'KeyL' || e.repeat || ctx.ui.isPanelOpen?.() || !ctx.ui.inputActive()) return;
+    open();
+  });
+
+  let t = 0;
+  function update(dt) { t += dt; if (t > 1.5) { t = 0; check(); } }
+  void LAYOUT; void padBuilt; void depthOf;
+  return { open, update, progress, claim, entries: ENTRIES };
+}
