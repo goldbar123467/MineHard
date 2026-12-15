@@ -19,7 +19,7 @@ const SPEC = {}; const SLACK = {};
   }
 }
 // articulated models: child nodes keep their joint transforms (the game rotates them); see docs/MODELS.md
-const ARTICULATED = (name) => /^(monster_|npc_|crew_)/.test(name) || ['gem_polisher', 'capsule_machine', 'capsule', 'building_lift', 'ore_bin', 'piston_base', 'drill_base', 'laser_base', 'laser_head'].includes(name);
+const ARTICULATED = (name) => /^(monster_|npc_|crew_)/.test(name) || ['gem_polisher', 'capsule_machine', 'capsule', 'building_lift', 'ore_bin', 'piston_base', 'drill_base', 'laser_base', 'laser_head', 'crusher_base', 'crusher_head', 'sifter_base', 'resonator_base'].includes(name);
 
 // minimal TRS → 4x4 (column-major, like glTF)
 function trs(n) {
@@ -82,7 +82,7 @@ for (const f of files) {
     const e = m.emissiveFactor && Math.max(...m.emissiveFactor) > 0.01;
     if (e && !m.name.startsWith('Emissive_')) issues.push(`glowing material "${m.name}" not named Emissive_*`);
   }
-  const machine = /^(piston|drill|laser)_base$/.test(name); // hero assets with hidden lv2..lv5 groups
+  const machine = /^(piston|drill|laser|crusher|sifter|resonator)_base$/.test(name); // hero assets with hidden lv2..lv5 groups
   const budget = name.startsWith('building_') ? 9000 : machine ? 8000 : 5000;
   if (tris > budget) issues.push(`${Math.round(tris)} triangles > ${budget}`);
   const draws = json.nodes.reduce((a, n) => a + (n.mesh !== undefined ? json.meshes[n.mesh].primitives.length : 0), 0);

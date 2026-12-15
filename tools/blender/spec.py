@@ -24,6 +24,11 @@ SPEC = {
     'drill_bit':       dict(pivot='back',  box=((-0.28, -0.28, 0.0), (0.28, 0.28, 0.90))),
     'laser_base':      dict(pivot='floor', box=((-0.50, 0.0, -0.53), (0.50, 1.36, 0.50))),
     'laser_head':      dict(pivot='center', box=((-0.30, -0.17, -0.34), (0.30, 0.25, 0.90))),
+    'crusher_base':    dict(pivot='floor', box=((-0.62, 0.0, -0.68), (0.62, 1.60, 0.70))),
+    'crusher_head':    dict(pivot='back',  box=((-0.36, -0.24, 0.0), (0.36, 0.24, 0.62))),
+    'sifter_base':     dict(pivot='floor', box=((-0.60, 0.0, -0.66), (0.60, 1.55, 0.66))),
+    'sifter_head':     dict(pivot='back',  box=((-0.34, -0.22, 0.0), (0.34, 0.16, 0.30))),
+    'resonator_base':  dict(pivot='floor', box=((-0.56, 0.0, -0.46), (0.56, 1.90, 0.80))),
     'lantern':         dict(pivot='top',   box=((-0.125, -0.45, -0.125), (0.125, 0.0, 0.125))),
     'crate':           dict(pivot='floor', box=((-0.45, 0.0, -0.45), (0.45, 0.90, 0.45))),
     'barrel':          dict(pivot='floor', box=((-0.30, 0.0, -0.30), (0.30, 0.90, 0.30))),
@@ -119,7 +124,7 @@ SPEC = {
 
 ORDER = list(SPEC.keys())
 TRI_BUDGET = 5000   # buildings may use up to 9000
-MACHINE_BASES = ('piston_base', 'drill_base', 'laser_base')   # hero assets: ~4 hidden level groups each
+MACHINE_BASES = ('piston_base', 'drill_base', 'laser_base', 'crusher_base', 'sifter_base', 'resonator_base')   # hero assets: ~4 hidden level groups each
 
 
 def tri_budget(name):

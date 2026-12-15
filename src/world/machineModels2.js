@@ -223,7 +223,7 @@ export function buildResonator(I, H) {
   }
   const root = new THREE.Group();
   root.add(base, lv2, lv3, head, ...rings.map((r) => r.m));
-  const MOUTH = { y: 1.0, z: 0.72 };
+  const MOUTH = { y: 0.98, z: 0.76 };          // resonator_base.glb horn mouth
 
   const amp = { x: 0, v: 0 }, swing = { x: -0.2, v: 0 };
   let ringI = 0, rig = null, level = 1, lastBase = null, D = 2.4;
@@ -251,10 +251,10 @@ export function buildResonator(I, H) {
       amp.x *= Math.exp(-dt * 2.4);
       const vib = Math.sin(t * Math.PI * 2 * 18) * amp.x;
       if (rig) {
-        rig.striker.rotation.x = swing.x;
+        rig.striker.rotation.z = swing.x;          // hinge along Z: negative = drawn back off the right tine
         if (rig.tl) rig.tl.rotation.z = vib * 0.05;
         if (rig.tr) rig.tr.rotation.z = -vib * 0.05;
-        if (rig.needle) rig.needle.rotation.x = -1.1 + 2.2 * clamp01(amp.x);
+        if (rig.needle) rig.needle.rotation.z = 1.05 - 2.1 * clamp01(amp.x);   // seen from behind: sweeps left → right
         for (const m of rig.glow) m.emissiveIntensity = 0.5 + 2.5 * amp.x + 0.1 * noise1(t * 2);
       } else {
         fork.scale.x = 1 + vib * 0.04;
