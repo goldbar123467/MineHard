@@ -37,6 +37,10 @@ const GRIP_Y = 0.15; // where the hand holds the handle (spec space, meters from
 const P_REST = [0, 0, 0, 0, 0, 0];
 const P_WIND = [-0.199, 0.226, 0.268, 0.488, 0.242, -0.349];
 const P_IMPACT = [-0.236, 0.153, 0.144, -0.713, -0.866, -0.509];
+// every other pick swing winds up differently (higher, more over the shoulder, less twist) so steady mining isn't one
+// loop; the impact pose is shared so the point still lands on the crosshair
+const P_WIND_B = [-0.13, 0.27, 0.31, 0.64, 0.08, -0.2];
+const windB = new Float64Array(6);
 const P_FOLLOW = [-0.15, -0.034, -0.074, -0.94, -0.367, -0.421];
 const P_HOLSTER = [0.12, -0.5, 0.12, 0.5, 0, -0.3];
 const P_BOUNCE = [0.02, 0.05, 0.06, 0.34, 0.06, 0.08]; // recoil kick-back after a solid hit (scaled by power)
@@ -321,7 +325,7 @@ export function create(ctx) {
   let cooldown = 0;
   let swingIndex = 0;
   // current swing
-  const sw = { active: false, t: 0, total: 0.5, impactT: 0.16, impactDone: false, hit: false, hitstop: 0, hsLeft: 0, power: 1, broke: false, style: 'pick', arena: false, sfx: false };
+  const sw = { active: false, t: 0, total: 0.5, impactT: 0.16, impactDone: false, hit: false, hitstop: 0, hsLeft: 0, power: 1, broke: false, style: 'pick', arena: false, sfx: false, alt: false, jit: new Float64Array(6) };
   let draw = 1; // 1 = holstered (below screen), 0 = ready
   let started = false;
   let time = 0;
@@ -433,6 +437,8 @@ export function create(ctx) {
     sw.broke = false;
     sw.arena = inArena();
     sw.sfx = false;
+    sw.alt = swingIndex % 2 === 1;
+    for (let i = 0; i < 6; i++) sw.jit[i] = (Math.random() - 0.5) * (i < 3 ? 0.03 : 0.08);
     trailEmit = 0;
     if (sw.arena) events.emit('player:attack', { swingIndex: swingIndex++, weapon: weaponDef()?.id ?? null });
     else events.emit('player:swing', { swingIndex: swingIndex++ });
@@ -571,10 +577,17 @@ export function create(ctx) {
       const wid = weaponDef()?.id ?? null;
       try { ctx.audio?.play?.('slash', { heavy: HEAVY_WEAPONS.has(wid) }); } catch { /* audio is optional */ }
     }
+    // this swing's wind-up: alternate pick swings use the B pose; every swing gets a small organic jitter
+    let wind = S.wind;
+    if (sw.style === 'pick') {
+      const src = sw.alt ? P_WIND_B : P_WIND;
+      for (let i = 0; i < 6; i++) windB[i] = src[i] + sw.jit[i];
+      wind = windB;
+    }
     if (t < W) {
-      setPose(S.rest, S.wind, easeOutCubic(t / W));
+      setPose(S.rest, wind, easeOutCubic(t / W));
     } else if (t < I) {
-      setPose(S.wind, S.impact, easeInCubic((t - W) / (I - W)));
+      setPose(wind, S.impact, easeInCubic((t - W) / (I - W)));
     } else {
       if (!sw.impactDone) { impact(); if (sw.hsLeft > 0) { setPose(S.impact, S.impact, 0); return; } }
       const rest = Math.max(0.05, D - I - sw.hitstop);
