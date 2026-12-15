@@ -35,6 +35,9 @@ const ENTRIES = [
   { id: 'tuneups_25', ch: 'machines', name: 'Percussive maintenance', text: 'Give machines 25 tune-ups with your pickaxe.', need: 25, read: (c) => J(c).counts.tuneups, reward: { shards: 1500 } },
   { id: 'skill_1', ch: 'machines', name: 'Tinkerer', text: 'Learn a skill at the Machine Workshop.', need: 1, read: (c) => skillCount(c), reward: { gold: 300 } },
   { id: 'mastery_1', ch: 'machines', name: 'Master mechanic', text: 'Learn a machine Mastery.', need: 1, read: (c) => masteryCount(c), reward: { gem: 'legendary' } },
+  { id: 'blaster_1', ch: 'machines', name: 'Fire in the hole!', text: 'Place a Blast Rig.', need: 1, read: (c) => c.state.machines.filter((m) => m.type === 'blaster').length, reward: { shards: 2000 } },
+  { id: 'magnet_1', ch: 'machines', name: 'Magnetic personality', text: 'Place a Lodestone Crane.', need: 1, read: (c) => c.state.machines.filter((m) => m.type === 'magnet').length, reward: { gold: 1200 } },
+  { id: 'rail_1', ch: 'machines', name: 'All aboard', text: 'Build the Ore Railway (Mine Services).', need: 1, read: (c) => c.state.mine?.rail || 0, reward: { gold: 500 } },
   { id: 'gems_10', ch: 'gems', name: 'Sparkle', text: 'Find 10 raw gems.', need: 10, read: (c) => J(c).counts.gemsFound, reward: { gold: 300 } },
   { id: 'gems_50', ch: 'gems', name: 'Magpie', text: 'Find 50 raw gems.', need: 50, read: (c) => J(c).counts.gemsFound, reward: { gem: 'rare' } },
   { id: 'polish_5', ch: 'gems', name: 'Polish and shine', text: 'Polish 5 gems at the Polishing Works.', need: 5, read: (c) => J(c).counts.polished, reward: { gold: 500 } },
@@ -45,6 +48,10 @@ const ENTRIES = [
   { id: 'pet_50', ch: 'cozy', name: 'Best friends', text: 'Pet Biscuit 50 times.', need: 50, read: (c) => J(c).counts.pets, reward: { gem: 'rare' } },
   { id: 'inspect_1', ch: 'cozy', name: 'Admire the shine', text: 'Inspect your pickaxe (V).', need: 1, read: (c) => J(c).counts.inspects, reward: { shards: 50 } },
   { id: 'gift_1', ch: 'cozy', name: 'Season’s greetings', text: 'Open a gift under the winter tree.', need: 1, read: (c) => J(c).counts.gifts, reward: { shards: 200 } },
+  { id: 'decor_3', ch: 'cozy', name: 'Home sweet mine', text: 'Put 3 pieces of decor in the mine.', need: 3, read: (c) => Object.keys(c.state.decor?.owned || {}).length, reward: { shards: 300 } },
+  { id: 'decor_6', ch: 'cozy', name: 'Coziest mine in the world', text: 'Own every piece of Mine Decor.', need: 6, read: (c) => Object.keys(c.state.decor?.owned || {}).length, reward: { gem: 'epic' } },
+  { id: 'hat_1', ch: 'cozy', name: 'Dressed for work', text: 'Buy Biscuit a hat.', need: 1, read: (c) => Object.keys(c.state.cat?.hats?.owned || {}).length, reward: { shards: 150 } },
+  { id: 'wish_3', ch: 'cozy', name: 'Make a wish', text: 'Toss shards in the Wishing Fountain 3 times.', need: 3, read: (c) => J(c).counts.wishes, reward: { gold: 300 } },
   { id: 'away_1', ch: 'cozy', name: 'Nice to be back', text: 'Come back to what your machines earned while you were away.', need: 1, read: (c) => c.state.idle?.reports || 0, reward: { gold: 200 } },
 ];
 const BY_ID = Object.fromEntries(ENTRIES.map((e) => [e.id, e]));
@@ -54,7 +61,7 @@ function J(c) {
   if (!s.journal) s.journal = {};
   const j = s.journal;
   j.counts ||= {}; j.claimed ||= {}; j.seen ||= {};
-  for (const k of ['seams', 'tuneups', 'pets', 'gifts', 'inspects', 'gemsFound', 'polished', 'contracts', 'oreUp', 'cores']) j.counts[k] ||= 0;
+  for (const k of ['seams', 'tuneups', 'pets', 'gifts', 'inspects', 'gemsFound', 'polished', 'contracts', 'oreUp', 'cores', 'wishes']) j.counts[k] ||= 0;
   return j;
 }
 const skillCount = (c) => Object.values(c.state.skills || {}).reduce((a, ids) => a + (ids || []).filter((k) => k !== 'mastery').length, 0);
@@ -94,6 +101,10 @@ export function create(ctx) {
   events.on('cat:pet', () => bump('pets'));
   events.on('holiday:gift', () => bump('gifts'));
   events.on('player:inspect', () => bump('inspects'));
+  events.on('decor:wish', () => bump('wishes'));
+  events.on('decor:bought', () => check());
+  events.on('cat:wardrobe', () => check());
+  events.on('services:bought', () => check());
   events.on('contract:completed', () => bump('contracts'));
   events.on('polish:done', () => bump('polished'));
   events.on('tier:complete', () => bump('cores'));
