@@ -88,6 +88,12 @@ ease-in) → hit-stop 2–4 frames on contact → overshoot settle (underdamped 
 - **Post chain = one HDR target + one final pass** (`src/world/post.js`): scene → half-float MSAA target (the only
   multisampled buffer) → bloom mips read its resolved texture → one finish shader (bloom add + ACES + sRGB + grade) to
   the screen. No EffectComposer (it clones the MSAA target, so every pass paid a resolve) and no separate OutputPass.
+- **No first-sight hitches**: shader programs depend on the render target (the HDR target vs the screen bakes tone
+  mapping / sRGB in or out), so precompile with `ctx.precompile(object)` (main.js) — it compiles for the target the
+  scene is really drawn into, in parallel where `KHR_parallel_shader_compile` exists, and uploads textures. At boot
+  `warmUpload()` then draws everything once into that target clipped to 1 px (culling off, shadows frozen) so every
+  vertex buffer is on the GPU. Anything that appears later (machines, monsters) calls `ctx.precompile` once loaded.
+  Check: first frame in every zone ≈ a steady frame, +0 programs (`renderer.info.programs`).
 - Measure: `window.__bv.debug.bench(20)` (calls, triangles, ms) on `?quality=low` and `medium`;
   `node tests/zone-census.mjs --tiers low,high` for every zone with the top draw-call owners split main/shadow
   (`?tier=msaa:0,shadowEvery:2` overrides single tier flags for A/B runs). Screenshot every change and look at it.

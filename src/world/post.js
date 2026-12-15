@@ -169,6 +169,8 @@ export function createPost(ctx) {
     flash(color, amount = 0.25) { U.uFlashColor.value.set(color); flash = Math.max(flash, amount); },
     dispose() { sceneRT.dispose(); bloom.dispose(); finish.dispose(); finishMat.dispose(); },
     get pixelRatio() { return pr; },
+    /** the HDR target the scene is drawn into (shader programs are compiled for it — see ctx.precompile) */
+    get target() { return sceneRT; },
   };
   return api;
 }

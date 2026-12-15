@@ -133,6 +133,63 @@ const ctx = {
   time: { now: 0, dt: 0, timeScale: 1 },
   params,
 };
+/** Compile `object`'s shader programs and upload its textures BEFORE its first draw, for the render target the scene is
+ *  really drawn into. With post-processing that is the HDR target, whose programs differ from the screen's (no tone
+ *  mapping / sRGB baked in): compiling for the screen was wasted work, so every room, the town and the first machine
+ *  compiled mid-game on first sight (up to 9 programs at once — a visible freeze on Windows/ANGLE). Uses
+ *  KHR_parallel_shader_compile when present (compileAsync: the main thread doesn't wait). */
+const TEX_KEYS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap', 'bumpMap', 'lightMap', 'specularMap', 'displacementMap', 'matcap', 'gradientMap'];
+ctx.precompile = (object, targetScene = scene) => {
+  const prev = renderer.getRenderTarget();
+  renderer.setRenderTarget(ctx.world?.post?.target ?? null);
+  let done = null;
+  try {
+    if (renderer.extensions.has('KHR_parallel_shader_compile') && renderer.compileAsync) done = renderer.compileAsync(object, camera, targetScene).catch(() => {});
+    else renderer.compile(object, camera, targetScene);
+  } finally { renderer.setRenderTarget(prev); }
+  const seen = new Set();
+  object.traverse((o) => {
+    for (const m of [].concat(o.material || [])) {
+      if (!m || seen.has(m)) continue;
+      seen.add(m);
+      for (const k of TEX_KEYS) if (m[k]?.isTexture && !m[k].isRenderTargetTexture) renderer.initTexture(m[k]);
+      if (m.uniforms) for (const u of Object.values(m.uniforms)) if (u?.value?.isTexture && !u.value.isRenderTargetTexture) renderer.initTexture(u.value);
+    }
+  });
+  return done;   // resolves when parallel compiles are finished (null: compiled synchronously)
+};
+/** Upload every geometry (vertex buffers go to the GPU on an object's first draw — 40–100 per room, the rest of the
+ *  first-visit hitch): draw the whole scene once, culling off and shadows frozen, into a 1×1 target (or a 1×1 scissor
+ *  on the canvas when there's no post-processing — the same programs the game will use). Vertex work only. */
+function warmUpload() {
+  const t0 = performance.now();
+  const toggled = [], uncull = [];
+  scene.traverse((o) => {
+    if (!o.visible) { toggled.push(o); o.visible = true; }
+    if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.frustumCulled) { uncull.push(o); o.frustumCulled = false; }
+  });
+  // the REAL target (same formats / MSAA samples as play, so drivers that specialise pipelines per state are warmed
+  // too), clipped to one pixel; with no post-processing, one pixel of the canvas (redrawn next frame)
+  const rt = ctx.world?.post?.target ?? null;
+  const autoShadow = renderer.shadowMap.autoUpdate;
+  const vp = renderer.getViewport(new THREE.Vector4()), sc = renderer.getScissor(new THREE.Vector4()), scOn = renderer.getScissorTest();
+  const rtState = rt && { vp: rt.viewport.clone(), sc: rt.scissor.clone(), on: rt.scissorTest };
+  renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = false;
+  try {
+    if (rt) { rt.viewport.set(0, 0, 1, 1); rt.scissor.set(0, 0, 1, 1); rt.scissorTest = true; }
+    renderer.setRenderTarget(rt);
+    if (!rt) { renderer.setScissorTest(true); renderer.setScissor(0, 0, 1, 1); renderer.setViewport(0, 0, 1, 1); }
+    renderer.render(scene, camera);
+  } catch (err) { console.warn('[prewarm] upload pass failed', err); } finally {
+    if (rt) { rt.viewport.copy(rtState.vp); rt.scissor.copy(rtState.sc); rt.scissorTest = rtState.on; }
+    renderer.setRenderTarget(null);
+    renderer.setViewport(vp); renderer.setScissor(sc); renderer.setScissorTest(scOn);
+    renderer.shadowMap.autoUpdate = autoShadow; renderer.shadowMap.needsUpdate = true;
+    for (const o of uncull) o.frustumCulled = true;
+    for (const o of toggled) o.visible = false;
+  }
+  if (params.has('bvprof')) console.log(`[prewarm] uploaded ${renderer.info.memory.geometries} geometries in ${(performance.now() - t0).toFixed(0)} ms`);
+}
 /** Add a circular collider on the XZ plane. Mutate the returned object (r, x, z, enabled) freely. */
 ctx.addCollider = (c) => { const col = { enabled: true, ...c }; ctx.colliders.push(col); return col; };
 ctx.removeCollider = (col) => { const i = ctx.colliders.indexOf(col); if (i !== -1) ctx.colliders.splice(i, 1); };
@@ -279,13 +336,16 @@ function prewarmShaders() {
     basic.userData.dispose = () => { basic.geometry.dispose(); basic.material.dispose(); tex.dispose(); };
     scene.add(basic); extras.push(basic);
   } catch (err) { console.warn('[prewarm] reveal cards', err); }
-  try { renderer.compile(scene, camera); } catch (err) { console.warn('[prewarm] compile failed', err); }
+  let compiled = null;
+  try { compiled = ctx.precompile(scene); } catch (err) { console.warn('[prewarm] compile failed', err); }
   for (const m of extras) {
     m.removeFromParent();
     if (m.userData.dispose) m.userData.dispose(); else { m.geometry?.dispose(); m.material?.dispose?.(); }
   }
   for (const o of hidden) o.visible = false;
   if (params.has('bvprof')) console.log(`[prewarm] ${renderer.info.programs?.length} programs in ${(performance.now() - t0).toFixed(0)} ms`);
+  // once the programs are ready (parallel compile), push every vertex buffer to the GPU
+  Promise.resolve(compiled).then(() => warmUpload()).catch(() => {});
 }
 // after the GLBs land and the static batch is built (materials final), but before the player can start
 Promise.resolve(ctx.world?.batched).then(() => prewarmShaders()).catch(() => {});

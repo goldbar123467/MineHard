@@ -389,7 +389,7 @@ export function createModels(ctx) {
       prepTemplate(t.group);
       t.glb = true;
       t.version++;
-      try { ctx.renderer.compile(t.group, ctx.camera, ctx.scene); } catch { /* compiled lazily on first draw */ }
+      try { if (ctx.precompile) ctx.precompile(t.group, ctx.scene); else ctx.renderer.compile(t.group, ctx.camera, ctx.scene); } catch { /* compiled lazily on first draw */ }
     }).catch((err) => console.warn(`[arena] monster_${type} swap failed`, err));
   });
   const ready = Promise.all(swaps);

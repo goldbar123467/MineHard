@@ -651,10 +651,15 @@ export function create(ctx) {
         m.update(0.016, { progress: 0.5, active: true, target: new THREE.Vector3(0, 1, 2.5) });
         temp.add(m.object3D);
       }
-      const r = ctx.renderer;
-      const parallel = r.extensions?.has?.('KHR_parallel_shader_compile');
-      if (parallel && r.compileAsync) r.compileAsync(temp, ctx.camera, ctx.scene).catch(() => {});
-      else r.compile(temp, ctx.camera, ctx.scene);
+      const compile = () => {
+        if (ctx.precompile) { ctx.precompile(temp, ctx.scene); return; }
+        const r = ctx.renderer;
+        if (r.extensions?.has?.('KHR_parallel_shader_compile') && r.compileAsync) r.compileAsync(temp, ctx.camera, ctx.scene).catch(() => {});
+        else r.compile(temp, ctx.camera, ctx.scene);
+      };
+      compile();
+      // again once the Blender GLBs have replaced the procedural parts (their baked / emissive materials are new)
+      Promise.resolve(ctx.assets?.settled?.()).then(() => { prewarming = true; try { compile(); } finally { prewarming = false; } }).catch(() => {});
     } catch (e) { console.warn('[machineModels] prewarm failed', e); }
     prewarming = false;
   }
