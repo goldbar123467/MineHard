@@ -86,7 +86,7 @@ export function create(ctx) {
   // permanent lights (intensity 0 when idle — never add/remove lights at runtime, that recompiles every shader)
   // Lower graphics tiers don't own these lights: their intensity is routed through fx's shared light pool
   // (ctx.fx.requestLight), so the scene keeps a small fixed light count.
-  const ownLights = (ctx.quality?.tier?.dynLights ?? 3) >= 3;
+  const ownLights = (ctx.quality?.tier?.dynLights ?? 3) >= 4;   // Ultra only: on High they'd be 2 idle lights in every shader
   const flashLight = new THREE.PointLight('#ffffff', 0, 22, 1.5);
   flashLight.position.set(0, 2.4, 3.2);
   const coreLight = new THREE.PointLight('#d46bff', 0, 16, 1.4);

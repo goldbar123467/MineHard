@@ -252,3 +252,12 @@ mat.onBeforeCompile = s => { s.uniforms.uTime = U.time;
 10. **Perf guardrails**: zero-allocation update loops, distance/visibility-tiered update rates, analytic (time-function) machine poses, and instanced vertex-shader fans and foliage. Use Blender clips (with `export_force_sampling`, `export_frame_step=2`, meshopt) only for a few authored one-shots.
 
 Further reading: "Juice it or Lose it" (Jonasson/Purho, GDC 2012/ Nordic Game) https://www.youtube.com/watch?v=Fy0aCDmgnxg ; Freya Holmér, "Lerp smoothing is broken"/"The Beauty of Bézier Curves" (YouTube, acegikmo) ; Acerola, "Procedural animation" videos ; three.js forum https://discourse.threejs.org (search: "procedural animation", "light shafts", "onBeforeCompile instancing") ; Rosen, "Animation Bootcamp" (GDC 2014).
+
+Outside performance sources (desktop pass, 2026-12): the community Claude skill `threejs-performance` from
+https://github.com/cloudai-x/threejs-skills (MIT) — measure with `renderer.info` before optimizing, shadow passes count
+in `info.render.calls`, freeze static shadow casters, `matrixAutoUpdate = false` for static scenery, `compileAsync`
+behind the loading screen, narrow raycast lists, cap the pixel ratio (fill cost grows with its square), no per-frame
+allocations; its `threejs-postprocessing` skill notes that a composer's buffers are only multisampled when you pass
+`samples` — and then both ping-pong buffers are. Web summaries of the 2025–26 three.js perf guides (utsubo "100 tips",
+threejsroadmap "Draw calls: the silent killer", Codrops "Building efficient three.js scenes") agree: draw calls under
+~100–300, BatchedMesh/InstancedMesh for repeats, fixed (not FPS-driven feedback) pixel-ratio caps, KTX2 textures.

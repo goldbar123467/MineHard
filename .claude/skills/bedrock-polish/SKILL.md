@@ -46,7 +46,11 @@ ease-in) → hit-stop 2–4 frames on contact → overshoot settle (underdamped 
   dressing, Undertown. In game the baked colour multiplies the base colour; dynamic lights add on top for moving
   things. Vertex density must support the light pools (floor ≈ 0.5–1 m grid).
 - Lanterns: emissive mesh (HDR > 1 so bloom catches it) + soft additive glow sprite + floor light decal, flicker from
-  one noise value. Real lights only from the fixed pool, reassigned to the nearest lanterns.
+  one noise value. Real lights only from the fixed pool (`Q.lanternLights`: High 4, Ultra 6), which cross-fades onto
+  the lanterns nearest the camera every 0.3 s (cavern.js `updateLanternPool`) — every point light is looped over by
+  every lit pixel, so a light nobody is near is pure cost.
+- Only Ultra lets the rock / chest own their flash lights; below that they borrow `ctx.fx.requestLight` (idle lights at
+  intensity 0 still cost per pixel).
 - Warm lanterns (≈2700 K, `#ffb060`) against a cool blue-grey fill = cozy contrast. Hemisphere light for ambient.
 - FogExp2, dark and warm, matched to the clear colour; light-shaft cones/cards (additive, depthWrite off) for vents
   and skylights; a camera-wrapped dust `Points` cloud in the vertex shader.
@@ -71,8 +75,22 @@ ease-in) → hit-stop 2–4 frames on contact → overshoot settle (underdamped 
   `uTime`).
 - Static sets → merged per material (`src/world/batch.js`, `bakeColors` on Lambert tiers). Budgets on Low: ≤ ~130
   draw calls per zone, no new lights, small transparent overdraw.
-- Measure: `window.__bv.debug.bench(20)` (calls, triangles, ms) on `?quality=low` and `medium`; screenshot every
-  change and look at it.
+- **Where the frame goes** (measured, desktop pass): opaque PBR (`MeshStandardMaterial`) pixels were ~90 % of render
+  time — cost = pixels × lights × shadow taps. Transparent FX, sprites, particles and custom shaders were noise.
+  So the big levers are pixel count, light count and shadow work; Blender-baked unlit (`Baked_*` → MeshBasic) assets
+  are the cheapest pixels there are.
+- **Pixel budget per tier** (`maxPixels` in quality.js: Low 1.2 MP, Medium 2.2, High 3.7 ≈ 1440p, Ultra 8.4 ≈ 4K):
+  capped device pixel ratio, then the budget, then the adaptive render scale. Never shade a 4K HiDPI desktop at
+  native resolution on High — render fewer pixels and let the browser upscale.
+- **Shadow casters follow the zone** (`src/world/shadowZones.js`): a spot's shadow frustum is a pyramid; Undertown's is
+  ~150° wide and used to re-render the mine + other rooms every frame (339 of 488 draws). Only the current zone's
+  meshes cast; casters under ~12 cm don't cast at all. High updates shadows every 2nd frame, Ultra every frame.
+- **Post chain = one HDR target + one final pass** (`src/world/post.js`): scene → half-float MSAA target (the only
+  multisampled buffer) → bloom mips read its resolved texture → one finish shader (bloom add + ACES + sRGB + grade) to
+  the screen. No EffectComposer (it clones the MSAA target, so every pass paid a resolve) and no separate OutputPass.
+- Measure: `window.__bv.debug.bench(20)` (calls, triangles, ms) on `?quality=low` and `medium`;
+  `node tests/zone-census.mjs --tiers low,high` for every zone with the top draw-call owners split main/shadow
+  (`?tier=msaa:0,shadowEvery:2` overrides single tier flags for A/B runs). Screenshot every change and look at it.
 
 ## Checklist before calling something done
 1. Motion uses motion.js (springs/easing/trauma), no lerp-smoothing, no per-frame `new`.

@@ -1,19 +1,24 @@
-// BEDROCK VAULT — post-processing chain. OWNER: agent 5.
-//   RenderPass (HDR, MSAA) → UnrealBloom (only emissives / veins / crystals / forge exceed the threshold)
-//   → OutputPass (ACES tone mapping + sRGB) → Grade (vignette, film grain, edge aberration, shadow tint, flashes).
-// Adaptive resolution keeps the frame rate up on weak GPUs (disabled under automation so screenshots are stable).
+// BEDROCK VAULT — post-processing chain. OWNER: agent 5 (lean rewrite: lead).
+//   scene → ONE HDR target (half-float; the only multisampled buffer) → bloom mip chain reads its resolved texture
+//   → ONE full-screen "finish" pass to the screen: scene + bloom → ACES tone mapping → sRGB → grade (vignette, film
+//   grain, edge aberration, shadow tint, lift, flashes).
+// Why not EffectComposer: it clones the MSAA target for its ping-pong buffer, so every pass after the scene wrote
+// into a multisampled buffer and paid a resolve; bloom's own "blend back" was another full-screen pass into it; and
+// OutputPass + the grade were two separate full-screen passes. This chain is the same image with one HDR buffer,
+// one resolve and one final pass (see .claude/skills/bedrock-polish §4 and the desktop perf notes).
+// Resolution follows renderer.getPixelRatio() (ctx.quality: tier pixel budget × adaptive render scale).
 
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
-const GradeShader = {
-  name: 'BVGrade',
+const FinishShader = {
+  name: 'BVFinish',
   uniforms: {
-    tDiffuse: { value: null },
+    tScene: { value: null },
+    tBloom: { value: null },
+    uBloom: { value: 1 },
+    toneMappingExposure: { value: 1 },
     uTime: { value: 0 },
     uRes: { value: new THREE.Vector2(1280, 720) },
     uVignette: { value: 0.55 },
@@ -26,27 +31,38 @@ const GradeShader = {
     uLift: { value: new THREE.Color('#0c0a10') },
   },
   vertexShader: /* glsl */`
+    precision highp float;
+    uniform mat4 modelViewMatrix;
+    uniform mat4 projectionMatrix;
+    attribute vec3 position;
+    attribute vec2 uv;
     varying vec2 vUv;
     void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */`
-    uniform sampler2D tDiffuse;
-    uniform float uTime, uVignette, uGrain, uAberration, uTintAmt, uFlash;
+    precision highp float;
+    uniform sampler2D tScene;
+    uniform sampler2D tBloom;
+    uniform float uBloom, uTime, uVignette, uGrain, uAberration, uTintAmt, uFlash;
     uniform vec2 uRes;
     uniform vec3 uTint, uFlashColor, uLift;
     varying vec2 vUv;
+    #include <tonemapping_pars_fragment>
+    #include <colorspace_pars_fragment>
     float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+    vec3 hdr(vec2 uv) { return texture2D(tScene, uv).rgb + texture2D(tBloom, uv).rgb * uBloom; }
     void main() {
       vec2 d = vUv - 0.5;
       float r2 = dot(d, d);
-      vec2 off = d * r2 * uAberration * 4.0;
       vec3 col;
       #ifdef CHEAP
-      col = texture2D(tDiffuse, vUv).rgb;
+      col = hdr(vUv);
       #else
-      col.r = texture2D(tDiffuse, vUv + off).r;
-      col.g = texture2D(tDiffuse, vUv).g;
-      col.b = texture2D(tDiffuse, vUv - off).b;
+      vec2 off = d * r2 * uAberration * 4.0;
+      col = vec3(hdr(vUv + off).r, hdr(vUv).g, hdr(vUv - off).b);
       #endif
+      // tone mapping + output transfer (what OutputPass did), then the grade in display space (what BVGrade did)
+      col = ACESFilmicToneMapping(col);
+      col = sRGBTransferOETF(vec4(col, 1.0)).rgb;
       float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
       // lift the deepest blacks very slightly toward a cool tone, tint the shadows toward the layer mood
       col = max(col, uLift * (1.0 - lum * 4.0));
@@ -68,47 +84,91 @@ const GradeShader = {
 export function createPost(ctx) {
   const { renderer, scene, camera } = ctx;
   const Q = ctx.quality?.tier || {};
-  // resolution is driven by ctx.quality (adaptive render scale) through renderer.getPixelRatio()
   let pr = renderer.getPixelRatio();
   const size = renderer.getSize(new THREE.Vector2());
-  const samples = Q.msaa ?? (pr > 1.25 ? 2 : 4);
-  const rt = new THREE.WebGLRenderTarget(size.x * pr, size.y * pr, { type: THREE.HalfFloatType, samples });
-  rt.texture.name = 'BV.hdr';
-  const composer = new EffectComposer(renderer, rt);
-  composer.setPixelRatio(pr);
-  composer.setSize(size.x, size.y);
+  const samples = Q.msaa ?? 0;
+  const sceneRT = new THREE.WebGLRenderTarget(Math.round(size.x * pr), Math.round(size.y * pr), { type: THREE.HalfFloatType, samples, depthBuffer: true });
+  sceneRT.texture.name = 'BV.hdr';
 
-  const renderPass = new RenderPass(scene, camera);
+  // bloom: UnrealBloomPass's mip chain + materials, driven directly (no composite back into the big buffer)
   const bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.75, 0.55, 0.82);
-  // bloom mip chain at a fraction of the frame (it blurs anyway) — big fill-rate saving on integrated GPUs
-  const bloomScale = Q.bloomScale ?? 1;
-  if (bloomScale !== 1) { const setSize = bloom.setSize.bind(bloom); bloom.setSize = (w, h) => setSize(Math.max(64, Math.round(w * bloomScale)), Math.max(64, Math.round(h * bloomScale))); }
-  const output = new OutputPass();
-  const grade = new ShaderPass(Q.grade === 'cheap' ? { ...GradeShader, defines: { CHEAP: 1 } } : GradeShader);
-  composer.addPass(renderPass);
-  composer.addPass(bloom);
-  composer.addPass(output);
-  composer.addPass(grade);
-  grade.uniforms.uRes.value.set(size.x, size.y);
+  const bloomScale = Q.bloomScale ?? 1;   // mip chain at a fraction of the frame (it blurs anyway)
+  const sizeBloom = (w, h) => bloom.setSize(Math.max(64, Math.round(w * bloomScale)), Math.max(64, Math.round(h * bloomScale)));
+  sizeBloom(sceneRT.width, sceneRT.height);
+  const clearColor = new THREE.Color();
+  function renderBloom(input) {
+    const B = bloom, q = B.fsQuad;
+    renderer.getClearColor(clearColor);
+    const alpha = renderer.getClearAlpha();
+    renderer.setClearColor(0x000000, 0);
+    B.highPassUniforms.tDiffuse.value = input;
+    B.highPassUniforms.luminosityThreshold.value = B.threshold;
+    q.material = B.materialHighPassFilter;
+    renderer.setRenderTarget(B.renderTargetBright); renderer.clear(); q.render(renderer);
+    let src = B.renderTargetBright;
+    for (let i = 0; i < B.nMips; i++) {
+      const m = B.separableBlurMaterials[i];
+      q.material = m;
+      m.uniforms.colorTexture.value = src.texture;
+      m.uniforms.direction.value = UnrealBloomPass.BlurDirectionX;
+      renderer.setRenderTarget(B.renderTargetsHorizontal[i]); renderer.clear(); q.render(renderer);
+      m.uniforms.colorTexture.value = B.renderTargetsHorizontal[i].texture;
+      m.uniforms.direction.value = UnrealBloomPass.BlurDirectionY;
+      renderer.setRenderTarget(B.renderTargetsVertical[i]); renderer.clear(); q.render(renderer);
+      src = B.renderTargetsVertical[i];
+    }
+    q.material = B.compositeMaterial;
+    B.compositeMaterial.uniforms.bloomStrength.value = B.strength;
+    B.compositeMaterial.uniforms.bloomRadius.value = B.radius;
+    B.compositeMaterial.uniforms.bloomTintColors.value = B.bloomTintColors;
+    renderer.setRenderTarget(B.renderTargetsHorizontal[0]); renderer.clear(); q.render(renderer);
+    renderer.setClearColor(clearColor, alpha);
+    return B.renderTargetsHorizontal[0].texture;
+  }
 
+  const finishMat = new THREE.RawShaderMaterial({
+    name: FinishShader.name,
+    uniforms: THREE.UniformsUtils.clone(FinishShader.uniforms),
+    vertexShader: FinishShader.vertexShader,
+    fragmentShader: FinishShader.fragmentShader,
+    defines: { ACES_FILMIC_TONE_MAPPING: '', SRGB_TRANSFER: '', ...(Q.grade === 'cheap' ? { CHEAP: 1 } : {}) },
+    depthTest: false, depthWrite: false,
+  });
+  const finish = new FullScreenQuad(finishMat);
+  const U = finishMat.uniforms;
+  U.tScene.value = sceneRT.texture;
+  U.uRes.value.set(size.x, size.y);
+  const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); black.needsUpdate = true;
 
   let flash = 0;
-  return {
-    composer, bloom, grade,
+  const api = {
+    bloom,
+    /** the finish pass (grade uniforms live here; same names as the old BVGrade pass) */
+    grade: { uniforms: U },
     render(time) {
-      grade.uniforms.uTime.value = time;
+      renderer.setRenderTarget(sceneRT);
+      renderer.clear();
+      renderer.render(scene, camera);
+      const bloomOn = bloom.strength > 0.001;
+      U.tBloom.value = bloomOn ? renderBloom(sceneRT.texture) : black;
+      U.uBloom.value = bloomOn ? 1 : 0;
+      U.toneMappingExposure.value = renderer.toneMappingExposure;
+      U.uTime.value = time;
       flash *= 0.86;
-      grade.uniforms.uFlash.value = flash;
-      composer.render();
+      U.uFlash.value = flash;
+      renderer.setRenderTarget(null);
+      finish.render(renderer);
     },
     resize(w, h) {
       pr = renderer.getPixelRatio();
-      composer.setPixelRatio(pr);
-      composer.setSize(w, h);
-      grade.uniforms.uRes.value.set(w, h);
+      sceneRT.setSize(Math.round(w * pr), Math.round(h * pr));
+      sizeBloom(sceneRT.width, sceneRT.height);
+      U.uRes.value.set(w, h);
     },
     /** Brief full-screen flash (break / crit). */
-    flash(color, amount = 0.25) { grade.uniforms.uFlashColor.value.set(color); flash = Math.max(flash, amount); },
+    flash(color, amount = 0.25) { U.uFlashColor.value.set(color); flash = Math.max(flash, amount); },
+    dispose() { sceneRT.dispose(); bloom.dispose(); finish.dispose(); finishMat.dispose(); },
     get pixelRatio() { return pr; },
   };
+  return api;
 }

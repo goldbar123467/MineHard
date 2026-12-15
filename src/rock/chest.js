@@ -105,7 +105,7 @@ export function create(ctx) {
   fx.add(innerGlow);
   const light = new THREE.PointLight('#ffc062', 0, 9, 1.6);
   light.position.set(0, 1.5, 0.7);
-  const ownLight = (ctx.quality?.tier?.dynLights ?? 3) >= 3; // lower tiers borrow fx's light pool instead
+  const ownLight = (ctx.quality?.tier?.dynLights ?? 3) >= 4; // below Ultra: borrow fx's light pool instead
   if (ownLight) root.add(light);
   const lightWorld = new THREE.Vector3();
   const motes = createParticles(ctx, { max: 260, additive: true });

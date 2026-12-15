@@ -114,6 +114,7 @@ scene.add(camera); // the pickaxe viewmodel is a child of the camera
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
+  renderer.setPixelRatio(quality.pixelRatio());   // window size / monitor changed → pixel budget changes
   renderer.setSize(window.innerWidth, window.innerHeight);
   ctx.world?.resize?.(window.innerWidth, window.innerHeight);
 });

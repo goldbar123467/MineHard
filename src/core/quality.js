@@ -17,7 +17,7 @@ const KEY = 'bedrock-vault-quality-v1';
 export const TIERS = {
   low: {
     label: 'Low', blurb: 'Chromebooks, integrated graphics, no GPU',
-    antialias: false, maxDpr: 1, scale: 0.75, minScale: 0.5, maxScale: 0.85,
+    antialias: false, maxDpr: 1, maxPixels: 1.2e6, scale: 0.75, minScale: 0.5, maxScale: 0.85,
     post: false, bloomScale: 0, msaa: 0, grade: false,
     shadows: false, shadowSize: 0, shadowEvery: 0,
     fill: false, accentLights: false, lanternLights: 0, stationLights: false, dynLights: 0, hemiBoost: 1.55,
@@ -27,7 +27,7 @@ export const TIERS = {
   },
   medium: {
     label: 'Medium', blurb: 'Most laptops',
-    antialias: false, maxDpr: 1, scale: 1, minScale: 0.6, maxScale: 1,
+    antialias: false, maxDpr: 1, maxPixels: 2.2e6, scale: 1, minScale: 0.6, maxScale: 1,
     post: true, bloomScale: 0.5, msaa: 0, grade: 'cheap',
     shadows: true, shadowSize: 1024, shadowEvery: 3,
     fill: true, accentLights: false, lanternLights: 0, stationLights: true, dynLights: 1, hemiBoost: 1.25,
@@ -37,10 +37,10 @@ export const TIERS = {
   },
   high: {
     label: 'High', blurb: 'Gaming PCs and dedicated GPUs',
-    antialias: false, maxDpr: 1.5, scale: 1, minScale: 0.7, maxScale: 1,
-    post: true, bloomScale: 1, msaa: 4, grade: 'full',
-    shadows: true, shadowSize: 2048, shadowEvery: 1,
-    fill: true, accentLights: true, lanternLights: 99, stationLights: true, dynLights: 3, hemiBoost: 1,
+    antialias: false, maxDpr: 1.5, maxPixels: 3.7e6, scale: 1, minScale: 0.7, maxScale: 1,
+    post: true, bloomScale: 0.75, msaa: 4, grade: 'full',
+    shadows: true, shadowSize: 2048, shadowEvery: 2,
+    fill: true, accentLights: true, lanternLights: 4, stationLights: true, dynLights: 3, hemiBoost: 1,
     envMap: true, lambert: false,
     particles: 1, decor: 1, rockDetail: 46, crystalDetail: 34, geoScale: 1, rubble: 1,
     dust: true, shafts: true,
@@ -49,13 +49,14 @@ export const TIERS = {
 // Safe: the fallback after a crash / lost GPU — Low plus no custom rock shader, no swapped-in models, lower resolution.
 TIERS.safe = {
   ...TIERS.low, label: 'Safe', blurb: 'use if the game crashes',
-  scale: 0.6, minScale: 0.45, maxScale: 0.7, particles: 0.25, decor: 0.3, rockDetail: 18, crystalDetail: 14,
+  maxPixels: 0.8e6, scale: 0.6, minScale: 0.45, maxScale: 0.7, particles: 0.25, decor: 0.3, rockDetail: 18, crystalDetail: 14,
   geoScale: 0.4, rubble: 0.2, plainRock: true, models: false,
 };
 // Ultra: opt-in for strong GPUs — sharper (up to 2x pixel ratio), 4K shadow map, denser rock, more particles.
 TIERS.ultra = {
   ...TIERS.high, label: 'Ultra', blurb: 'strong gaming PCs',
-  maxDpr: 2, scale: 1, minScale: 0.75, maxScale: 1, shadowSize: 4096, rockDetail: 56, crystalDetail: 42, particles: 1.3,
+  maxDpr: 2, maxPixels: 8.4e6, bloomScale: 1, shadowEvery: 1, scale: 1, minScale: 0.75, maxScale: 1, shadowSize: 4096, rockDetail: 56, crystalDetail: 42, particles: 1.3,
+  lanternLights: 6, dynLights: 4,
 };
 export const LEVELS = ['low', 'medium', 'high'];
 export const SETTINGS = ['auto', 'safe', 'low', 'medium', 'high', 'ultra'];
@@ -125,9 +126,13 @@ export function createQuality(params) {
   const software = !!auto.software;
   if (software) { tier.scale = 0.55; tier.minScale = 0.4; tier.maxScale = 0.6; tier.rockDetail = 18; tier.crystalDetail = 14; tier.particles = 0.3; }
 
+  // benchmarking: ?tier=msaa:0,bloomScale:0.5,shadows:false overrides single tier flags (numbers / true / false)
+  for (const kv of (params.get('tier') || '').split(',').filter(Boolean)) {
+    const [k, v] = kv.split(':');
+    if (k in tier) tier[k] = v === 'true' ? true : v === 'false' ? false : isNaN(+v) ? v : +v;
+  }
   const forcedScale = parseFloat(params.get('scale'));
   if (forcedScale > 0.2 && forcedScale <= 2) { tier.scale = tier.minScale = tier.maxScale = forcedScale; }
-  const dpr = Math.min(window.devicePixelRatio || 1, tier.maxDpr);
   let scale = tier.scale;
   const listeners = new Set();
 
@@ -190,7 +195,15 @@ export function createQuality(params) {
     markCrash() { writeSaved({ crashSafe: true }); },
     get scale() { return scale; },
     get fps() { return Math.round(1 / ema); },
-    pixelRatio: () => Math.max(0.25, dpr * scale),
+    /** Drawing-buffer pixels per CSS pixel: device pixel ratio (capped per tier), then the tier's PIXEL BUDGET (a 4K
+     *  desktop at 150 % scaling would otherwise shade 8+ million PBR pixels on High — console-style, render fewer
+     *  and let the browser upscale), then the adaptive render scale on top. Re-read on every resize (monitor moves). */
+    pixelRatio() {
+      const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
+      const dpr = Math.min(window.devicePixelRatio || 1, tier.maxDpr);
+      const budget = tier.maxPixels ? Math.sqrt(tier.maxPixels / (w * h)) : dpr;
+      return Math.max(0.25, Math.min(dpr, budget) * scale);
+    },
     monitor,
     onScaleChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     onDowngradeSuggested(fn) { suggest.add(fn); return () => suggest.delete(fn); },

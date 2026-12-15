@@ -25,6 +25,7 @@ import { createPost } from './post.js';
 import { batchStatic } from './batch.js';
 import { createSimplifier } from './simplify.js';
 import { focusRingMaterial } from './shaders.js';
+import { createShadowZones } from './shadowZones.js';
 import { carveTerrain, nearMouth } from './rooms/mouths.js';
 
 const SPAWN_FOCUS = new THREE.Vector3(0, 2, 6);
@@ -186,18 +187,42 @@ export function create(ctx) {
   }
 
 
-  // lanterns: warm flickering point lights (count fixed per tier; the ones nearest the play area get real lights,
-  // the rest glow through their emissive glass only)
-  const lanternBudget = Q.lanternLights ?? 99;
-  const byNearness = props.lanterns.slice().sort((a, b) => a.anchor.distanceTo(SPAWN_FOCUS) - b.anchor.distanceTo(SPAWN_FOCUS));
-  for (const l of props.lanterns) {
-    let pl = null;
-    if (byNearness.indexOf(l) < lanternBudget) {
-      pl = new THREE.PointLight('#ff9a48', 26, 13, 2);
-      pl.position.copy(l.anchor);
-      root.add(pl);
+  // lanterns: every lantern's glass flickers, but only a FIXED POOL of real point lights exists (Q.lanternLights per
+  // tier). Every 0.3 s the pool picks the lanterns nearest the camera and cross-fades onto them, so nothing pops and
+  // the shaders never loop over a dozen far-away lights. (The pool size never changes → no shader recompiles.)
+  for (const l of props.lanterns) lights.lanterns.push({ glass: l.glass, phase: l.phase, base: 26, group: l.group, src: l });
+  const byNearness = lights.lanterns.slice().sort((a, b) => a.src.anchor.distanceTo(SPAWN_FOCUS) - b.src.anchor.distanceTo(SPAWN_FOCUS));
+  const lanternPool = [];
+  for (let i = 0; i < Math.min(lights.lanterns.length, Q.lanternLights ?? 0); i++) {
+    const pl = new THREE.PointLight('#ff9a48', 0, 13, 2);
+    pl.position.copy(byNearness[i].src.anchor);
+    root.add(pl);
+    lanternPool.push({ light: pl, owner: byNearness[i], w: 1 });
+  }
+  const wanted = [], camPos = new THREE.Vector3();
+  let poolT = 0;
+  function updateLanternPool(dt, t) {
+    if (!lanternPool.length) return;
+    poolT -= dt;
+    if (poolT <= 0) {       // the N lanterns nearest the camera (insertion into a tiny sorted list — no allocations)
+      poolT = 0.3;
+      ctx.camera?.getWorldPosition(camPos);
+      wanted.length = 0;
+      for (const l of lights.lanterns) {
+        l.d2 = l.src.anchor.distanceToSquared(camPos);
+        let i = wanted.length;
+        while (i > 0 && wanted[i - 1].d2 > l.d2) i--;
+        if (i < lanternPool.length) { wanted.splice(i, 0, l); if (wanted.length > lanternPool.length) wanted.length = lanternPool.length; }
+      }
     }
-    lights.lanterns.push({ light: pl, glass: l.glass, phase: l.phase, base: 26, group: l.group, src: l });
+    for (const p of lanternPool) {
+      const want = wanted.includes(p.owner);
+      p.w = want ? Math.min(1, p.w + dt * 2.5) : Math.max(0, p.w - dt * 3.5);
+      if (!want && p.w === 0) {    // faded out: hand this light to a wanted lantern nobody holds yet
+        for (const l of wanted) if (!lanternPool.some((q) => q.owner === l)) { p.owner = l; p.light.position.copy(l.src.anchor); break; }
+      }
+      p.light.intensity = p.owner.base * flick(t, p.owner.phase) * mood.lantern * p.w;
+    }
   }
 
   // ------------------------------------------------------------------------------------------ focus highlight
@@ -291,13 +316,14 @@ export function create(ctx) {
 
   // the quality monitor found this machine too slow for its tier → switch to the low tier live
   ctx.quality?.onDowngradeSuggested?.(() => {
-    if (post) { try { post.composer.renderTarget1?.dispose(); post.composer.renderTarget2?.dispose(); } catch { /* ignore */ } post = null; }
+    if (post) { try { post.dispose(); } catch { /* ignore */ } post = null; }
     cssOverlays();
     renderer.shadowMap.enabled = false;
     key.castShadow = false;
     if (fill.parent) { fill.removeFromParent(); fill.target.removeFromParent(); key.intensity *= 1.25; }
     for (const kind of ['forge', 'counter']) { lights[kind]?.removeFromParent(); lights[kind] = null; }
-    for (const l of lights.lanterns) { l.light?.removeFromParent(); l.light = null; }
+    for (const p of lanternPool) p.light.removeFromParent();
+    lanternPool.length = 0;
     for (const a of accents) a.removeFromParent();
     accents.length = 0;
     hemiBoost = Q.hemiBoost ?? 1.55;
@@ -331,7 +357,7 @@ export function create(ctx) {
   let roomZone = null;
   let roomMood = null;
   const saved = new Map();
-  const roomPoints = () => [veinGlow, lights.forge, lights.counter, ...accents, ...lights.lanterns.map((l) => l.light)].filter((l) => l && l.parent);
+  const roomPoints = () => [veinGlow, lights.forge, lights.counter, ...accents, ...lanternPool.map((p) => p.light)].filter((l) => l && l.parent);
   const remember = (L) => {
     if (saved.has(L)) return;
     saved.set(L, { pos: L.position.clone(), target: L.target?.position?.clone(), distance: L.distance, decay: L.decay, angle: L.angle, penumbra: L.penumbra, near: L.shadow?.camera?.near });
@@ -401,6 +427,9 @@ export function create(ctx) {
     if (post) { post.bloom.strength = R.bloom ?? 0.8; post.grade.uniforms.uTint.value.set(R.tint ?? '#ffffff'); }
   }
 
+  // only the current zone's meshes cast into the key spot's shadow map (see shadowZones.js)
+  const shadowZones = createShadowZones(scene);
+
   // low tier: Lambert everywhere except custom shaders (created lazily so every module's materials exist)
   let simplifier = null;
 
@@ -408,6 +437,7 @@ export function create(ctx) {
     clock.t = t;
     if (Q.lambert) { if (!simplifier) simplifier = createSimplifier(scene); simplifier.update(dt); }
     const zone = ctx.zones?.current ?? 'mine';
+    if (key.castShadow) shadowZones.update(dt, zone);
     if (zone !== (roomZone ?? 'mine')) { if (roomZone) leaveRoom(); if (zone !== 'mine') enterRoom(zone); }
     if (roomZone) { updateRoom(dt, t); return; }
     blendMood(1 - Math.exp(-dt * 1.4));
@@ -449,9 +479,9 @@ export function create(ctx) {
     veinGlow.intensity = (intact ? 1.5 + dmg * 16 : 6 + 2 * Math.sin(t * 3)) * (0.9 + 0.1 * Math.sin(t * 5.3)) * (1 + surge) * (1 + coreK * (0.8 + beat));
 
     // lanterns
+    updateLanternPool(dt, t);
     for (const l of lights.lanterns) {
       const f = flick(t, l.phase);
-      if (l.light) l.light.intensity = l.base * f * mood.lantern;
       l.glass.emissiveIntensity = 2.6 * f;
       if ((Q.decor ?? 1) >= 1) l.group.rotation.z = Math.sin(t * 0.7 + l.phase) * 0.03;
       for (const g of l.src.glb) g.m.emissiveIntensity = g.base * f;
