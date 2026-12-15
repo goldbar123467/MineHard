@@ -19,7 +19,7 @@ const SPEC = {}; const SLACK = {};
   }
 }
 // articulated models: child nodes keep their joint transforms (the game rotates them); see docs/MODELS.md
-const ARTICULATED = (name) => /^(monster_|npc_|crew_)/.test(name) || ['gem_polisher', 'capsule_machine', 'capsule', 'building_lift', 'ore_bin', 'piston_base', 'drill_base', 'laser_base', 'laser_head', 'crusher_base', 'crusher_head', 'sifter_base', 'resonator_base', 'blaster_base', 'magnet_base', 'vent_fan', 'grand_tumbler', 'ore_elevator', 'holiday_tree'].includes(name);
+const ARTICULATED = (name) => /^(monster_|npc_|crew_|townsfolk_)/.test(name) || ['gem_polisher', 'capsule_machine', 'capsule', 'building_lift', 'ore_bin', 'piston_base', 'drill_base', 'laser_base', 'laser_head', 'crusher_base', 'crusher_head', 'sifter_base', 'resonator_base', 'blaster_base', 'magnet_base', 'vent_fan', 'grand_tumbler', 'ore_elevator', 'holiday_tree'].includes(name);
 
 // minimal TRS → 4x4 (column-major, like glTF)
 function trs(n) {

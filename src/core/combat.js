@@ -84,7 +84,7 @@ export function createCombat(ctx) {
       return { hit: false };
     }
     state.stats.hits++;
-    let dmg = PLAYER.baseDamage * m.damageMult;
+    let dmg = PLAYER.baseDamage * m.damageMult * (ctx.townsfolk?.damageMult?.() ?? 1);   // Mabel's warm bun
     const crit = Math.random() < m.critChance;
     if (crit) dmg *= m.critMult;
     const weak = hit.weakSpot != null && m.weakSpots > 0;

@@ -37,6 +37,12 @@ export const LAYOUT = {
 /** Biscuit, the mine cat (src/world/cat.js): walks a ring of radius `ring` m around the rock at `speed` m/s; a pet
  *  after the cooldown starts a purr that adds `shardMult` to ore shards for `duration` s. */
 /** Biscuit's wardrobe (Sell Counter → Decor): tiny Blender hats that sit on her head. */
+/** Undertown townsfolk (src/world/townsfolk.js). Mabel sells warm buns (Well Fed: more swing damage for a while);
+ *  the mine kids share a lucky pebble now and then when you join their game of tag. */
+export const TOWNSFOLK = {
+  bun: { cost: 60, perLayer: 25, damageMult: 1.15, duration: 180 },
+  pebble: { cooldown: 300, gold: 80, perLayer: 30 },
+};
 export const CAT_HATS = [
   { id: 'helmet', name: 'Miner’s Hard Hat', glyph: '⛑', cost: 300, model: 'cat_helmet', at: [0, 0.135, 0.045], scale: 0.9, blurb: 'A tiny yellow hard hat with a glowing headlamp. Safety first!' },
   { id: 'flowers', name: 'Flower Crown', glyph: '🌼', cost: 600, model: 'cat_flowers', at: [0, 0.118, 0.05], scale: 1.0, blurb: 'Daisies and buttercups from the Undertown flower boxes.' },

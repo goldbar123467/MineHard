@@ -4,7 +4,7 @@
 // Five chapters (Mining, Machines, Gems, Town, Cozy). Each entry reads a number (stats, state, or a journal counter fed
 // by events) against a target; when it's reached the entry glows, a toast says so once, and "Claim" pays its reward
 // (gold / ore shards / a raw gem of a rarity). A badge on the HUD counts unclaimed entries.
-// State: state.journal { counts: { seams, tuneups, pets, gifts, inspects, gemsFound, polished, contracts, oreUp, cores },
+// State: state.journal { counts: { seams, tuneups, pets, gifts, inspects, gemsFound, polished, contracts, oreUp, cores, wishes, buns, pebbles },
 //                        claimed: { id: true }, seen: { id: true } }.
 
 import { el, injectStyle } from './dom.js';
@@ -52,6 +52,8 @@ const ENTRIES = [
   { id: 'decor_6', ch: 'cozy', name: 'Coziest mine in the world', text: 'Own every piece of Mine Decor.', need: 6, read: (c) => Object.keys(c.state.decor?.owned || {}).length, reward: { gem: 'epic' } },
   { id: 'hat_1', ch: 'cozy', name: 'Dressed for work', text: 'Buy Biscuit a hat.', need: 1, read: (c) => Object.keys(c.state.cat?.hats?.owned || {}).length, reward: { shards: 150 } },
   { id: 'wish_3', ch: 'cozy', name: 'Make a wish', text: 'Toss shards in the Wishing Fountain 3 times.', need: 3, read: (c) => J(c).counts.wishes, reward: { gold: 300 } },
+  { id: 'bun_1', ch: 'town', name: 'Fresh from the oven', text: 'Buy a warm bun from Mabel the baker in Undertown.', need: 1, read: (c) => J(c).counts.buns, reward: { gold: 150 } },
+  { id: 'pebble_3', ch: 'town', name: 'You\u2019re it!', text: 'Play tag with the Undertown kids and get 3 lucky pebbles.', need: 3, read: (c) => J(c).counts.pebbles, reward: { gem: 'rare' } },
   { id: 'away_1', ch: 'cozy', name: 'Nice to be back', text: 'Come back to what your machines earned while you were away.', need: 1, read: (c) => c.state.idle?.reports || 0, reward: { gold: 200 } },
 ];
 const BY_ID = Object.fromEntries(ENTRIES.map((e) => [e.id, e]));
@@ -61,7 +63,7 @@ function J(c) {
   if (!s.journal) s.journal = {};
   const j = s.journal;
   j.counts ||= {}; j.claimed ||= {}; j.seen ||= {};
-  for (const k of ['seams', 'tuneups', 'pets', 'gifts', 'inspects', 'gemsFound', 'polished', 'contracts', 'oreUp', 'cores', 'wishes']) j.counts[k] ||= 0;
+  for (const k of ['seams', 'tuneups', 'pets', 'gifts', 'inspects', 'gemsFound', 'polished', 'contracts', 'oreUp', 'cores', 'wishes', 'buns', 'pebbles']) j.counts[k] ||= 0;
   return j;
 }
 const skillCount = (c) => Object.values(c.state.skills || {}).reduce((a, ids) => a + (ids || []).filter((k) => k !== 'mastery').length, 0);
@@ -102,6 +104,8 @@ export function create(ctx) {
   events.on('holiday:gift', () => bump('gifts'));
   events.on('player:inspect', () => bump('inspects'));
   events.on('decor:wish', () => bump('wishes'));
+  events.on('townsfolk:bun', () => bump('buns'));
+  events.on('townsfolk:pebble', () => bump('pebbles'));
   events.on('decor:bought', () => check());
   events.on('cat:wardrobe', () => check());
   events.on('services:bought', () => check());

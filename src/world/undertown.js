@@ -40,11 +40,11 @@ const PALETTE = {
 const EXIT_PATH = [[0, 0, 0.3], [0, 0, -2.4], [-0.3, 0.2, -5.0], [-1.3, 0.55, -7.8], [-3.0, 0.95, -9.9]];
 
 // where things stand in the yard (local coords: relative to the room centre)
-const SQUARE = { x: 0, z: 4 };
-const BENCHES = [{ x: -4.3, z: 4, ry: Math.PI / 2 }, { x: 4.3, z: 4, ry: -Math.PI / 2 }, { x: 0, z: -0.4, ry: 0 }];
-const PLAZA_LAMPS = [[-6.6, -1.2], [6.6, -1.2], [-6.6, 9.2], [6.6, 9.2]];
+export const SQUARE = { x: 0, z: 4 };
+export const BENCHES = [{ x: -4.3, z: 4, ry: Math.PI / 2 }, { x: 4.3, z: 4, ry: -Math.PI / 2 }, { x: 0, z: -0.4, ry: 0 }];
+export const PLAZA_LAMPS = [[-6.6, -1.2], [6.6, -1.2], [-6.6, 9.2], [6.6, 9.2]];
 const WALL_LAMPS = [[-31.6, 4], [31.6, 4], [-31.6, -13], [31.6, -13], [-31.6, 21], [31.6, 21], [-8.6, 24.2], [8.6, 24.2], [-24, -24.4], [24, -24.4]];
-const WELCOME = { x: -5.2, z: 15.8, ry: 0.18 };
+export const WELCOME = { x: -5.2, z: 15.8, ry: 0.18 };
 
 export function create(ctx) {
   const scene = ctx.scene;

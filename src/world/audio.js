@@ -208,6 +208,23 @@ export function create(ctx) {
     tone(t + d * 0.45, d * 0.7, { type: 'sawtooth', f: 760 * p, f2: 480 * p, gain: 0.045, a: 0.02, lp: 1500, dest: c });
     tone(t, d * 1.1, { type: 'triangle', f: 1040 * p, f2: 1380 * p, gain: 0.02, a: 0.03, dest: c });
   };
+  // Undertown townsfolk: the lamplighter's wick catching (a soft brass tick + a breathy whoomph of flame) and the
+  // kids' giggle (quick bouncing two-formant chirps)
+  S.clink = ({ pos } = {}) => {
+    const t = ac.currentTime, sp = spatial(pos, 0.25);
+    const c = chan({ gain: 0.6 * sp.gain, pan: sp.pan, rev: 0.15 });
+    bell(t, 1960 * rand(0.97, 1.03), { ratios: [1, 2.3], gains: [1, 0.3], decay: 0.3, gain: 0.03, dest: c });
+    noise(t + 0.05, 0.4, { gain: 0.06, a: 0.06, filters: [{ type: 'bandpass', f: 600, f2: 1400, q: 0.8 }], dest: c });
+  };
+  S.giggle = ({ pos } = {}) => {
+    const t = ac.currentTime, sp = spatial(pos, 0.2), p = rand(0.95, 1.12);
+    const c = chan({ gain: 0.5 * sp.gain, pan: sp.pan, rev: 0.12 });
+    for (let i = 0; i < 4; i++) {
+      const tt = t + i * 0.11 + rand(0, 0.02), f = (620 - i * 25) * p;
+      tone(tt, 0.08, { type: 'sawtooth', f: f * 1.1, f2: f * 0.85, gain: 0.03, a: 0.01, lp: 2200, dest: c });
+      tone(tt, 0.08, { type: 'triangle', f: f * 2.1, f2: f * 1.8, gain: 0.014, a: 0.01, dest: c });
+    }
+  };
   // Blast Rig: a deep thump + rumbling crack + falling grit (smaller for the Chain Charge echo)
   S.boom = ({ pos, small = false } = {}) => {
     const t = ac.currentTime, sp = spatial(pos, 0.07), k = small ? 0.55 : 1;

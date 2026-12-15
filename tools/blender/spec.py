@@ -94,6 +94,9 @@ SPEC = {
     'crew_cutter':      dict(pivot='floor', box=((-0.38, 0.0, -0.30), (0.38, 1.65, 0.30))),
     'crew_clerk':       dict(pivot='floor', box=((-0.40, 0.0, -0.30), (0.40, 1.60, 0.30))),
     'crew_guard':       dict(pivot='floor', box=((-0.48, 0.0, -0.32), (0.48, 1.85, 0.32))),
+    'townsfolk_baker':  dict(pivot='floor', box=((-0.45, 0.0, -0.32), (0.45, 1.58, 0.36))),
+    'townsfolk_lamplighter': dict(pivot='floor', box=((-0.36, 0.0, -0.27), (0.36, 2.72, 0.27))),
+    'townsfolk_kid':    dict(pivot='floor', box=((-0.31, 0.0, -0.25), (0.29, 1.18, 0.26))),
     # ---- rails: one 2 m grid cell each, floor origin at the CELL CENTER, track gauge 1.0 m, rail tops at y ≈ 0.12
     #   straight: runs along Z (enters at z=-1, leaves at z=+1) · curve: quarter arc from the +Z edge midpoint (0,+1)
     #   to the +X edge midpoint (+1,0), centred on the cell corner (+1,+1), radius 1 · tee: straight along Z plus a
