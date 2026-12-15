@@ -30,6 +30,7 @@ SPEC = {
     'sifter_head':     dict(pivot='back',  box=((-0.36, -0.22, 0.0), (0.36, 0.06, 0.30))),
     'resonator_base':  dict(pivot='floor', box=((-0.56, 0.0, -0.46), (0.56, 1.90, 0.80))),
     'grand_tumbler':   dict(pivot='floor', box=((-1.30, 0.0, -0.80), (2.10, 2.65, 1.30))),
+    'ore_elevator':    dict(pivot='floor', box=((-1.05, 0.0, -1.55), (1.05, 6.80, 0.95))),
     'workshop_bench':  dict(pivot='floor', box=((-1.10, 0.0, -0.55), (1.10, 2.90, 0.50))),
     'vent_fan':        dict(pivot='center', box=((-0.58, -0.58, -0.16), (0.58, 0.58, 0.18))),
     'lantern':         dict(pivot='top',   box=((-0.125, -0.45, -0.125), (0.125, 0.0, 0.125))),
@@ -128,7 +129,7 @@ SPEC = {
 
 ORDER = list(SPEC.keys())
 TRI_BUDGET = 5000   # buildings may use up to 9000
-STATIONS = ('workshop_bench', 'grand_tumbler')   # walk-up stations with a 512² bake
+STATIONS = ('workshop_bench', 'grand_tumbler', 'ore_elevator')   # walk-up stations with a 512² bake
 MACHINE_BASES = ('piston_base', 'drill_base', 'laser_base', 'crusher_base', 'sifter_base', 'resonator_base')   # hero assets: ~4 hidden level groups each
 
 

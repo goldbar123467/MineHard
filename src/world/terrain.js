@@ -257,6 +257,7 @@ export function buildTerrain(ctx) {
     { x: 0, z: 0, r: 5.9 }, { x: 0, z: 11.5, r: 1.5 },
     { x: LAYOUT.forge.x, z: LAYOUT.forge.z, r: 2.6 }, { x: LAYOUT.shop.x, z: LAYOUT.shop.z, r: 2.6 },
     { x: LAYOUT.fuser.x, z: LAYOUT.fuser.z, r: 1.7 }, { x: LAYOUT.workshop.x, z: LAYOUT.workshop.z, r: 1.7 },
+    { x: 14.05, z: 0, r: 1.6 }, // the Mine Lift's bucket elevator (src/world/oreLift.js)
     ...LAYOUT.pads.map((pd) => ({ x: pd.x, z: pd.z, r: LAYOUT.padRadius + 0.5 })),
   ];
   const clear = (x, z, pad = 0) => keepClear.every((c) => Math.hypot(x - c.x, z - c.z) > c.r + pad);
