@@ -615,9 +615,36 @@ export function createTutorial(ctx) {
   }
 
   /** E on Larry: a short conversation about where you are in the tour. */
+  /** A bit of cozy chatter that notices what's going on in your mine. */
+  function chatLine() {
+    const st = ctx.state;
+    const hats = { helmet: 'hard hat', flowers: 'flower crown', crown: 'little crown' };
+    const has = (t) => (st.machines || []).some((m) => m.type === t);
+    const pool = [
+      'Biscuit naps by the Forge most days. Warmest spot in the vault, that.',
+      'Give a slow machine a whack. Works on most things. Not on cats.',
+      'Polished gems count triple at the Workshop. Patience pays, lad.',
+      'They say the Crystal Core hums if you put your ear to it. I tried. It doesn\'t.',
+      'A cozy mine\'s a busy mine. Put some bunting up — the crew love it.',
+      'Keep an eye out for gold seams on the rock. They don\'t hang about.',
+      'Those glowworms on the ceiling? Been there longer than I have. And that\'s saying something.',
+    ];
+    const worn = st.cat?.hats?.worn;
+    if (worn) pool.push(`Is that... Biscuit in a ${hats[worn] || 'hat'}? Don't tell her I laughed.`, `Biscuit's ${hats[worn] || 'hat'} suits her. She knows it, too.`);
+    if ((st.mine?.rail || 0) > 0) pool.push('Saw Biscuit riding the ore carts again. Free ride, that one.', 'Those little carts go round and round all day. Same as me, really.');
+    if (has('blaster')) pool.push('Mind your ears near that Blast Rig. My hearing\'s not been the same since \'82.');
+    if (has('magnet')) pool.push('That crane\'s magnet pulled my belt buckle clean off yesterday.');
+    if (has('resonator')) pool.push('The Resonator\'s hum puts me right to sleep. In a good way.');
+    if (st.decor?.owned?.fountain) pool.push('Toss a shard in the fountain — my wish came true once. Well, half of it.');
+    if (st.decor?.owned?.bench) pool.push('Have a sit on the bench now and then. Best seat in the house.');
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
   function talk() {
     if (!pip) return;
     npc?.wave();
+    const more = () => pip.talk({ lines: [chatLine()], choices: [{ label: 'More!', test: 'pip-more', act: more }, { label: 'Bye!', kind: 'primary', test: 'pip-bye' }] });
+    const chat = { label: 'Chat', test: 'pip-chat', act: more };
     const t = quests?.state();
     const guide = (label = 'How to Play') => ({ label, act: () => openGuide(guideKeyFor()), test: 'pip-guide' });
     const log = { label: 'Quest log', act: () => openQuestLog(), test: 'pip-questlog' };
@@ -635,7 +662,7 @@ export function createTutorial(ctx) {
       const o = ctx.objectives?.current?.();
       pip.talk({
         lines: ['You\'ve done the whole tour — you\'re the Foreman now!', o?.t ? `If you're stuck for ideas: *${o.t}*. ${o.h || ''}`.trim() : 'Dig deeper, take contracts, hire a crew. The vault is yours.'],
-        choices: [log, guide(), bye],
+        choices: [chat, log, guide(), bye],
       });
       return;
     }
@@ -643,7 +670,7 @@ export function createTutorial(ctx) {
     const tg = quests.target();
     pip.talk({
       lines: [`Chapter ${cur.ch.n}, *${cur.ch.title}* — ${p.done} of ${p.total} done.`, `Next up: *${cur.s.text}*. ${quests.hint(cur.s)}${tg?.routeText ? ` ${tg.routeText}` : ''}`],
-      choices: [{ label: 'Show me', kind: 'primary', test: 'pip-showme', act: () => showMe() }, log, guide(), { label: 'Bye!', test: 'pip-bye' }],
+      choices: [{ label: 'Show me', kind: 'primary', test: 'pip-showme', act: () => showMe() }, chat, log, guide(), { label: 'Bye!', test: 'pip-bye' }],
     });
   }
 
