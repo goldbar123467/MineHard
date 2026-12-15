@@ -125,7 +125,8 @@ export function create(ctx) {
     if (by === 'machine' && e.shards > 0) state.business.today.machineShards = (state.business.today.machineShards || 0) + e.shards;
     const id = oreOf(e.tier ?? state.rock.tier, e.layerIndex ?? state.rock.layer);
     const sk = e.machine ? machineSkillMods(state, e.machine.type) : null;               // Workshop: Ore Scoop / Rock Grinder
-    const crush = (e.machine?.type === 'crusher' ? (sk?.mastery?.oreMult || MACHINES.crusher?.oreMult || 1) : 1) * (1 + (sk?.ore || 0));
+    const crush = (e.machine?.type === 'crusher' ? (sk?.mastery?.oreMult || MACHINES.crusher?.oreMult || 1) : 1) * (1 + (sk?.ore || 0))
+      * (by === 'machine' ? 1 + (ctx.machines?.magnetAura?.() || 0) : 1);                 // Lodestone Cranes pull more ore
     const a = acc[id] + amount * crush * (by === 'machine' ? ORE_ECON.perMachineDamage : ORE_ECON.perPlayerDamage);
     if (a < 1) { acc[id] = a; return; }
     const n = Math.floor(a);

@@ -183,7 +183,7 @@ export function bonusLine(ctx) {
       [b.speed !== 1 ? ` · ${num.pctUp(b.speed)} speed` : '', b.damage !== 1 ? ` · ${num.pctUp(b.damage)} dmg` : ''].join(''))));
 }
 
-const MACHINE_COLORS = { piston: '#e09a3e', drill: '#5aa2ff', laser: '#e05ce0', crusher: '#e0b23a', sifter: '#4fc2b4', resonator: '#7fffd0', blaster: '#ff6a3d' };
+const MACHINE_COLORS = { piston: '#e09a3e', drill: '#5aa2ff', laser: '#e05ce0', crusher: '#e0b23a', sifter: '#4fc2b4', resonator: '#7fffd0', blaster: '#ff6a3d', magnet: '#6fd0ff' };
 export function machineColor(type) { return MACHINE_COLORS[type] || '#ffb347'; }
 
 /** Small inline SVG illustration of each auto-miner, aimed at a sliver of rock on the right. */
@@ -228,6 +228,13 @@ export function machineArt(type, { locked = false, width = 160 } = {}) {
       <rect x="64" y="58" width="56" height="5" fill="#a8743f"/>
       <path d="M120 54 L120 70 M124 54 L124 70 M128 54 L128 70 M132 54 L132 70" stroke="${hi}" stroke-width="2"/>
       <rect x="40" y="20" width="12" height="14" rx="3" fill="#9fefff" opacity="0.85" stroke="${hi}"/><circle cx="46" cy="27" r="3" fill="#ffffff"/>`;
+  } else if (type === 'magnet') {
+    body = `<ellipse cx="40" cy="66" rx="26" ry="5" fill="#26282b"/><rect x="26" y="44" width="30" height="20" rx="3" fill="#3f6f8f" stroke="#1e3a4c" stroke-width="1.5"/>
+      <path d="M36 46 L92 14" stroke="#d9a21c" stroke-width="5"/><path d="M40 46 L92 18" stroke="#1e1e20" stroke-width="1.5" stroke-dasharray="4 3"/>
+      <line x1="92" y1="16" x2="92" y2="40" stroke="#26282b" stroke-width="1.5"/>
+      <rect x="80" y="40" width="24" height="9" rx="3" fill="#3f6f8f"/><rect x="82" y="48" width="20" height="3" fill="${c}"/>
+      <path d="M104 52 Q118 50 130 44 M104 50 Q120 42 132 34" stroke="${c}" stroke-width="1.8" fill="none" opacity="0.8"/>
+      <circle cx="118" cy="47" r="3" fill="#c9773a"/><circle cx="126" cy="40" r="2.5" fill="#a89a88"/>`;
   } else if (type === 'blaster') {
     body = `<path d="M16 46 L22 66 L62 66 L68 46 Z" fill="#5a3a22" stroke="#2e1d10" stroke-width="1.5"/>
       <circle cx="26" cy="68" r="6" fill="#2a2724" stroke="#6f7780" stroke-width="1.5"/><circle cx="58" cy="68" r="6" fill="#2a2724" stroke="#6f7780" stroke-width="1.5"/>

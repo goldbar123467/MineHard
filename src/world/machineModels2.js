@@ -395,3 +395,105 @@ export function buildBlaster(I, H) {
     },
   };
 }
+
+// ------------------------------------------------------------------------------------------------ Lodestone Crane
+//   magnet_base (no head): `turret` (slews about Y) · `magnet` (hangs from the boom tip; re-parented under the turret
+//   here so it slews with it; swings about X/Z) · lv2..lv5; glow Emissive_Arc (coils + magnet face).
+// One master: the cycle. The magnet hums up (0–0.5) and ore chunks tear off the rock face and fly to its face;
+// the crane slews round over its bin (0.5–0.72), the magnet drops them (0.72–0.8) and slews back (0.8–1); the blow
+// (strike) is the zap that pulls the next load. Flying chunks: a small pool of lumps, zero allocations per frame.
+export function buildMagnet(I, H) {
+  const { THREE, M, mesh, G, T, paint, merge, spring, clamp01, ease, fxv } = H;
+  const p = paint('magnet');
+  const base = new THREE.Group(); base.name = 'magnet_base';
+  base.add(mesh(G('mg-base', () => merge([
+    [new THREE.CylinderGeometry(0.6, 0.62, 0.3, 14), T(0, 0.15, -0.05)],
+    [new THREE.BoxGeometry(0.48, 0.52, 0.44), T(-0.1, 0.72, -0.2)],
+    [new THREE.BoxGeometry(0.08, 0.08, 1.4), T(0, 1.4, 0.5, 0.6, 0, 0)],
+    [new THREE.CylinderGeometry(0.2, 0.2, 0.14, 14), T(0, 1.3, 1.18)],
+  ])), p));
+  const lv2 = new THREE.Group(), lv3 = new THREE.Group();
+  const head = new THREE.Group(); head.name = 'magnet_head';
+  const chunkMat = G('mg-chunkMat', () => new THREE.MeshStandardMaterial({ name: 'OreChunk', color: '#a8927a', roughness: 0.8, flatShading: true }));
+  const chunkGeo = G('mg-chunk', () => new THREE.IcosahedronGeometry(0.06, 0));
+  const chunks = [];
+  for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(chunkGeo, chunkMat); m.visible = false; chunks.push({ m, from: new THREE.Vector3(), delay: i * 0.06, spin: Math.random() * 6 }); }
+  const arcMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#9fe6ff').multiplyScalar(2.5), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const arc = new THREE.Mesh(G('mg-arc', () => { const g = new THREE.CylinderGeometry(0.012, 0.012, 1, 3, 1, true); g.translate(0, 0.5, 0); return g; }), arcMat);
+  arc.frustumCulled = false;
+  const root = new THREE.Group();
+  root.add(base, lv2, lv3, head, arc, ...chunks.map((c) => c.m));
+  const MAGP = new THREE.Vector3(0, 1.22, 1.18);     // the magnet face (rest, turret at 0)
+  const BIN = new THREE.Vector3(0.5, 0.42, 0.45);
+  const face = new THREE.Vector3(), tgt = new THREE.Vector3(1e3, 0, 0), up = new THREE.Vector3(0, 1, 0), dv = new THREE.Vector3(), tmp = new THREE.Vector3();
+  const slew = { x: 0, v: 0 }, sway = { x: 0, v: 0 }, hum = { x: 0, v: 0 };
+  let rig = null, lastBase = null, level = 1, prevP = 0;
+  function findRig() {
+    const turret = base.getObjectByName('turret');
+    if (!turret) return null;
+    lv2.visible = lv3.visible = false;
+    const magnet = base.getObjectByName('magnet');
+    if (magnet && magnet.parent !== turret) turret.attach(magnet);   // it must slew with the boom
+    const r = { turret, magnet, lv: levelParts(base), glow: [] };
+    base.traverse((o) => { if (o.isMesh && o.material?.name?.startsWith?.('Emissive_Arc')) { if (!o.userData.own) { o.material = o.material.clone(); o.userData.own = true; } r.glow.push(o.material); } });
+    applyLevels(r, level);
+    return r;
+  }
+  // where the magnet face is now (turret slew applied), in machine space
+  function faceNow(out) { out.copy(MAGP); out.applyAxisAngle(up, slew.x); out.y += 0; return out; }
+  return {
+    root, base, head, headName: null, baseName: 'magnet_base', lv2, lv3,
+    setLevel(l) { level = l; if (rig) lv2.visible = lv3.visible = false; applyLevels(rig, level); },
+    update(dt, { progress = 0, active, local, t }) {
+      if (!rig && base.children[0] !== lastBase) { lastBase = base.children[0]; rig = findRig(); }
+      if (local) tgt.set(local.x, local.y, local.z - 0.05);
+      const have = active && tgt.x < 100;
+      // master phases
+      const slewGoal = !have ? 0 : progress < 0.5 ? 0 : progress < 0.72 ? 0.7 * ease.inOutSine((progress - 0.5) / 0.22) : progress < 0.8 ? 0.7 : 0.7 * (1 - ease.inOutSine((progress - 0.8) / 0.2));
+      const prevSlew = slew.x;
+      spring(slew, slewGoal, 60, 0.9, dt);
+      // the magnet swings behind the slew (pendulum on the cable)
+      spring(sway, -(slew.x - prevSlew) / Math.max(dt, 1e-3) * 0.08, 40, 0.25, dt);
+      spring(hum, have && progress < 0.5 ? 1 : 0, 30, 1, dt);
+      faceNow(face);
+      if (rig) {
+        rig.turret.rotation.y = slew.x;
+        if (rig.magnet) { rig.magnet.rotation.z = sway.x; rig.magnet.rotation.x = Math.sin(t * 1.7) * 0.03 * hum.x; }
+        for (const m of rig.glow) m.emissiveIntensity = 0.4 + 2.2 * hum.x * (0.8 + 0.2 * Math.sin(t * 40));
+      }
+      // the arc: crackles from the magnet face to the rock while it pulls
+      const pulling = have && progress < 0.48;
+      arc.visible = pulling && Math.sin(t * 23) > -0.2;
+      if (arc.visible) {
+        dv.subVectors(tgt, face); const len = dv.length();
+        arc.position.copy(face); arc.scale.set(1, len, 1);
+        arc.quaternion.setFromUnitVectors(up, dv.multiplyScalar(1 / Math.max(1e-6, len)));
+        arcMat.opacity = 0.35 + 0.4 * Math.abs(Math.sin(t * 31));
+        I.light(face, '#6fd0ff', 3 * hum.x);
+      }
+      // chunks: torn off the rock (0.05–0.45), riding on the magnet (until 0.74), dropped into the bin (0.74–0.86)
+      if (progress < prevP) for (const c of chunks) c.from.copy(tgt).add(tmp.set((Math.random() - 0.5) * 0.5, (Math.random() - 0.3) * 0.4, 0));
+      prevP = progress;
+      for (let i = 0; i < chunks.length; i++) {
+        const c = chunks[i];
+        const a = progress - 0.05 - c.delay;
+        let vis = have && a > 0 && progress < 0.86;
+        if (vis) {
+          if (progress < 0.45) { const k = ease.inCubic(clamp01(a / 0.35)); c.m.position.lerpVectors(c.from, face, k); c.m.position.y -= 0.12 * Math.sin(k * Math.PI) * -1; }
+          else if (progress < 0.74) { c.m.position.copy(face); c.m.position.x += (i - 1.5) * 0.06; c.m.position.y -= 0.07; }
+          else { const k = ease.inCubic(clamp01((progress - 0.74) / 0.12)); faceNow(tmp); tmp.x += (i - 1.5) * 0.06; tmp.y -= 0.07; c.m.position.lerpVectors(tmp, BIN, k); }
+          c.m.rotation.set(t * 3 + c.spin, t * 2 + i, 0);
+        }
+        c.m.visible = vis;
+      }
+    },
+    strike() {
+      if (tgt.x > 100) return;
+      fxv.copy(tgt);
+      I.fx('spark', fxv, { color: '#9fe6ff', count: 14, speed: 3.5, size: 0.03, life: 0.4 });
+      I.fx('chip', fxv, { color: '#8a7a66', count: 5, speed: 2.5, size: 0.05, life: 0.6 });
+      I.accentPulse(0.6);
+      hum.v += 2;
+    },
+  };
+}

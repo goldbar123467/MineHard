@@ -362,6 +362,12 @@ export const MACHINES = {
     upgradeCost: [350, 700, 2000, 4800],
   },
   // ---- specialists: each does something besides raw damage (see machinePerk)
+  magnet: {
+    name: 'Lodestone Crane', glyph: '⊍', cost: 2600, unlockDepth: 5,
+    blurb: 'A little slewing crane with a big electromagnet. It tugs loose ore off the rock and drops it in its bin — every machine sends more ore up the Mine Lift while it works.',
+    levels: [{ damage: 15, cycle: 3.0, ore: 0.15 }, { damage: 22, cycle: 2.8, ore: 0.22 }, { damage: 30, cycle: 2.6, ore: 0.3 }, { damage: 38, cycle: 2.4, ore: 0.4 }, { damage: 46, cycle: 2.2, ore: 0.5 }],
+    upgradeCost: [2000, 4200, 8500, 15000],
+  },
   blaster: {
     name: 'Blast Rig', glyph: '✸', cost: 3000, unlockDepth: 6,
     blurb: 'A mine cart of dynamite with a plunger detonator. It wires a charge to the rock and — BOOM. One huge blast every few seconds (and a lot of dust).',
@@ -388,7 +394,7 @@ export const MACHINES = {
     upgradeCost: [1800, 3600, 7000, 13000],
   },
 };
-export const MACHINE_ORDER = ['piston', 'drill', 'laser', 'crusher', 'sifter', 'resonator', 'blaster'];
+export const MACHINE_ORDER = ['piston', 'drill', 'laser', 'crusher', 'sifter', 'resonator', 'magnet', 'blaster'];
 // ---------------------------------------------------------------------------
 // Machine Workshop: a skill tree per machine type, paid with GEM POINTS of a rarity (a raw gem = 1 point, a polished
 // gem = 3). Three branches of three tiers (a tier needs the one above it) + a Mastery capstone (any two tier-3s).
@@ -418,6 +424,7 @@ export const SKILL_MASTERY = {
   crusher:   { name: 'Rock Grinder', text: 'ore ×4 instead of ×3, +15% damage', oreMult: 4, damage: 0.15 },
   sifter:    { name: 'Gemologist', text: 'finds gems 50% more often, and rarer ones', gemMult: 1.5, luck: 1 },
   resonator: { name: 'Perfect Pitch', text: 'its hum is 50% stronger', auraMult: 1.5 },
+  magnet:    { name: 'Supercharged Coil', text: 'its pull is 50% stronger (more ore from every machine)', oreAuraMult: 1.5 },
   blaster:   { name: 'Chain Charge', text: 'a second charge goes off right after every blast for +60% damage', echo: 0.6 },
 };
 export const MASTERY_COST = { rarity: 'legendary', n: 1 };
@@ -451,6 +458,7 @@ export function machinePerk(type, level = 1) {
   if (type === 'crusher') return `Every blow knocks loose ×${MACHINES.crusher.oreMult} ore for the Mine Lift`;
   if (type === 'sifter') return `${Math.round(l.gem * 100)}% chance per sift to find a raw gem`;
   if (type === 'resonator') return `Hum: every other machine +${Math.round(l.aura * 100)}% damage`;
+  if (type === 'magnet') return `Pull: every machine sends +${Math.round(l.ore * 100)}% ore up the lift`;
   if (type === 'blaster') return `One ${l.damage.toLocaleString('en-US')}-damage blast every ${l.cycle} s — kicks up a lot of dust`;
   return '';
 }
@@ -458,7 +466,7 @@ export const MAX_MACHINE_LEVEL = 5;   // levels 4–5 are a mid/late-game gold s
 
 export function machineStats(type, level) {
   const l = MACHINES[type].levels[level - 1];
-  return { damage: l.damage, cycle: l.cycle, dps: l.damage / l.cycle, gem: l.gem || 0, aura: l.aura || 0 };
+  return { damage: l.damage, cycle: l.cycle, dps: l.damage / l.cycle, gem: l.gem || 0, aura: l.aura || 0, ore: l.ore || 0 };
 }
 export function machineUpgradeCost(machine) {
   if (machine.level >= MAX_MACHINE_LEVEL) return null;

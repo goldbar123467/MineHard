@@ -23,7 +23,7 @@ import { merge } from './props.js';
 import { hazardTexture, softSprite } from './tex.js';
 import { volumeMaterial } from './shaders.js';
 import { spring, smoothDamp, damp, noise1, ease as motionEase } from '../core/motion.js';
-import { buildCrusher, buildSifter, buildResonator, buildBlaster } from './machineModels2.js';
+import { buildCrusher, buildSifter, buildResonator, buildBlaster, buildMagnet } from './machineModels2.js';
 
 const T = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1));
 const STYLE = {
@@ -34,6 +34,7 @@ const STYLE = {
   sifter: { paint: '#3f8f86', accent: '#9fefff', toolHeight: 0.45 },
   resonator: { paint: '#6b4a2c', accent: '#7fffd0', toolHeight: 1.0 },
   blaster: { paint: '#5a3a22', accent: '#ff6a3d', toolHeight: 0.9 },
+  magnet: { paint: '#3f6f8f', accent: '#6fd0ff', toolHeight: 1.1 },
 };
 const geo = new Map();
 function G(key, fn) { if (!geo.has(key)) geo.set(key, fn()); return geo.get(key); }
@@ -602,7 +603,7 @@ export function create(ctx) {
     };
     const H = { THREE, M, mesh, G, T, paint, merge, zCyl, ease: motionEase, clamp01, spring, smoothDamp, damp, noise1, fxv, fxd };
     const parts = type === 'drill' ? buildDrill(I) : type === 'laser' ? buildLaser(I) : type === 'crusher' ? buildCrusher(I, H)
-      : type === 'sifter' ? buildSifter(I, H) : type === 'resonator' ? buildResonator(I, H) : type === 'blaster' ? buildBlaster(I, H) : buildPiston(I);
+      : type === 'sifter' ? buildSifter(I, H) : type === 'resonator' ? buildResonator(I, H) : type === 'blaster' ? buildBlaster(I, H) : type === 'magnet' ? buildMagnet(I, H) : buildPiston(I);
     object3D.add(parts.root);
     // contact shadow
     const sh = new THREE.Mesh(G('blob', () => { const p = new THREE.PlaneGeometry(1.7, 1.7); p.rotateX(-Math.PI / 2); p.translate(0, 0.125, 0); return p; }),
@@ -656,7 +657,7 @@ export function create(ctx) {
     prewarming = true;
     try {
       const temp = new THREE.Scene();
-      for (const type of ['piston', 'drill', 'laser', 'crusher', 'sifter', 'resonator', 'blaster']) {
+      for (const type of ['piston', 'drill', 'laser', 'crusher', 'sifter', 'resonator', 'blaster', 'magnet']) {
         const m = makeInstance(type, 3);
         m.update(0.016, { progress: 0.5, active: true, target: new THREE.Vector3(0, 1, 2.5) });
         temp.add(m.object3D);

@@ -583,6 +583,12 @@ export function create(ctx) {
     for (const m of state.machines) if (m.type === 'resonator' && valid(m)) a += machineStats(m.type, m.level).aura || 0;
     return a * (machineSkillMods(state, 'resonator').mastery?.auraMult || 1);   // Perfect Pitch
   }
+  /** Lodestone Cranes: summed ore bonus for every machine's ore (each installed crane adds its level's pull). */
+  function magnetAura() {
+    let a = 0;
+    for (const m of state.machines) if (m.type === 'magnet' && valid(m)) a += machineStats(m.type, m.level).ore || 0;
+    return a * (machineSkillMods(state, 'magnet').mastery?.oreAuraMult || 1);   // Supercharged Coil
+  }
   const totalDps = () => list().reduce((s, m) => s + m.dps, 0);
   const activeDps = () => list().reduce((s, m) => s + (m.active ? m.dps : 0), 0);
 
@@ -832,7 +838,7 @@ export function create(ctx) {
   events.on('rock:layerStart', () => { for (const rec of live.values()) rec.aimT = 0; });
 
   return {
-    start, update, openPad, list, totalDps, activeDps, resonatorAura, pick, whack,
+    start, update, openPad, list, totalDps, activeDps, resonatorAura, magnetAura, pick, whack,
     effectiveStats: (type, level) => effectiveStats(ctx, type, level),
     padPrompt,
   };
