@@ -98,6 +98,7 @@ SPEC = {
     'townsfolk_lamplighter': dict(pivot='floor', box=((-0.36, 0.0, -0.27), (0.36, 2.72, 0.27))),
     'townsfolk_kid':    dict(pivot='floor', box=((-0.31, 0.0, -0.25), (0.29, 1.18, 0.26))),
     'pickaxe_charms':   dict(pivot='top', box=((-0.02, -0.068, -0.014), (0.02, 0.003, 0.014))),
+    'cave_fish':        dict(pivot='center', box=((-0.12, -0.12, -0.26), (0.12, 0.2, 0.22))),
     # ---- rails: one 2 m grid cell each, floor origin at the CELL CENTER, track gauge 1.0 m, rail tops at y ≈ 0.12
     #   straight: runs along Z (enters at z=-1, leaves at z=+1) · curve: quarter arc from the +Z edge midpoint (0,+1)
     #   to the +X edge midpoint (+1,0), centred on the cell corner (+1,+1), radius 1 · tee: straight along Z plus a

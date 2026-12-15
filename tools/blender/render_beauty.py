@@ -17,6 +17,8 @@ if '--size' in argv:
     size = int(argv[argv.index('--size') + 1]); del argv[argv.index('--size'):argv.index('--size') + 2]
 if '--samples' in argv:
     samples = int(argv[argv.index('--samples') + 1]); del argv[argv.index('--samples'):argv.index('--samples') + 2]
+ONLY = argv[argv.index('--only') + 1] if '--only' in argv else None   # render one joint of an articulated model
+if ONLY: del argv[argv.index('--only'):argv.index('--only') + 2]
 SPREAD = '--spread' in argv     # lay an articulated model's joints out side by side (e.g. pickaxe_charms)
 BACK = '--back' in argv          # view from the back-left instead (writes <name>_back.png)
 names = [a for a in argv if not a.startswith('-')]
@@ -83,11 +85,19 @@ def render(name):
                         b.inputs['Base Color'].default_value = (*c, 1)
                         if 'Emission Color' in b.inputs and k.startswith('Emissive'):
                             b.inputs['Emission Color'].default_value = (*c, 1)
+    if ONLY:
+        roots = [o for o in sc.objects if o.parent is None]
+        for r in roots:
+            for c in list(r.children):
+                if c.type == 'MESH' and c.name.split('.')[0] != ONLY:
+                    bpy.data.objects.remove(c, do_unlink=True)
+        objs = [o for o in sc.objects if o.type == 'MESH']
     if SPREAD:
         roots = [o for o in sc.objects if o.parent is None]
         kids = [c for r in roots for c in r.children if c.type == 'MESH']
+        gap = max((max(k.dimensions) for k in kids), default=0.04) * 1.1
         for i, k in enumerate(kids):
-            k.location.x += (i - (len(kids) - 1) / 2) * 0.045
+            k.location.x += (i - (len(kids) - 1) / 2) * gap
     bpy.context.view_layer.update()
     lo = Vector((1e9,) * 3); hi = Vector((-1e9,) * 3)
     for o in objs:
@@ -151,7 +161,7 @@ def render(name):
     sc.render.resolution_y = int(size * 0.75)
     sc.render.film_transparent = False
     os.makedirs(OUT, exist_ok=True)
-    sc.render.filepath = os.path.join(OUT, name + ('_back' if BACK else '') + '.png')
+    sc.render.filepath = os.path.join(OUT, name + (f'_{ONLY}' if ONLY else '') + ('_back' if BACK else '') + '.png')
     bpy.ops.render.render(write_still=True)
     print('BVBEAUTY', sc.render.filepath)
 
