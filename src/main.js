@@ -62,6 +62,7 @@ import { create as createHoliday } from './world/holiday.js';
 import { create as createDecor } from './world/decor.js';
 import { create as createOreRail } from './world/oreRail.js';
 import { create as createTownsfolk } from './world/townsfolk.js';
+import { create as createSaveTransfer } from './ui/saveTransfer.js';
 import { create as createMachines } from './economy/machines.js';
 
 const params = new URLSearchParams(location.search);
@@ -255,6 +256,7 @@ const MODULES = [
   ['gear', createGear],
   ['undertown', createUndertown],
   ['townsfolk', createTownsfolk],
+  ['saveFile', createSaveTransfer],
   ['business', createBusiness],
   ['rails', createRails],
   ['gacha', createGacha],

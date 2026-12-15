@@ -4,6 +4,11 @@
 export const VERSION = 'v0.4 · Master Mechanic';
 /** The title's "What's New" page: [section, [[key-or-glyph, title, line]]] */
 export const WHATS_NEW = [
+  ['Take it with you', [
+    ['💾', 'Save File', 'Download your vault, email it to yourself or copy a save code — then load it on another computer (school Chromebooks too).'],
+    ['☺', 'Undertown townsfolk', 'Mabel the baker sells warm buns, Old Tobias lights the lamps, and two kids play tag round the fountain.'],
+    ['✦', 'Pickaxe charms', 'Five little trinkets that swing under your pick head, each with a small perk. Workshop → Your Pickaxe.'],
+  ]],
   ['Machines', [
     ['⊍', 'Lodestone Crane', 'A slewing electromagnet crane: every machine sends more ore up the lift.'],
     ['✸', 'Blast Rig', 'A cart of dynamite with a plunger detonator — one huge BOOM every few seconds.'],
@@ -153,6 +158,7 @@ export function newsLines(ctx, fresh) {
 // ---------------------------------------------------------------- inline icons (24×24, currentColor unless noted)
 const svg = (body, cls = '') => `<svg class="bvt-ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
 export const ICONS = {
+  disk: svg('<path d="M4 4h12.5L20 7.5V20H4z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M8 4v5h7V4M7.5 20v-6h9v6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>'),
   play: svg('<path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/>'),
   spark: svg('<path d="M12 2.5l2.3 6.6 6.7 2.4-6.7 2.4L12 20.5l-2.3-6.6L3 11.5l6.7-2.4z" fill="currentColor"/>'),
   book: svg('<path d="M3.5 5.5c2.8-1.4 5.6-1.4 8.5.4v14c-2.9-1.8-5.7-1.8-8.5-.4zM20.5 5.5c-2.8-1.4-5.6-1.4-8.5.4v14c2.9-1.8 5.7-1.8 8.5-.4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>'),

@@ -197,6 +197,8 @@ export function createUI(ctx) {
         el('div.bv-row', 'Music', el('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(st.music ?? 0.6),
           oninput: (e) => { st.music = parseFloat(e.target.value); ctx.events.emit('settings:changed', {}); ctx.save.save(); } })),
         ...graphicsRows(),
+        el('div', { style: { marginTop: '10px' } }, el('button.bv-btn', { 'data-test': 'pause-savefile', onclick: (e) => { e.stopPropagation(); ctx.saveFile?.open?.(); } },
+          '💾 Save file — download, email, or load on another computer')),
         el('button.bv-linkbtn', { onclick: (e) => {
           e.stopPropagation();
           const b = e.currentTarget;

@@ -212,6 +212,7 @@ export function create(ctx) {
     list.append(
       menuItem('main', { test: 'title-news', ic: 'spark', label: 'What’s New', sub: VERSION, act: () => { blip(); renderNews(); openPage('news', 0); } }),
       menuItem('main', { test: 'title-guide', ic: 'book', label: 'How to Play', sub: 'The full guide · H', act: openGuide }),
+      menuItem('main', { test: 'title-savefile', ic: 'disk', label: 'Save File', sub: 'Download · email · load', act: () => { blip(); ctx.saveFile?.open?.(); } }),
       menuItem('main', { test: 'title-settings', ic: 'gear', label: 'Settings', sub: 'Graphics · sound · mouse', act: () => { blip(); renderSettings(); openPage('settings', 0); } }),
       menuItem('main', { test: 'title-credits', ic: 'heart', label: 'Credits', sub: 'Who made the vault', act: () => { blip(); renderCredits(); openPage('credits', 0); } }),
     );

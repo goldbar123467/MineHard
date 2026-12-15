@@ -133,6 +133,8 @@ export function createSaveSystem(state, events) {
       return !!raw;
     },
     hasSave() { try { return !!localStorage.getItem(SAVE_KEY); } catch { return false; } },
+    /** Stop writing for good (another save is being installed and the page is about to reload). */
+    suspend() { disabled = true; if (timer) { clearTimeout(timer); timer = null; } },
     /** Wipe the save and reload the page. */
     reset() {
       disabled = true;
