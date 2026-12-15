@@ -81,7 +81,8 @@ export function create(ctx) {
       el('div.art', machineArt(m.type, { width: 92 })),
       el('div',
         el('div.pad', padName(i)),
-        el('div.nm', def?.name || m.type, levelPips(m.level), mastered ? el('span.star', { title: 'Mastery learned' }, '★') : ''),
+        el('div.nm', m.name ? `“${m.name}”` : (def?.name || m.type), levelPips(m.level), mastered ? el('span.star', { title: 'Mastery learned' }, '★') : ''),
+        m.name ? el('div.st', def?.name || m.type) : '',
         el('div.st', el('b', num.dps(info.dps || 0)), ' dmg/s · every ', el('b', num.cycle(info.cycle || 0)), ' · ', status),
         el('div.btns',
           cost == null ? el('span.st', 'Max level')

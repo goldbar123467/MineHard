@@ -42,6 +42,8 @@ const CSS = `
 .bvm-side { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
 .bvm-side .bvm-padname { font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--bv-shard); }
 .bvm-main h3 { margin: 0; font-size: 22px; letter-spacing: 0.04em; }
+.bvm-name { margin-top: 6px; width: 220px; padding: 5px 9px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.05); color: var(--bv-text); font: inherit; font-size: 13px; }
+.bvm-name:focus { outline: none; border-color: var(--bv-shard); }
 .bvm-sec { font-size: 11px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--bv-muted); margin: 16px 0 8px; display: flex; align-items: center; gap: 10px; }
 .bvm-sec::after { content: ''; flex: 1; height: 1px; background: rgba(255,255,255,0.08); }
 .bvm-head { display: grid; grid-template-columns: 200px 1fr; gap: 18px; align-items: center; }
@@ -684,7 +686,10 @@ export function create(ctx) {
       el('div.bvm-head',
         el('div.bvm-artbox', machineArt(m.type, { width: 184 })),
         el('div',
-          el('h3', def.name, ' ', levelPips(m.level)),
+          el('h3', m.name ? `“${m.name}” · ${def.name}` : def.name, ' ', levelPips(m.level)),
+          el('input.bvm-name', { type: 'text', maxLength: 18, placeholder: 'Give it a name…', value: m.name || '', 'data-test': `machine-name-${m.uid}`,
+            onkeydown: (e) => { e.stopPropagation(); if (e.key === 'Enter') e.target.blur(); },
+            onchange: (e) => { const v = e.target.value.trim().slice(0, 18); m.name = v || undefined; events.emit('machine:renamed', { machine: m }); ctx.save?.save?.(); } }),
           el('div.bve-hint', { style: { marginTop: '4px' } }, def.blurb),
           s.status, s.bar, dealt)),
       el('div.bvm-sec', next ? `Upgrade to level ${m.level + 1}` : 'Stats'),

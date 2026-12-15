@@ -52,6 +52,7 @@ import { create as createIdle } from './economy/idle.js';
 import { create as createWorkshop } from './economy/workshop.js';
 import { create as createFleet } from './economy/fleet.js';
 import { create as createJournal } from './ui/journal.js';
+import { create as createPhoto } from './ui/photo.js';
 import { create as createMineAir } from './world/mineAir.js';
 import { create as createCat } from './world/cat.js';
 import { create as createOreLift } from './world/oreLift.js';
@@ -236,6 +237,7 @@ const MODULES = [
   ['workshop', createWorkshop],
   ['fleet', createFleet],
   ['journal', createJournal],
+  ['photo', createPhoto],
   ['mineAir', createMineAir],
   ['cat', createCat],
   ['oreLift', createOreLift],
@@ -273,7 +275,7 @@ for (const [name] of MODULES) {
 }
 
 // update order matters a little: input → combat → machines → visuals → HUD
-const ORDER = ['player', 'pickaxe', 'interact', 'combat', 'machines', 'rock', 'chest', 'world', 'mineAir', 'cat', 'oreLift', 'critters', 'seam', 'holiday', 'machineModels', 'fx', 'floaters', 'audio', 'cards', 'forge', 'fuser', 'workshop', 'shop', 'drops', 'rooms', 'arena', 'gems', 'gear', 'undertown', 'business', 'rails', 'gacha', 'logistics', 'hud', 'objectives', 'journal', 'tutorial', 'title', 'ui'];
+const ORDER = ['player', 'pickaxe', 'interact', 'combat', 'machines', 'rock', 'chest', 'world', 'mineAir', 'cat', 'oreLift', 'critters', 'seam', 'holiday', 'machineModels', 'fx', 'floaters', 'audio', 'cards', 'forge', 'fuser', 'workshop', 'shop', 'drops', 'rooms', 'arena', 'gems', 'gear', 'undertown', 'business', 'rails', 'gacha', 'logistics', 'hud', 'objectives', 'journal', 'tutorial', 'title', 'ui', 'photo'];
 for (const name of ORDER) {
   const m = ctx[name];
   if (m && typeof m.update === 'function') updaters.push([name, m]);

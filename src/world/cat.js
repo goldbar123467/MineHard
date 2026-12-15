@@ -222,7 +222,10 @@ export function create(ctx) {
           const sp = CAT.speed * (1 - Math.min(0.7, Math.abs(dh)));
           const step = Math.min(d, sp * dt);
           pos.x += Math.sin(heading) * step; pos.z += Math.cos(heading) * step;
+          const g0 = Math.floor(gait);
           gait += step / 0.21;
+          // her collar bell: a soft jingle every other step when you're nearby
+          if (Math.floor(gait) !== g0 && Math.floor(gait) % 2 === 0 && pd < 6) { try { ctx.audio?.play?.('catBell', { pos: tmp.set(pos.x, 0.3, pos.z) }); } catch { /* optional */ } }
         }
       }
     } else if (mode === 'sit') {

@@ -141,6 +141,7 @@ export function createUI(ctx) {
       el('b', '', kbd('K')), el('span', 'Machine Workshop — skill trees paid with gems'),
       el('b', '', kbd('M')), el('span', 'Machine Fleet — every machine, upgrade all at once'),
       el('b', '', kbd('L')), el('span', 'Mining Journal — milestones with rewards'),
+      el('b', '', kbd('P')), el('span', 'Photo mode — hide the HUD and the pickaxe'),
       el('b', '', kbd('E')), el('span', 'Interact — chest, forge, counter, pads'),
       el('b', '', kbd('Tab')), el('span', 'Your cards & equip slots'),
       el('b', '', kbd('H')), el('span', 'How to play (the full guide)'),
@@ -170,6 +171,7 @@ export function createUI(ctx) {
   }
 
   function showPause(msg = 'Paused') {
+    ctx.events.emit('ui:pause', {});
     if (!started || panel || overlay) return;
     const st = ctx.state.settings;
     const sens = el('input', { type: 'range', min: '0.2', max: '3', step: '0.05', value: String(st.sensitivity),

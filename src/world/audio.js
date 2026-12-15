@@ -195,6 +195,11 @@ export function create(ctx) {
     noise(t, dur, { gain: 0.5, a: 0.25, brown: true, filters: [{ type: 'lowpass', f: 210 }, { type: 'highpass', f: 45 }], dest: am });
     setTimeout(() => { try { am.disconnect(); lg.disconnect(); } catch { /* gone */ } }, (dur + 1) * 1000);
   };
+  S.catBell = ({ pos } = {}) => {
+    const t = ac.currentTime, sp = spatial(pos, 0.35);
+    const c = chan({ gain: 0.5 * sp.gain, pan: sp.pan, rev: 0.08 });
+    bell(t, 2650 * rand(0.97, 1.03), { ratios: [1, 1.52, 2.4], gains: [1, 0.5, 0.25], decay: 0.35, gain: 0.025, dest: c });
+  };
   S.meow = ({ pos, startled = false } = {}) => {
     const t = ac.currentTime, sp = spatial(pos, 0.2), p = rand(0.92, 1.1) * (startled ? 1.25 : 1);
     const c = chan({ gain: 0.55 * sp.gain, pan: sp.pan, rev: 0.12 });
