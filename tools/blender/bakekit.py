@@ -145,14 +145,14 @@ def rich_materials(materials=None):
             col2 = nt.nodes.new('ShaderNodeMixRGB'); col2.blend_type = 'MULTIPLY'; col2.inputs['Fac'].default_value = 0.35
             nt.links.new(col, col2.inputs['Color1'])
             nt.links.new(fine.outputs['Color'], col2.inputs['Color2'])
-            out = _edge_wear(nt, col2.outputs['Color'], 0.22)
+            out = _edge_wear(nt, col2.outputs['Color'], 0.05)
             out = _height_grime(nt, out, top=0.7, k=0.35)
             bsdf.inputs['Roughness'].default_value = 0.82
         elif fam == 'plaster':
             mott = _noise(nt, 2.2, 5.0, 0.62)
             out = _vary(nt, base, mott.outputs['Fac'], 0.86, 1.06)
             out = _height_grime(nt, out, top=1.6, k=0.4)
-            out = _edge_wear(nt, out, 0.12)
+            out = _edge_wear(nt, out, 0.05)
             bsdf.inputs['Roughness'].default_value = 0.94
         elif fam == 'stone':
             vor = nt.nodes.new('ShaderNodeTexVoronoi')
@@ -163,23 +163,23 @@ def rich_materials(materials=None):
             nz = _noise(nt, 14.0, 3.0, 0.6)
             mix = nt.nodes.new('ShaderNodeMixRGB'); mix.blend_type = 'MULTIPLY'; mix.inputs['Fac'].default_value = 0.25
             nt.links.new(col, mix.inputs['Color1']); nt.links.new(nz.outputs['Color'], mix.inputs['Color2'])
-            out = _height_grime(nt, _edge_wear(nt, mix.outputs['Color'], 0.2), top=0.5, k=0.3)
+            out = _height_grime(nt, _edge_wear(nt, mix.outputs['Color'], 0.05), top=0.5, k=0.3)
             bsdf.inputs['Roughness'].default_value = 0.92
         elif fam == 'roof':
             shingle = _noise(nt, 7.0, 2.0, 0.4, stretch=(1.0, 3.0, 1.0))
             col = _vary(nt, base, shingle.outputs['Fac'], 0.78, 1.16)
-            out = _edge_wear(nt, col, 0.25)
+            out = _edge_wear(nt, col, 0.05)
             bsdf.inputs['Roughness'].default_value = 0.8
         elif fam == 'brass':
             tarnish = _noise(nt, 6.0, 4.0, 0.6)
             col = _vary(nt, base, tarnish.outputs['Fac'], 0.72, 1.12)
-            out = _edge_wear(nt, col, 0.35)
+            out = _edge_wear(nt, col, 0.05)
             bsdf.inputs['Metallic'].default_value = 0.55
             bsdf.inputs['Roughness'].default_value = 0.38
         elif fam == 'iron':
             rust = _noise(nt, 9.0, 4.0, 0.6)
             col = _vary(nt, base, rust.outputs['Fac'], 0.75, 1.3)
-            out = _edge_wear(nt, col, 0.3)
+            out = _edge_wear(nt, col, 0.05)
             bsdf.inputs['Metallic'].default_value = 0.4
             bsdf.inputs['Roughness'].default_value = 0.55
         elif fam == 'leaf':
@@ -253,8 +253,9 @@ def _bbox(ob):
     return lo, hi
 
 
-def bake_object(ob, name, size=1024, samples=96, margin=6, keep=('Emissive',), save_png=None):
-    """Bake the full lighting of `ob` into one texture and replace its non-glowing materials with Baked_<name>."""
+def bake_object(ob, name, size=1024, samples=96, margin=6, keep=('Emissive',), save_png=None, extra=()):
+    """Bake the full lighting of `ob` (and the `extra` objects — e.g. a machine's moving child parts) into ONE shared
+    texture and replace their non-glowing materials with one material Baked_<name>."""
     sc = bpy.context.scene
     sc.render.engine = 'CYCLES'
     sc.cycles.device = 'CPU'
@@ -262,47 +263,52 @@ def bake_object(ob, name, size=1024, samples=96, margin=6, keep=('Emissive',), s
     sc.cycles.use_denoising = False
     sc.render.bake.margin = margin
     sc.render.bake.use_clear = True
-    # 1) a fresh UV map for the bake (smart project), made the active + render UV
+    objs = [ob] + [o for o in extra if o and o.type == 'MESH' and len(o.data.polygons)]
+    is_keep = lambda m: (not m) or any(m.name.startswith(k) for k in keep)
+    # 1) textured materials keep sampling their ORIGINAL UV map; then a fresh shared bake UV (smart project + pack)
+    for o in objs:
+        orig_uv = o.data.uv_layers[0].name if len(o.data.uv_layers) else None
+        if orig_uv:
+            for slot in o.material_slots:
+                m = slot.material
+                if not m or not m.use_nodes:
+                    continue
+                for n in list(m.node_tree.nodes):
+                    if n.type == 'TEX_IMAGE' and not n.inputs['Vector'].is_linked:
+                        uvn = m.node_tree.nodes.new('ShaderNodeUVMap')
+                        uvn.uv_map = orig_uv
+                        m.node_tree.links.new(uvn.outputs['UV'], n.inputs['Vector'])
+        uv = o.data.uv_layers.new(name='BakeUV')
+        o.data.uv_layers.active = uv
+        uv.active_render = True
     for o in bpy.context.view_layer.objects:
         o.select_set(False)
+    for o in objs:
+        o.select_set(True)
     bpy.context.view_layer.objects.active = ob
-    ob.select_set(True)
-    uv = ob.data.uv_layers.new(name='BakeUV')
-    ob.data.uv_layers.active = uv
-    uv.active_render = True
-    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.object.mode_set(mode='EDIT')            # multi-object edit: one UV space for all of them
     bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.004, area_weight=0.0, scale_to_bounds=False)
-    # pack tightly (rotations allowed) so the texels go to the surfaces, not to black margins
     try:
         bpy.ops.uv.pack_islands(rotate=True, margin=0.0035)
     except TypeError:
         bpy.ops.uv.pack_islands(margin=0.0035)
     bpy.ops.object.mode_set(mode='OBJECT')
-    # 2) the target image, an active image node in every material that gets baked
+    # 2) the target image: an active image node in every material that gets baked, a dummy for glowing ones
     img = bpy.data.images.new(f'Baked_{name}', size, size, alpha=False, float_buffer=True)
-    baked_slots = []
-    for i, slot in enumerate(ob.material_slots):
-        m = slot.material
-        if not m or any(m.name.startswith(k) for k in keep):
-            continue
-        m.use_nodes = True
-        node = m.node_tree.nodes.new('ShaderNodeTexImage')
-        node.image = img
-        node.select = True
-        m.node_tree.nodes.active = node
-        baked_slots.append(i)
-    if not baked_slots:
-        return None
-    # glowing faces must not receive the bake: give them a throwaway image so the bake call has a target
     dummy = bpy.data.images.new('BakeDummy', 8, 8)
-    for i, slot in enumerate(ob.material_slots):
-        if i in baked_slots or not slot.material:
-            continue
-        m = slot.material
+    mats = set()
+    for o in objs:
+        for slot in o.material_slots:
+            if slot.material:
+                mats.add(slot.material)
+    if not any(not is_keep(m) for m in mats):
+        return None
+    for m in mats:
         m.use_nodes = True
         node = m.node_tree.nodes.new('ShaderNodeTexImage')
-        node.image = dummy
+        node.image = dummy if is_keep(m) else img
+        node.select = True
         m.node_tree.nodes.active = node
     bpy.ops.object.bake(type='COMBINED', pass_filter={'DIRECT', 'INDIRECT', 'DIFFUSE', 'TRANSMISSION', 'EMIT'},
                         use_clear=True, margin=margin)
@@ -314,6 +320,8 @@ def bake_object(ob, name, size=1024, samples=96, margin=6, keep=('Emissive',), s
     img.pixels.foreach_get(px)
     rgb = np.clip(px.reshape(-1, 4)[:, :3], 0.0, 1.0)
     rgb = np.where(rgb > 0.0031308, 1.055 * np.power(rgb, 1 / 2.4) - 0.055, 12.92 * rgb)   # linear → sRGB
+    luma = (rgb @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32))[:, None]
+    rgb = np.clip(luma + (rgb - luma) * 1.12, 0.0, 1.0)                                       # a little more colour
     px = np.concatenate([rgb, np.ones((rgb.shape[0], 1), dtype=np.float32)], axis=1).astype(np.float32).ravel()
     out.pixels.foreach_set(px)
     out.pack()
@@ -321,7 +329,7 @@ def bake_object(ob, name, size=1024, samples=96, margin=6, keep=('Emissive',), s
         out.filepath_raw = save_png
         out.file_format = 'PNG'
         out.save()
-    # 4) one Baked material for every baked slot (unlit in game; here a plain image → BSDF so glTF keeps the texture)
+    # 4) one Baked material shared by every baked slot of every object (unlit in game)
     bm = bpy.data.materials.new(f'Baked_{name}')
     bm.use_nodes = True
     nt = bm.node_tree
@@ -331,20 +339,19 @@ def bake_object(ob, name, size=1024, samples=96, margin=6, keep=('Emissive',), s
     nt.links.new(tn.outputs['Color'], bsdf.inputs['Base Color'])
     bsdf.inputs['Roughness'].default_value = 1.0
     bsdf.inputs['Metallic'].default_value = 0.0
-    bsdf.inputs['Specular IOR Level'].default_value = 0.0 if 'Specular IOR Level' in bsdf.inputs else 0.0
-    first = baked_slots[0]
-    ob.material_slots[first].material = bm
-    for i in baked_slots[1:]:
-        ob.material_slots[i].material = bm
-    # merge the now-identical slots
-    bpy.context.view_layer.objects.active = ob
-    bpy.ops.object.material_slot_remove_unused()
-    # keep only the bake UV map (the exporter writes TEXCOORD_0 from the first map)
-    while len(ob.data.uv_layers) > 1:
-        for l in ob.data.uv_layers:
-            if l.name != 'BakeUV':
-                ob.data.uv_layers.remove(l)
-                break
+    for o in objs:
+        for slot in o.material_slots:
+            if not is_keep(slot.material):
+                slot.material = bm
+        bpy.context.view_layer.objects.active = o
+        for x in bpy.context.view_layer.objects:
+            x.select_set(x == o)
+        bpy.ops.object.material_slot_remove_unused()
+        while len(o.data.uv_layers) > 1:    # keep only the bake UV map (glTF TEXCOORD_0)
+            for l in o.data.uv_layers:
+                if l.name != 'BakeUV':
+                    o.data.uv_layers.remove(l)
+                    break
     return out
 
 

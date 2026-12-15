@@ -641,7 +641,8 @@ def finish_building(L, children=None, bake=True, bake_size=1024, bake_samples=96
             bakekit.rich_materials()
             rig = bakekit.light_rig(body)
             try:
-                bakekit.bake_object(body, name, size=bake_size, samples=bake_samples)
+                bakekit.bake_object(body, name, size=bake_size, samples=bake_samples,
+                                    extra=[c for c in made if c.name != 'sign'])   # moving parts share the bake
             finally:
                 bakekit.cleanup_rig(rig)
         return body

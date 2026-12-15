@@ -100,15 +100,59 @@ function buildPiston(I) {
   root.add(base, lv2, lv3, shaft, head);
   head.position.set(0, 1.0, 1.4);
   let z = 1.4, kick = 0, steamT = 0;
+  // ---- Blender v2 rig (piston_base.glb): flywheel + crosshead + connecting rod driven by ONE master angle, exact
+  // crank-slider geometry (see .claude/skills/bedrock-polish §3); level parts lv2..lv5 shown by level
+  const CRANK = { fy: 0.62, fz: -0.12, r: 0.12, y: 1.0, rod: 0.5, cx: 0.6 };
+  const pinY = (phi) => CRANK.fy - CRANK.r * Math.sin(phi);
+  const pinZ = (phi) => CRANK.fz + CRANK.r * Math.cos(phi);
+  const crossZ = (phi) => { const dy = CRANK.y - pinY(phi); return pinZ(phi) + Math.sqrt(Math.max(0, CRANK.rod * CRANK.rod - dy * dy)); };
+  // where the crosshead is furthest forward (= the ram fully out) and its travel range
+  let phiStrike = 0, zMax = -1e9, zMin = 1e9;
+  for (let i = 0; i < 360; i++) { const ph = (i / 360) * Math.PI * 2, zc = crossZ(ph); if (zc > zMax) { zMax = zc; phiStrike = ph; } if (zc < zMin) zMin = zc; }
+  let rig = null, level = 1;
+  function findRig() {
+    const fw = base.getObjectByName('flywheel');
+    if (!fw) return null;
+    const r = { fw, ch: base.getObjectByName('crosshead'), cr: base.getObjectByName('conrod'), lv: [2, 3, 4, 5].map((k) => base.getObjectByName(`lv${k}`)) };
+    lv2.visible = lv3.visible = false;      // the GLB brings its own level parts
+    headGlow.visible = false;
+    applyLevel(r);
+    return r;
+  }
+  function applyLevel(r) { if (r) r.lv.forEach((o, i) => { if (o) o.visible = level >= i + 2; }); }
+  /** master angle θ (0 = ram fully out) from the cycle progress: recoil → slow retract → pressure creep → fast strike */
+  function theta(p, active) {
+    if (!active) return Math.PI;
+    if (p < 0.08) return ease.outCubic(p / 0.08) * 0.5;
+    if (p < 0.7) return 0.5 + (Math.PI - 0.5) * ease.smooth((p - 0.08) / 0.62);
+    if (p < 0.92) return Math.PI + 0.35 * ((p - 0.7) / 0.22);
+    return Math.PI + 0.35 + (Math.PI - 0.35) * ease.inCubic((p - 0.92) / 0.08);
+  }
   return {
     root, base, head, headName: 'piston_head', baseName: 'piston_base', lv2, lv3,
+    setLevel(l) { level = l; if (rig) lv2.visible = lv3.visible = false; applyLevel(rig); },
     update(dt, { progress = 0, active, local, t }) {
+      if (!rig) rig = findRig();
       const D = local ? local.z : 2.6;
       const contact = Math.max(1.3, D - 0.44);
       const rest = Math.max(0.95, contact - 0.8);
-      let goal;
       const p = progress;
-      if (!active) goal = rest;
+      let goal;
+      if (rig) {
+        // the crank decides where the ram is: s = how far out (0 rest … 1 contact), straight from the geometry
+        const phi = phiStrike + theta(p, active);
+        const zc = crossZ(phi);
+        const s = (zc - zMin) / Math.max(1e-4, zMax - zMin);
+        goal = rest + (contact - rest) * s;
+        rig.fw.rotation.x = phi;
+        if (rig.ch) rig.ch.position.z = zc;
+        if (rig.cr) {
+          const py = pinY(phi), pz = pinZ(phi);
+          rig.cr.position.set(CRANK.cx, py, pz);
+          rig.cr.rotation.set(Math.atan2(-(CRANK.y - py), zc - pz), 0, 0);
+        }
+        if (active && p > 0.7 && p < 0.92) goal += Math.sin(t * 70) * 0.004 * ((p - 0.7) / 0.22); // pressure shiver
+      } else if (!active) goal = rest;
       else if (p < 0.08) goal = contact - ease.outCubic(p / 0.08) * 0.14;
       else if (p < 0.7) goal = THREE.MathUtils.lerp(contact - 0.14, rest, ease.smooth((p - 0.08) / 0.62));
       else if (p < 0.92) goal = rest + Math.sin(t * 70) * 0.006 * ((p - 0.7) / 0.22);
@@ -126,8 +170,8 @@ function buildPiston(I) {
       kick = Math.max(0, kick - dt * 5);
       base.position.z = -kick * 0.05; base.rotation.x = -kick * 0.03;
       lv2.position.z = lv3.position.z = base.position.z;
-      // pressure build-up hiss
-      if (active && p > 0.72 && p < 0.92) { steamT -= dt; if (steamT <= 0) { steamT = 0.12; I.fx('puff', new THREE.Vector3(0.2, 1.88, -0.32), { color: '#cfd6dc', count: 1, speed: 0.6, size: 0.18, life: 0.9 }); } }
+      // pressure build-up: chimney + whistle puffs
+      if (active && p > 0.72 && p < 0.92) { steamT -= dt; if (steamT <= 0) { steamT = 0.12; I.fx('puff', new THREE.Vector3(rig ? -0.1 : 0.2, rig ? 1.72 : 1.88, -0.42), { color: '#cfd6dc', count: 1, speed: 0.6, size: 0.18, life: 0.9 }); } }
     },
     strike() {
       kick = 1;
@@ -135,6 +179,7 @@ function buildPiston(I) {
       I.fx('puff', new THREE.Vector3(-0.22, 1.0, 0.25), { color: '#d8dde2', count: 5, speed: 1.4, size: 0.32, life: 1.1, dir: new THREE.Vector3(-1, 0.4, 0) });
       I.flash(new THREE.Vector3(0, head.position.y, head.position.z + 0.5), '#ffd9a0', 14, 0.16);
       I.accentPulse(1);
+      I.shake?.(0.028, 0.2);
     },
   };
 }
@@ -348,6 +393,7 @@ function buildLaser(I) {
 }
 
 // ------------------------------------------------------------------------------------------------ module
+const shakeTmp = new THREE.Vector3();
 export function create(ctx) {
   function makeInstance(type, level) {
     const style = STYLE[type] || STYLE.piston;
@@ -368,6 +414,13 @@ export function create(ctx) {
       light(localPos, color, intensity) { if (intensity > 0.05 && !prewarming) ctx.fx?.requestLight?.(object3D.localToWorld(localPos.clone()), color, intensity); },
       flash(localPos, color, intensity, dur) { if (!prewarming) ctx.fx?.flashLight?.(object3D.localToWorld(localPos.clone()), color, intensity, dur); },
       accentPulse(k) { accentPulse = Math.max(accentPulse, k); },
+      /** camera shake on a strike, fading with distance (none past 7 m, none with reduce motion) */
+      shake(amount, dur) {
+        if (prewarming || ctx.state?.settings?.reduceMotion || (ctx.zones?.current ?? 'mine') !== 'mine') return;
+        const cam = ctx.camera?.position; if (!cam) return;
+        const d = object3D.getWorldPosition(shakeTmp).distanceTo(cam);
+        if (d < 7) ctx.player?.shake?.(amount * (1 - d / 7), dur);
+      },
     };
     const parts = type === 'drill' ? buildDrill(I) : type === 'laser' ? buildLaser(I) : buildPiston(I);
     object3D.add(parts.root);
@@ -381,9 +434,10 @@ export function create(ctx) {
     let lv = 1, upFlash = 0;
     function setLevel(l) {
       const prev = lv;
-      lv = Math.max(1, Math.min(3, l | 0 || 1));
+      lv = Math.max(1, Math.min(5, l | 0 || 1));
       parts.lv2.visible = lv >= 2;
       parts.lv3.visible = lv >= 3;
+      parts.setLevel?.(lv);
       // GLB parts: scale Emissive_* materials with the level
       parts.base.traverse((o) => { if (o.isMesh && o.material?.name?.startsWith?.('Emissive_') && o.material.userData.bvBase == null) o.material.userData.bvBase = o.material.emissiveIntensity; });
       if (lv > prev) upFlash = 1;

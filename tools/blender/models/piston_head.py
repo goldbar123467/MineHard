@@ -1,5 +1,6 @@
 # piston_head — hammer head at the end of the procedural shaft. Origin = back face center (where the shaft
 # meets it); 0.5 × 0.5 × 0.45; striking face toward +Z.
+BAKE = {'size': 512}   # baked lighting (bakekit) — drawn unlit in game
 import math
 
 

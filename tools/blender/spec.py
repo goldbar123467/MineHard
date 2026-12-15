@@ -18,7 +18,7 @@ SPEC = {
     'forge':           dict(pivot='floor', box=((-1.30, 0.0, -0.80), (1.30, 2.80, 0.80))),
     'shop_counter':    dict(pivot='floor', box=((-1.40, 0.0, -0.65), (1.40, 2.60, 0.65))),
     'pad':             dict(pivot='floor', box=((-1.15, 0.0, -1.15), (1.15, 0.12, 1.15))),
-    'piston_base':     dict(pivot='floor', box=((-0.60, 0.0, -0.65), (0.60, 1.60, 0.65))),
+    'piston_base':     dict(pivot='floor', box=((-0.62, 0.0, -0.72), (0.68, 1.76, 0.76))),  # v2: flywheel + boiler
     'piston_head':     dict(pivot='back',  box=((-0.25, -0.25, 0.0), (0.25, 0.25, 0.45))),
     'drill_base':      dict(pivot='floor', box=((-0.60, 0.0, -0.65), (0.60, 1.50, 0.65))),
     'drill_bit':       dict(pivot='back',  box=((-0.28, -0.28, 0.0), (0.28, 0.28, 0.90))),
