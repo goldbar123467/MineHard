@@ -204,7 +204,7 @@ export function create(ctx) {
     } else {
       plaque = el('button.bvt-plaque', { type: 'button', 'data-test': 'title-new' },
         el('div.r1', el('span.go', icon('play')), el('span.big', 'New Game'), el('span.day', icon('pick'), 'Fresh vault')),
-        el('div.blurb', 'Take over the old Bedrock Vault. Foreman Pip will show you the ropes.'));
+        el('div.blurb', 'Take over the old Bedrock Vault. Foreman Larry will show you the ropes.'));
       addItem('main', plaque, 'btn', () => begin('new'));
     }
     const list = el('div.bvt-list');

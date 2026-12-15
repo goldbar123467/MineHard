@@ -64,7 +64,7 @@ Keep flat-colour materials (few textures) so the low tier can bake them into ver
 (buildings 9k), 300 KB (buildings 450 KB). Front = +Z, floor origin unless noted.
 
 **Characters** (articulated exactly like the NPCs: child objects `body`, `head`, `arm_l`, `arm_r`, origin at each
-joint; use `tools/blender/models/character_common.py`): `npc_pip` (Foreman Pip, the tutorial mentor: stout gnome-like
+joint; use `tools/blender/models/character_common.py`): `npc_pip` (Foreman Larry, the tutorial mentor: stout gnome-like
 foreman, ginger braided beard, yellow hard hat with a lamp, clipboard, ~1.25 m), `crew_miner`, `crew_hauler`,
 `crew_cutter`, `crew_clerk`, `crew_guard` (one per crew role; the game tints an accent material named `Crew_Accent`
 by rarity — give each a visible accent: scarf, band, sash or trim).

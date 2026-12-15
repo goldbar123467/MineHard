@@ -1,4 +1,4 @@
-// BEDROCK VAULT — Foreman Pip's speech box. OWNER: tutorial agent.
+// BEDROCK VAULT — Foreman Larry's speech box. OWNER: tutorial agent.
 //
 //   const pip = createPipDialogue(ctx, { onShowMe, onQuestLog })
 //   pip.say(lines, { key, interrupt, still, showMe })   a "bark": typewriter lines at the bottom of the screen that never
@@ -60,7 +60,7 @@ const CSS = `
   #bv-pip.show { transform: translate(0, 0); } #bv-pip .bp-text { font-size: 15.5px; } }
 body[data-zone="arena"] #bv-pip { left: auto; right: 14px; bottom: 46px; width: min(470px, 40vw); min-width: 360px; transform: translate(0, 18px); }
 body[data-zone="arena"] #bv-pip.show { transform: translate(0, 0); }
-/* conversation: Pip's box inside a panel that only dims the bottom of the screen */
+/* conversation: Larry's box inside a panel that only dims the bottom of the screen */
 .bv-panel-wrap.bv-pip-wrap { align-items: flex-end; padding-bottom: 42px; box-sizing: border-box; background: linear-gradient(0deg, rgba(0,0,0,0.62), rgba(0,0,0,0.12) 55%, rgba(0,0,0,0) 100%); }
 .bv-panel.bv-pip-panel { width: min(640px, 94vw); background: none; border: 0; box-shadow: none; max-height: none; overflow: visible; }
 .bv-panel.bv-pip-panel .bv-panel-head, .bv-panel.bv-pip-panel .bv-panel-foot { display: none; }
@@ -317,7 +317,7 @@ export function createPipDialogue(ctx, { onShowMe, onQuestLog } = {}) {
     const roomBelow = window.innerHeight - r.bottom, roomAbove = r.top;
     if (roomBelow < 40 && roomAbove < 40) return false;
     whisperEl.innerHTML = '';
-    whisperEl.append(pipFace(ctx, { size: 28 }), el('span', el('b', 'Pip: '), plain(text)));
+    whisperEl.append(pipFace(ctx, { size: 28 }), el('span', el('b', 'Larry: '), plain(text)));
     whisperEl.classList.toggle('top', roomBelow < 40);
     whisperEl.classList.add('show');
     whisperT = 7.5;

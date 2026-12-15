@@ -706,4 +706,4 @@ export const VEIN_GEMS = {
 };
 
 // ---------------------------------------------------------------- tutorial mentor
-export const MENTOR = { id: 'pip', name: 'Foreman Pip', title: 'Your foreman', portrait: 'pip' };
+export const MENTOR = { id: 'pip', name: 'Foreman Larry', title: 'Your foreman', portrait: 'pip' };

@@ -178,7 +178,7 @@ props, bake colours on Lambert tiers — see "Rooms API" above).
 |---|---|---|
 | Data, state, actions (gold sources, tickets, crew grant/assign/bonus), vein gems, zones, main, keys, assets kinds | **lead** | `src/core/*`, `src/main.js`, `src/ui/ui.js` (except title), `src/ui/hud.js` |
 | Title screen (3D title scene, menu, save summary, settings, credits, key art/logo placeholders) | title agent | `src/ui/title.js` (+ `src/ui/title/*`), the title/start parts of `src/ui/ui.js` |
-| Tutorial (Foreman Pip + dialogue, quest chain for every feature, waypoints, UI spotlight, quest log J, How-to-Play guide) | tutorial agent | `src/ui/tutorial.js`, `src/ui/objectives.js`, `src/tutorial/*` |
+| Tutorial (Foreman Larry + dialogue, quest chain for every feature, waypoints, UI spotlight, quest log J, How-to-Play guide) | tutorial agent | `src/ui/tutorial.js`, `src/ui/objectives.js`, `src/tutorial/*` |
 | Undertown world (zone shell, 7 buildings, station platforms (static), town decor, mood, the mine's Undertown tunnel mouth) | undertown agent | `src/world/undertown.js` (+ `src/world/undertown/*`), `src/world/rooms/mouths.js`, `src/world/props.js` |
 | Rails (track build mode B, track meshes, stations interaction, riding, haul carts + trips, Rail Shed panel) | rails agent | `src/rails/*` |
 | Business (ore from machines → Mine Lift, Depot warehouse + prices + selling, day clock + HUD clock, Office contracts + ledger + reputation) | business agent | `src/business/*` |

@@ -1,4 +1,4 @@
-# npc_pip — Foreman Pip, the tutorial mentor: a stout gnome-like foreman (~1.2 m) with a bushy ginger beard ending
+# npc_pip — Foreman Larry, the tutorial mentor: a stout gnome-like foreman (~1.2 m) with a bushy ginger beard ending
 # in two braids with brass beads, round wire spectacles, a big friendly nose and rosy cheeks, a warm open grin, a
 # yellow hard hat with a little brass lamp (Emissive_Glass), a pencil behind his ear, brick-red shirt with rolled
 # sleeves, denim overalls, a tool belt (hammer, wrench, pouches, folded map, a rolled plan in the back pouch) and a

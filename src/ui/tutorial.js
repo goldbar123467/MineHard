@@ -1,4 +1,4 @@
-// BEDROCK VAULT — tutorial: Foreman Pip's guided tour + the illustrated How-to-Play guide + one-time tips. OWNER: tutorial agent.
+// BEDROCK VAULT — tutorial: Foreman Larry's guided tour + the illustrated How-to-Play guide + one-time tips. OWNER: tutorial agent.
 //
 //   ctx.tutorial.openGuide(chapter?)   the guide panel 'guide' (H key, title screen, pause menu); chapter = key or index
 //   ctx.tutorial.openQuestLog(id?)     the quest log panel 'quests' (J key)
@@ -8,17 +8,17 @@
 //   ctx.tutorial.pip / .npc / .showMe() / .talk()
 //
 // The pieces (all in src/tutorial/): chain.js (the chapters + steps), engine.js (progress, rewards, quest:* events),
-// pip.js (Pip's speech box: barks + conversations), pipModel.js (Pip in the world, mine spawn + Undertown entrance),
+// pip.js (Larry's speech box: barks + conversations), pipModel.js (Larry in the world, mine spawn + Undertown entrance),
 // waypoint.js (3D marker + edge arrow), spotlight.js (rings the button to press inside a panel), questlog.js (J),
-// art.js (Pip's portrait + chapter pictures, assets/tutorial/<id>.* and assets/portraits/pip.* when present).
+// art.js (Larry's portrait + chapter pictures, assets/tutorial/<id>.* and assets/portraits/pip.* when present).
 //
 // Who talks when:
-//   • The tour is on (not skipped, not finished): Pip speaks — chapter intros, each step's lines, praise when a step is
-//     done. One-time tips the tour already covers are not shown (Pip says it his way when the step comes up); other tips
-//     come from Pip too (a bark, or a one-line whisper beside an open panel). The tracker (#bv-objective, owned by
+//   • The tour is on (not skipped, not finished): Larry speaks — chapter intros, each step's lines, praise when a step is
+//     done. One-time tips the tour already covers are not shown (Larry says it his way when the step comes up); other tips
+//     come from Larry too (a bark, or a one-line whisper beside an open panel). The tracker (#bv-objective, owned by
 //     objectives.js) shows the quest step, the waypoint points at it and the spotlight rings the button to press.
 //   • The tour is skipped or finished: the classic tip box (#bv-tip) shows the one-time tips, the tracker falls back to
-//     objectives.js's free-play objectives, no waypoint / spotlight. Pip still chats when you press E on him.
+//     objectives.js's free-play objectives, no waypoint / spotlight. Larry still chats when you press E on him.
 // Every number in the guide is read from src/core/data.js, so the guide never goes out of date.
 
 import { el, injectStyle } from './dom.js';
@@ -89,7 +89,7 @@ const CSS = `
 #bv-tip .tx { margin-top: 6px; font-size: 14.5px; line-height: 1.45; color: #e2d7c6; }
 #bv-tip .tf { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 12px; color: var(--bv-muted); }
 #bv-tip .tf button { all: unset; cursor: pointer; color: var(--bv-amber); font-weight: 700; padding: 2px 4px; pointer-events: auto; }
-/* build mode and riding put their own HUD at the bottom centre: Pip's bark steps up above it */
+/* build mode and riding put their own HUD at the bottom centre: Larry's bark steps up above it */
 #bv-pip.raise { bottom: 124px !important; }
 @media (max-width: 760px) { .bv-guide { grid-template-columns: 1fr; } .bv-guide-nav { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--bv-line); padding: 0 0 8px; } .bv-guide-nav button .l, .bv-guide-nav .sec { display: none; } }
 `;
@@ -102,7 +102,7 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const QUEST_GUIDE = { mining: 'mine', deep: 'deep', gems: 'gems', undertown: 'undertown', business: 'contracts' };
 
 /** One-time tips the tour already teaches (tip id → the chain step that covers it). While the tour is on, these are not
- *  shown: Pip says the same thing when that step comes up. They stay unseen, so they can still show after a skip. */
+ *  shown: Larry says the same thing when that step comes up. They stay unseen, so they can still show after a skip. */
 const TOUR_COVERS = {
   welcome: 'mine', chest: 'chest', cards: 'equip', forge: 'upgrade', shop: 'sell', machine: 'place',
   tunnels: 'visit-deep-enter', gear: 'visit-deep-gear', arena: 'visit-deep-enter',
@@ -132,10 +132,10 @@ export function createTutorial(ctx) {
           el('span.k', kbd('W'), kbd('A'), kbd('S'), kbd('D')), el('span', 'Walk · hold Shift to sprint · Space to hop'),
           el('span.k', 'Mouse'), el('span', 'Look around (click the game to capture the mouse)'),
           el('span.k', 'Click / hold'), el('span', 'Swing the pickaxe — hold to keep swinging'),
-          el('span.k', kbd('E')), el('span', 'Use things: the chest, the Forge, the Sell Counter, machine pads, tunnels, Foreman Pip'),
+          el('span.k', kbd('E')), el('span', 'Use things: the chest, the Forge, the Sell Counter, machine pads, tunnels, Foreman Larry'),
           el('span.k', kbd('Tab')), el('span', 'Your cards and the two equip slots'),
           el('span.k', kbd('G')), el('span', 'Your gear: pickaxes, weapons and gems'),
-          el('span.k', kbd('J')), el('span', 'Quest log: Foreman Pip\'s tour, step by step'),
+          el('span.k', kbd('J')), el('span', 'Quest log: Foreman Larry\'s tour, step by step'),
           el('span.k', kbd('B')), el('span', 'Lay minecart track (in Undertown)'),
           el('span.k', kbd('H')), el('span', 'This guide, any time'),
           el('span.k', kbd('Esc')), el('span', 'Back to mining · pause menu (volume, music, graphics)'),
@@ -489,28 +489,28 @@ export function createTutorial(ctx) {
     });
   }
 
-  // ------------------------------------------------------------------ the tour: engine, Pip, waypoint, spotlight
+  // ------------------------------------------------------------------ the tour: engine, Larry, waypoint, spotlight
   // Each piece is optional: if one fails to build, the guide, the tips and the classic objectives still work.
   let acc = 1;          // seconds since the last tour refresh (set to 1 to refresh on the next frame)
-  let lastStep = null;  // the step the waypoint / Pip last pointed at
-  let raised = false;   // Pip's bark lifted above the rails build / ride HUD
+  let lastStep = null;  // the step the waypoint / Larry last pointed at
+  let raised = false;   // Larry's bark lifted above the rails build / ride HUD
   const safe = (label, fn) => { try { return fn(); } catch (err) { console.error(`[tutorial] ${label} failed`, err); return null; } };
   const quests = safe('quest engine', () => createQuestEngine(ctx, { onAdvance, onSkip, onRestart }));
-  const pip = safe('Pip dialogue', () => createPipDialogue(ctx, { onShowMe: () => showMe(), onQuestLog: () => openQuestLog() }));
-  const npc = safe('Pip model', () => createPipNpc(ctx));
+  const pip = safe('Larry dialogue', () => createPipDialogue(ctx, { onShowMe: () => showMe(), onQuestLog: () => openQuestLog() }));
+  const npc = safe('Larry model', () => createPipNpc(ctx));
   const wp = safe('waypoint', () => createWaypoint(ctx));
   const spot = safe('spotlight', () => createSpotlight(ctx));
   const tourOn = () => { try { return !!quests?.active(); } catch { return false; } };
   const curStep = () => { try { return tourOn() ? quests.current() : null; } catch { return null; } };
   const stillStep = (id) => () => curStep()?.s.id === id;
 
-  // Pip in the world: E to chat (mine, by the path from the spawn; Undertown, by the entrance). Small radius, low
+  // Larry in the world: E to chat (mine, by the path from the spawn; Undertown, by the entrance). Small radius, low
   // priority, so he never steals E from the chest, a pad or a station.
   if (npc && ctx.interact?.register) {
     for (const zone of ['mine', 'undertown']) {
       const p = npc.position(zone);
       if (!p) continue;
-      safe('Pip interactable', () => {
+      safe('Larry interactable', () => {
         ctx.interact.register({
           id: `pip-${zone}`, zone, position: new ctx.THREE.Vector3(p.x, 0.4, p.z), radius: 2.1, priority: -1,
           prompt: () => `Talk to ${MENTOR.name}`, onInteract: () => talk(),
@@ -552,7 +552,7 @@ export function createTutorial(ctx) {
       lines.push('That\'s the whole tour. Press *J* any time to look back, or come and chat — I\'m always around.');
     }
     if (next) lines.push(...stepLines(next.s));
-    // restart / resume: Pip's own lines (onRestart / resumeTour) come first — queue after them, don't cut them off
+    // restart / resume: Larry's own lines (onRestart / resumeTour) come first — queue after them, don't cut them off
     if (lines.length) pip.say(lines, { interrupt: !quiet });
   }
   function onSkip() {
@@ -568,7 +568,7 @@ export function createTutorial(ctx) {
     acc = 1;
   }
 
-  /** "Show me": the step's own demo (opens a panel) or a pulse on the waypoint, with Pip pointing at it. */
+  /** "Show me": the step's own demo (opens a panel) or a pulse on the waypoint, with Larry pointing at it. */
   function showMe() {
     const cur = quests?.current();
     if (!cur) return;
@@ -586,7 +586,7 @@ export function createTutorial(ctx) {
     pip?.say({ text: quests.hint(s), still: stillStep(s.id) }, { key: 'showme', interrupt: true });
   }
 
-  /** E on Pip: a short conversation about where you are in the tour. */
+  /** E on Larry: a short conversation about where you are in the tour. */
   function talk() {
     if (!pip) return;
     npc?.wave();
@@ -697,7 +697,7 @@ export function createTutorial(ctx) {
     if (!TIPS[id] || state.flags.tips[id]) return;
     if (STILL_TRUE[id] && !STILL_TRUE[id]()) return;
     if (tourOn() && pip) {
-      // the tour is on: a covered tip waits (Pip teaches it with its step); any other tip comes from Pip himself
+      // the tour is on: a covered tip waits (Larry teaches it with its step); any other tip comes from Larry himself
       const covers = TOUR_COVERS[id];
       if (covers && quests.stepStatus(covers) !== 'done' && quests.stepStatus(covers) !== 'skipped') return;
       if (covers) { state.flags.tips[id] = true; ctx.save.save(); return; } // already learned on the tour
@@ -772,8 +772,8 @@ export function createTutorial(ctx) {
   });
 
   // ------------------------------------------------------------------ per frame
-  // Idle cost: Pip's box, the spotlight and the waypoint all return early when they have nothing to show; the tour
-  // state (waypoint target, spotlight spec, Pip's raise class) is refreshed 4×/s, with DOM writes only on change.
+  // Idle cost: Larry's box, the spotlight and the waypoint all return early when they have nothing to show; the tour
+  // state (waypoint target, spotlight spec, Larry's raise class) is refreshed 4×/s, with DOM writes only on change.
   function refresh() {
     const cur = curStep();
     const id = cur ? cur.s.id : null;

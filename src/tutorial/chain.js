@@ -1,4 +1,4 @@
-// BEDROCK VAULT — Foreman Pip's quest chain: every system in the game, chapter by chapter. OWNER: tutorial agent.
+// BEDROCK VAULT — Foreman Larry's quest chain: every system in the game, chapter by chapter. OWNER: tutorial agent.
 //
 // CHAPTERS = [{ id, n, title, art, blurb, intro: [lines], outro, reward, steps: [step] }]
 // step = {
@@ -11,7 +11,7 @@
 //                 remembered (state.tutorial.early) and completes it the moment it comes up
 //   near          { zone, at(ctx) → {x,z}, r }  — standing this close counts as done (visiting a building)
 //   reward        { gold, shards, tickets }
-//   say           Pip's lines when the step comes up · praise: his line when it is done
+//   say           Larry's lines when the step comes up · praise: his line when it is done
 //   spot          { panel: RegExp, sel: (ctx) → [css selectors], text }  — UI spotlight inside that panel
 //   show(ctx)     what "Show me" does (open a panel …); default: pulse the waypoint
 // }
@@ -79,7 +79,7 @@ export const CHAPTERS = [
   {
     id: 'mining', n: 1, title: 'The Rock', art: 'mining', icon: '⛏',
     blurb: 'Mining, chests, cards, the Forge, the Sell Counter and your first machine — the heart of the vault.',
-    intro: ['Oi! You must be the new digger. I\'m Foreman Pip — I run this pit, and today I\'m showing you the ropes.'],
+    intro: ['Oi! You must be the new digger. I\'m Foreman Larry — I run this pit, and today I\'m showing you the ropes.'],
     outro: 'That\'s the whole core loop! Mine, loot, upgrade, sell, build. Now let\'s see what\'s past those tunnels.',
     reward: { gold: 50, tickets: 1 },
     steps: [

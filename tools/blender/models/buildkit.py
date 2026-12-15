@@ -16,6 +16,7 @@
 #   dutch_door(L, ...)               the service door: closed lower leaf with a counter shelf, open glowing top
 #   wall_lantern, hanging_lantern, flag, bunting, mushroom, flower_box, pipe, barrel, crate, chimney_stone
 import math
+import os
 import random
 from contextlib import contextmanager
 
@@ -564,7 +565,7 @@ def _bake_sharp(L, o):
     bm.free()
 
 
-def finish_building(L, children=None):
+def finish_building(L, children=None, bake=True, bake_size=1024, bake_samples=96):
     """Call at the end of build(). Patches bvlib's finish / stats / export_glb for this one build:
       * the sign face (part 'sign_face') becomes a child object `sign` (no transform, material SignBoard, 0..1 UVs),
       * `children` = {prefix: (child_name, pivot)}: parts named <prefix>* become a child object with its origin at
@@ -632,6 +633,15 @@ def finish_building(L, children=None):
                 bpy.ops.object.material_slot_remove_unused()
             made.append(ch)
         st['children'] = made
+        # render it in Blender, show the render in the game: rich shaders + cozy rig → one baked texture (bakekit)
+        if bake and not os.environ.get('BV_NO_BAKE'):
+            import bakekit
+            bakekit.rich_materials()
+            rig = bakekit.light_rig(body)
+            try:
+                bakekit.bake_object(body, name, size=bake_size, samples=bake_samples)
+            finally:
+                bakekit.cleanup_rig(rig)
         return body
 
     def stats(ob):

@@ -1,4 +1,4 @@
-// BEDROCK VAULT — the quest log (J): Foreman Pip's chapters, steps, rewards, skip / restart. OWNER: tutorial agent.
+// BEDROCK VAULT — the quest log (J): Foreman Larry's chapters, steps, rewards, skip / restart. OWNER: tutorial agent.
 //
 //   openQuestLog(ctx, engine, { onShowMe, onSkipAll, onRestart, onResume, onTalk, onGuide }, chapterId?)
 // Panel id 'quests'. Test hooks: quest-chapter-<id>, quest-showme, quest-skip-step, quest-skip-all, quest-restart,
@@ -86,8 +86,8 @@ export function openQuestLog(ctx, q, cb = {}, chapterId) {
   let sel = chapterId || cur?.ch.id || q.chapters[0].id;
   const T = q.state();
   return ctx.ui.openPanel({
-    id: 'quests', title: 'Quest Log', subtitle: 'Foreman Pip\'s tour of the vault', wide: true, accent: '#ffb347',
-    footer: 'J opens the quest log any time · E on Foreman Pip to chat',
+    id: 'quests', title: 'Quest Log', subtitle: 'Foreman Larry\'s tour of the vault', wide: true, accent: '#ffb347',
+    footer: 'J opens the quest log any time · E on Foreman Larry to chat',
     refreshOn: ['quest:step', 'quest:done', 'quest:started'],
     render(body, panel) {
       const t = q.state();
@@ -97,7 +97,7 @@ export function openQuestLog(ctx, q, cb = {}, chapterId) {
       // ---- side: chapters
       const side = el('div.bv-ql-side',
         el('div.bv-ql-who', pipFace(ctx, { size: 46 }), el('div', { style: { flex: '1', minWidth: '0' } },
-          el('div.n', 'Foreman Pip\'s tour'),
+          el('div.n', 'Foreman Larry\'s tour'),
           el('div.s', t.complete ? 'Complete — well done, Foreman!' : t.skipped ? 'Tour skipped' : `${doneSteps} of ${totalSteps} steps`),
           el('div.bar', el('i', { style: { width: `${Math.round((doneSteps / totalSteps) * 100)}%` } })))),
         ...q.chapters.map((c) => {
@@ -155,7 +155,7 @@ export function openQuestLog(ctx, q, cb = {}, chapterId) {
       }));
       const chReward = ch.reward ? el('div.bv-ql-chrew', el('span', chSt === 'done' ? '🏅' : '🎁'), el('span', chSt === 'done' ? 'Chapter reward collected: ' : 'Finish the chapter for a bonus: ', el('b', ...rewardChips(ch.reward)))) : null;
       const main = el('div.bv-ql-main', hero,
-        t.complete && ch.n === q.chapters.length ? el('div.bv-ql-done', '🎉 You finished Foreman Pip\'s whole tour! Talk to Pip any time for a reminder, or restart the tour from here.') : null,
+        t.complete && ch.n === q.chapters.length ? el('div.bv-ql-done', '🎉 You finished Foreman Larry\'s whole tour! Talk to Larry any time for a reminder, or restart the tour from here.') : null,
         steps, chReward);
       body.appendChild(el('div.bv-ql', side, main));
     },

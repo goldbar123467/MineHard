@@ -87,13 +87,34 @@ export function createAssets({ models = true } = {}) {
     await ready;
     if (!hasModel(name)) return null;
     if (!modelCache.has(name)) {
-      modelCache.set(name, new Promise((res) => loader.load(url('models', `${name}.glb`), (g) => res(g.scene), undefined, (e) => { console.warn(`[assets] ${name}.glb failed`, e); res(null); })));
+      modelCache.set(name, new Promise((res) => loader.load(url('models', `${name}.glb`), (g) => res(unlitBaked(g.scene)), undefined, (e) => { console.warn(`[assets] ${name}.glb failed`, e); res(null); })));
     }
     const scene = await modelCache.get(name);
     if (!scene) return null;
     const clone = scene.clone(true);
     clone.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     return clone;
+  }
+
+  /** Models baked in Blender (tools/blender/bakekit.py) carry `Baked_*` materials: the full Cycles lighting is in the
+   *  texture, so they are drawn UNLIT — what the Blender render shows is what the game shows, and it is the cheapest
+   *  material there is. Shared per material (one MeshBasicMaterial per baked texture). */
+  const bakedMats = new Map();
+  function unlitBaked(scene) {
+    scene.traverse((o) => {
+      if (!o.isMesh) return;
+      const conv = (m) => {
+        if (!m || !m.name?.startsWith?.('Baked_') || !m.map) return m;
+        if (!bakedMats.has(m)) {
+          const b = new THREE.MeshBasicMaterial({ name: m.name, map: m.map, toneMapped: false, fog: true });
+          b.userData.baked = true;
+          bakedMats.set(m, b);
+        }
+        return bakedMats.get(m);
+      };
+      o.material = Array.isArray(o.material) ? o.material.map(conv) : conv(o.material);
+    });
+    return scene;
   }
 
   const inflight = new Set();

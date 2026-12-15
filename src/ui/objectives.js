@@ -1,4 +1,4 @@
-// BEDROCK VAULT — the quest tracker (top-right): Foreman Pip's current step, its hint, the chapter progress "3/9" and
+// BEDROCK VAULT — the quest tracker (top-right): Foreman Larry's current step, its hint, the chapter progress "3/9" and
 // the reward, plus a cozy pop when a step or a chapter is done. OWNER: tutorial agent.
 //
 //   ctx.objectives.current() → { key, t, h, chapter?, n?, of?, reward? }   (tests/playtest.mjs reads key / t / h)

@@ -7,7 +7,7 @@ with the exact name exists. Drop files in, reload — no code changes. `.png`, `
 | Folder | What | Size | Count |
 |---|---|---|---|
 | `assets/ui/` | title key art + logo | 1920×1080 / 1600×600 transparent | 2 |
-| `assets/portraits/` | Foreman Pip, 19 crew, 6 contract clients | 768×768 square | 26 |
+| `assets/portraits/` | Foreman Larry, 19 crew, 6 contract clients | 768×768 square | 26 |
 | `assets/banners/` | Hiring Hall capsule banners | 1600×640 (5:2) | 6 |
 | `assets/tutorial/` | How-to-Play / quest chapter illustrations | 1280×720 (16:9) | 14 |
 
@@ -44,7 +44,7 @@ Rarity accents (crew portraits, banners): **common** steel grey `#a9b4bf`, **rar
 Framing for all portraits: head and shoulders, face in the upper-middle, simple blurred cavern background in the
 character's rarity colour, friendly expressive face, chunky stylized proportions (think cozy animated film).
 
-**pip** — Foreman Pip, the tutorial mentor (shows in every tutorial dialogue).
+**pip** — Foreman Larry, the tutorial mentor (shows in every tutorial dialogue).
 > A cheerful stout gnome-like foreman with a bushy ginger beard braided with brass beads, round spectacles pushed up
 > on a dented yellow hard hat with a small lantern, tool belt with a folded map and a pencil behind the ear, holding a
 > clipboard, warm encouraging grin; amber lantern light.
@@ -99,7 +99,7 @@ character's rarity colour, friendly expressive face, chunky stylized proportions
 
 | File | Scene |
 |---|---|
-| **welcome** | Foreman Pip waving the player into a warm mine cavern, a giant ore boulder behind him. |
+| **welcome** | Foreman Larry waving the player into a warm mine cavern, a giant ore boulder behind him. |
 | **mining** | A pickaxe striking a glowing ore boulder, cracks spreading, ore shards bursting out. |
 | **cards** | An open vault chest with three glowing cards floating out of it in a fan. |
 | **forge** | A roaring forge with an anvil and a card glowing on it, sparks flying. |

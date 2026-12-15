@@ -23,7 +23,7 @@ export const TIPS = [
 const FRESH_NEWS = [
   'The old Bedrock Vault reopens. New digger wanted, no experience needed.',
   'Undertown lamps relit for the season. The bakery smells wonderful.',
-  'Foreman Pip: “Bring your own pickaxe. Or don’t, we have a spare.”',
+  'Foreman Larry: “Bring your own pickaxe. Or don’t, we have a spare.”',
   'Gem prices steady at the Market. Mara the Jeweler is buying.',
   'Mayor Bellwether promises brighter streetlamps by spring.',
   'Rail Shed restocks track. Lay it in Undertown with B.',

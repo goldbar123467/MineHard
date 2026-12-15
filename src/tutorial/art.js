@@ -1,6 +1,6 @@
-// BEDROCK VAULT — tutorial art: Foreman Pip's portrait + chapter illustrations. OWNER: tutorial agent.
+// BEDROCK VAULT — tutorial art: Foreman Larry's portrait + chapter illustrations. OWNER: tutorial agent.
 //
-//   pipFace(ctx, { size })            → element: Pip's portrait (assets/portraits/pip.* when present, else a drawn SVG gnome)
+//   pipFace(ctx, { size })            → element: Larry's portrait (assets/portraits/pip.* when present, else a drawn SVG gnome)
 //   illustration(ctx, id, { label })  → element: a 16:9 chapter picture (assets/tutorial/<id>.* when present, else a drawn
 //                                        placeholder scene). ids: welcome, mining, cards, forge, machines, tunnels, deep,
 //                                        gems, undertown, rails, ore_market, contracts, crew, capsules (docs/IMAGEGEN.md)
@@ -20,8 +20,8 @@ const artStyle = () => { if (!artStyled) { artStyled = true; injectStyle('tutori
 let uid = 0;
 const nid = (p) => `${p}${++uid}`;
 
-// ------------------------------------------------------------------------------------------------ Pip portrait
-/** Foreman Pip: stout gnome foreman, ginger braided beard, yellow hard hat with a lamp, specs pushed up on the hat. */
+// ------------------------------------------------------------------------------------------------ Larry portrait
+/** Foreman Larry: stout gnome foreman, ginger braided beard, yellow hard hat with a lamp, specs pushed up on the hat. */
 export function pipSVG() {
   const g = nid('pip');
   return `<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -65,7 +65,7 @@ export function pipSVG() {
 </svg>`;
 }
 
-/** Pip's portrait: drawn placeholder now, the real picture as soon as it loads (if there is one). */
+/** Larry's portrait: drawn placeholder now, the real picture as soon as it loads (if there is one). */
 export function pipFace(ctx, { size = 96, className = '' } = {}) {
   artStyle();
   const box = el(`div.bv-pipface${className ? `.${className}` : ''}`, { style: { width: `${size}px`, height: `${size}px` }, html: pipSVG() });

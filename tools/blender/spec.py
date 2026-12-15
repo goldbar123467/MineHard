@@ -106,7 +106,7 @@ SPEC = {
     #   top of the front for the game's painted name; warm windows use Emissive_Window)
     'building_lift':    dict(pivot='floor', box=((-4.00, 0.0, -3.50), (4.00, 7.50, 3.50))), # headframe over the shaft; child `cage` (moves in Y)
     'building_depot':   dict(pivot='floor', box=((-4.50, 0.0, -3.50), (4.50, 6.00, 3.50))),
-    'building_shed':    dict(pivot='floor', box=((-4.50, 0.0, -3.50), (4.50, 5.50, 3.50))), # open front: a cart bay
+    'building_shed':    dict(pivot='floor', box=((-4.60, 0.0, -3.65), (4.60, 6.50, 3.70))), # open front: a cart bay
     'building_bunkhouse': dict(pivot='floor', box=((-4.50, 0.0, -3.50), (4.50, 6.00, 3.50))),
     'building_hall':    dict(pivot='floor', box=((-4.50, 0.0, -3.50), (4.50, 6.50, 3.50))),
     'building_vault':   dict(pivot='floor', box=((-5.00, 0.0, -3.50), (5.00, 6.50, 3.50))), # open front: shelves visible inside

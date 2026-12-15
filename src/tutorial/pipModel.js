@@ -1,4 +1,4 @@
-// BEDROCK VAULT — Foreman Pip in the world: a chunky procedural gnome foreman near the spawn (and at the Undertown
+// BEDROCK VAULT — Foreman Larry in the world: a chunky procedural gnome foreman near the spawn (and at the Undertown
 // entrance). OWNER: tutorial agent.
 //
 //   const npc = createPipNpc(ctx, { onTalk })
@@ -13,7 +13,7 @@ import { ZONES } from '../core/data.js';
 
 const JOINTS = ['body', 'head', 'arm_l', 'arm_r'];
 
-/** Where Pip stands. Mine: left of the walk from the spawn to the rock, facing the spawn. Undertown: by the entrance. */
+/** Where Larry stands. Mine: left of the walk from the spawn to the rock, facing the spawn. Undertown: by the entrance. */
 export const PIP_SPOTS = {
   mine: { x: -2.7, z: 8.7, face: { x: 0, z: 11.5 } },
   undertown: { x: ZONES.undertown.center.x - 3.2, z: ZONES.undertown.center.z + 17.2, face: { x: ZONES.undertown.entry.x, z: ZONES.undertown.entry.z } },
@@ -156,7 +156,7 @@ export function createPipNpc(ctx) {
       try { collapseJoints(model, JOINTS); } catch (err) { console.warn('[tutorial] pip bake failed', err); }
       bind();
     })?.catch?.(() => {});
-  } catch { /* procedural Pip stays */ }
+  } catch { /* procedural Larry stays */ }
 
   // ------------------------------------------------------------------ placement per zone
   let zone = null;
