@@ -1,9 +1,16 @@
 // BEDROCK VAULT — title screen content: save summary, tips, Undertown Gazette news lines, small inline icons.
 // OWNER: title agent. Everything reads ctx.state / ctx.data defensively (other modules may not exist yet).
 
-export const VERSION = 'v0.4 · Master Mechanic';
+export const VERSION = 'v0.5 beta · One Workshop';
 /** The title's "What's New" page: [section, [[key-or-glyph, title, line]]] */
 export const WHATS_NEW = [
+  ['Beta: one Workshop for every machine', [
+    ['⚙', 'The Machine Workshop does it all', 'Buy, level and tier-up machines in one place (K, or M for the overview). Every machine of a type shares one level, 1–50.'],
+    ['★', 'Tier-ups', 'Every 10th level costs gold + gems: the machines get rebuilt (more damage, faster, new parts) and you pick a perk — Power, Tempo or Yield. Level 50 is Mastery.'],
+    ['⚙', 'Machine Parts', 'Overclock, Foreman, Shockwave and Heart of the Vault slot into a machine type from Lv 10 — their machine effect only works there.'],
+    ['👉', 'Larry shows you every step', 'A "Do this now" banner, a glowing button to press and Larry nudging you along — the tour won\'t let you get lost.'],
+    ['🆕', 'Fresh start', 'The beta starts everyone with a new vault (older saves can\'t be loaded).'],
+  ]],
   ['Take it with you', [
     ['🎣', 'Glimmer Pond', 'A glowing fishing hole by the west wall: cast, wait for the plunge, reel carefully. Six catches to collect.'],
     ['💾', 'Save File', 'Download your vault, email it to yourself or copy a save code — then load it on another computer (school Chromebooks too).'],

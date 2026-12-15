@@ -75,6 +75,21 @@ export function machineUpgradeCost(D, m) {
   if (m.level >= D.MAX_MACHINE_LEVEL) return null;
   return D.MACHINES[m.type].upgradeCost[m.level - 1];
 }
+// ---- beta: one level per machine TYPE (1–50), mirrors data.js machineLevelCost / machineTypeStats
+export function typeLevelCost(D, type, level) {
+  if (level >= 50) return null;
+  const to = level + 1;
+  const gold = Math.max(5, Math.round(D.MACHINES[type].upgradeCost[0] * 0.118 * 1.10 ** (level - 1)));
+  return { gold, tierUp: to % 10 === 0, to };
+}
+export function typeStats(D, type, level) {
+  const stage = 1 + Math.min(4, Math.floor(level / 10));
+  const s = Math.min(4, Math.floor(level / 10));
+  const k = s === 0 ? level - 1 : level - 10 * s;
+  const base = machineStats(D, type, stage);
+  const mult = 1 + 0.06 * k;
+  return { damage: base.damage * mult, cycle: base.cycle, dps: base.dps * mult, stage };
+}
 export function machineUnlocked(D, type, tier, layer) {
   return depthOf(D, tier, layer) >= (D.MACHINES[type].unlockDepth || 0);
 }
@@ -88,6 +103,7 @@ export function computeMods(D, cards, equipped) {
     if (!card) continue;
     const v = D.CARDS[card.id].levels[card.level - 1];
     for (const [k, val] of Object.entries(v)) {
+      if (k === 'machineSpeed' || k === 'machineDamage') continue;   // beta: only as Machine Parts (Workshop)
       if (MULT.includes(k)) m[k] *= val;
       else if (ADD.includes(k)) m[k] += val;
       else if (MAX.includes(k)) m[k] = Math.max(m[k], val);
@@ -139,7 +155,7 @@ export function veinDps(D, mods, P, layerHp, baseTotal) {
 }
 export function machineDps(D, machines, mods) {
   let s = 0;
-  for (const m of machines) s += machineStats(D, m.type, m.level).dps;
+  for (const m of machines) s += (m.tl ? typeStats(D, m.type, m.tl) : machineStats(D, m.type, m.level)).dps;   // m.tl = the type's level (beta)
   return s * mods.machineSpeed * mods.machineDamage;
 }
 /** Loadout score: total dps with a small tie-break bonus for economy cards (so an empty slot gets Prospector). */
@@ -210,7 +226,7 @@ export function duplicateCards(cards, equipped) {
  * Pads are permanent (no scrap/replace), so a sensible player keeps room for better machines: every type except the
  * last in MACHINE_ORDER is capped at `lowTierCap` pads (default 2), and lower tiers never take the last free pad.
  */
-export function planMachine(D, { machines, tier, layer, mods, freePads, maxCost = Infinity, lowTierCap = 2 }) {
+export function planMachine(D, { machines, tier, layer, mods, freePads, maxCost = Infinity, lowTierCap = 2, typeLevels = null }) {
   const k = mods.machineSpeed * mods.machineDamage;
   const order = D.MACHINE_ORDER;
   const pads = (D.LAYOUT?.pads || []).filter((p) => !p.cost).length || 4;   // build-site pads (cost) aren't free
@@ -228,13 +244,17 @@ export function planMachine(D, { machines, tier, layer, mods, freePads, maxCost 
     }
   }
   if (buy) return buy;
-  // 2. otherwise the upgrade with the best dps per gold
+  // 2. otherwise the TYPE level with the best dps per gold (beta: every machine of a type shares its level; tier-ups
+  //    every 10 levels need gems + a perk pick, which the bot leaves alone)
   let pick = null;
-  for (const m of machines) {
-    const cost = machineUpgradeCost(D, m);
-    if (cost == null || cost > maxCost) continue;
-    const gain = (machineStats(D, m.type, m.level + 1).dps - machineStats(D, m.type, m.level).dps) * k;
-    if (gain > 0 && (!pick || gain / cost > pick.ratio)) pick = { kind: 'upgrade', type: m.type, uid: m.uid, cost, gain, ratio: gain / cost };
+  const levels = typeLevels || {};
+  for (const type of new Set(machines.map((m) => m.type))) {
+    const L = levels[type] || 1;
+    const c = typeLevelCost(D, type, L);
+    if (!c || c.tierUp || c.gold > maxCost) continue;
+    const n = machines.filter((m) => m.type === type).length;
+    const gain = (typeStats(D, type, L + 1).dps - typeStats(D, type, L).dps) * n * k;
+    if (gain > 0 && (!pick || gain / c.gold > pick.ratio)) pick = { kind: 'level', type, cost: c.gold, to: c.to, gain, ratio: gain / c.gold };
   }
   return pick;
 }

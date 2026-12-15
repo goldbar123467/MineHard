@@ -4,8 +4,11 @@
 //   const spot = createSpotlight(ctx)
 //   spot.set({ key, panel: RegExp | string | null, sel: () => [css], text } | null)
 //   spot.update(dt)
-// Never blocks clicks (pointer-events: none); the dim fades after a few seconds; the bubble is placed where it covers
-// no button; clicking the target clears it (it comes back on the next button if the step still isn't done).
+// The bubble is placed where it covers no button; clicking the target clears it (it comes back on the next button if
+// the step still isn't done).
+// FORCED (beta default; spec.force !== false): the dim stays on, and while the target is ringed a click anywhere else in
+// the panel — or on the backdrop — is swallowed: the ring shakes and the bubble says what to press. Esc still closes the
+// panel, so nobody is ever stuck. Tests (debug forceInput) are never blocked.
 
 import { el, injectStyle } from '../ui/dom.js';
 import { pipFace } from './art.js';
@@ -33,6 +36,9 @@ const CSS = `
 #bv-spot .tip.a::before { bottom: -6px; left: calc(50% - 5px); border-width: 0 1.5px 1.5px 0; }
 #bv-spot .tip.b::before { top: -6px; left: calc(50% - 5px); border-width: 1.5px 0 0 1.5px; }
 html.bv-q-low #bv-spot .ring::after, html.bv-q-safe #bv-spot .ring::after { animation-iteration-count: 4; }
+#bv-spot .ring.nudge { animation: bv-spot-shake 0.45s; }
+@keyframes bv-spot-shake { 0%,100% { margin-left: 0; } 20% { margin-left: -7px; } 40% { margin-left: 7px; } 60% { margin-left: -5px; } 80% { margin-left: 5px; } }
+#bv-spot .tip.nudge { border-color: #ffd25e; box-shadow: 0 0 18px rgba(255,210,94,0.6), 0 8px 22px rgba(0,0,0,0.55); }
 `;
 
 const intersects = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
@@ -72,8 +78,31 @@ export function createSpotlight(ctx) {
     targetEl = null; lastRect = null;
   }
 
+  const forced = () => !!spec && spec.force !== false && !ctx.ui.debug?.forceInput;
+  function nudge() {
+    ring.classList.remove('nudge'); void ring.offsetWidth; ring.classList.add('nudge');
+    tip.classList.add('nudge');
+    tipText.textContent = spec?.text ? `First: ${spec.text}` : 'Click the glowing button first';
+    root.classList.remove('soft');
+    shownFor = 0;
+    try { ctx.audio?.play?.('ui'); } catch { /* optional */ }
+  }
+  /** Swallow a pointer event aimed anywhere but the ringed target while a forced step is showing it. */
+  function guard(e) {
+    if (!targetEl || !forced()) return false;
+    if (e.target === targetEl || targetEl.contains(e.target)) return false;
+    const panel = panelMatches();
+    const inPanel = panel?.el?.contains(e.target);
+    const backdrop = !inPanel && e.target?.classList?.contains?.('bv-panel-wrap');
+    if (!inPanel && !backdrop) return false;                          // the HUD, the game view: never blocked
+    if (inPanel && e.target.closest?.('.bv-back, input, textarea, select')) return false;   // "Back to mining" + typing always work
+    e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation?.();
+    if (e.type === 'pointerdown' || e.type === 'mousedown') nudge();
+    return true;
+  }
+  for (const type of ['pointerdown', 'mousedown', 'click']) document.addEventListener(type, guard, true);
   document.addEventListener('pointerdown', (e) => {
-    if (targetEl && (e.target === targetEl || targetEl.contains(e.target))) { clear(); snooze = 1.2; }
+    if (targetEl && (e.target === targetEl || targetEl.contains(e.target))) { clear(); snooze = 1.2; tip.classList.remove('nudge'); }
   }, true);
 
   function panelMatches() {
@@ -127,7 +156,7 @@ export function createSpotlight(ctx) {
     acc += dt;
     if (root.classList.contains('on')) {
       shownFor += dt;
-      if (shownFor > 4.5 && !root.classList.contains('soft')) root.classList.add('soft');
+      if (shownFor > 4.5 && !forced() && !root.classList.contains('soft')) root.classList.add('soft');
     }
     if (acc < 0.1) return;
     acc = 0;

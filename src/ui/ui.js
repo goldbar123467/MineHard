@@ -314,7 +314,7 @@ export function createUI(ctx) {
       return;
     }
     if (panel) {
-      if (e.code === 'Escape' || (e.code === 'KeyE' && panel._def.closeOnE !== false) || (e.code === 'Tab' && panel.id === 'cards') || (e.code === 'KeyH' && panel.id === 'guide') || (e.code === 'KeyG' && panel.id === 'gear') || (e.code === 'KeyJ' && panel.id === 'quests') || (e.code === 'KeyK' && panel.id === 'workshop') || (e.code === 'KeyM' && panel.id === 'fleet') || (e.code === 'KeyL' && panel.id === 'journal')) {
+      if (e.code === 'Escape' || (e.code === 'KeyE' && panel._def.closeOnE !== false) || (e.code === 'Tab' && panel.id === 'cards') || (e.code === 'KeyH' && panel.id === 'guide') || (e.code === 'KeyG' && panel.id === 'gear') || (e.code === 'KeyJ' && panel.id === 'quests') || (e.code === 'KeyK' && panel.id === 'workshop') || (e.code === 'KeyM' && panel.id === 'workshop') || (e.code === 'KeyL' && panel.id === 'journal')) {
         e.preventDefault();
         e.stopImmediatePropagation(); // the same key must not also trigger an interaction / reopen the panel
         closePanel();
@@ -327,7 +327,7 @@ export function createUI(ctx) {
     else if (e.code === 'KeyG' && !e.repeat) ctx.gear?.openGear?.();
     else if (e.code === 'KeyB' && !e.repeat) ctx.rails?.toggleBuild?.();     // track building (Undertown)
     else if (e.code === 'KeyJ' && !e.repeat) ctx.tutorial?.openQuestLog?.(); // quest log
-    else if (e.code === 'KeyK' && !e.repeat) ctx.workshop?.open?.();         // Machine Workshop (gem skill trees)
+    else if (e.code === 'KeyK' && !e.repeat) ctx.workshop?.open?.('overview');   // Machine Workshop: the one place machines get stronger
   });
 
   // ------------------------------------------------------------------ feedback

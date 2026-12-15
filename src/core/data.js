@@ -1,8 +1,9 @@
 // BEDROCK VAULT — shared balance data and layout constants.
 // OWNER: lead. Every module reads from here; nobody hard-codes balance numbers elsewhere.
 
-export const SAVE_KEY = 'bedrock-vault-save-v1';
-export const SAVE_VERSION = 1;
+// The beta (v2) starts everyone fresh: a new key, so older saves are simply not read (and Save File refuses them).
+export const SAVE_KEY = 'bedrock-vault-beta-1';
+export const SAVE_VERSION = 2;
 
 // ---------------------------------------------------------------------------
 // Layout (world units = meters). Rock sits at the origin, player spawns at +z
@@ -310,7 +311,7 @@ export const CARDS = {
     name: 'Overclock', rarity: 'common', glyph: '⚙',
     tagline: 'Bypass the governor.',
     levels: [{ machineSpeed: 1.3 }, { machineSpeed: 1.6 }, { machineSpeed: 2.0 }],
-    text: (v) => `Installed auto-miners cycle ${pct(v.machineSpeed)} faster.`,
+    text: (v) => `Machine Part: socket it into a machine type at the Workshop — those machines cycle ${pct(v.machineSpeed)} faster.`,
   },
   quick_grip: {
     name: 'Quick Grip', rarity: 'common', glyph: '✋',
@@ -334,7 +335,7 @@ export const CARDS = {
     name: 'Foreman', rarity: 'rare', glyph: '♜',
     tagline: 'Machines work harder when watched.',
     levels: [{ machineDamage: 1.3 }, { machineDamage: 1.6 }, { machineDamage: 2.0 }],
-    text: (v) => `Auto-miners deal +${pct(v.machineDamage)} damage.`,
+    text: (v) => `Machine Part: socket it into a machine type at the Workshop — those machines deal +${pct(v.machineDamage)} damage.`,
   },
   motherlode: {
     name: 'Motherlode', rarity: 'epic', glyph: '♛',
@@ -346,7 +347,7 @@ export const CARDS = {
     name: 'Shockwave', rarity: 'epic', glyph: '✺',
     tagline: 'Every hit rings through the rig.',
     levels: [{ damageMult: 1.4, machineDamage: 1.4 }, { damageMult: 1.7, machineDamage: 1.7 }, { damageMult: 2.1, machineDamage: 2.1 }],
-    text: (v) => `Swings and auto-miners both deal +${pct(v.damageMult)} damage.`,
+    text: (v) => `+${pct(v.damageMult)} swing damage — or, as a Machine Part, +${pct(v.machineDamage)} damage for one machine type.`,
   },
   heart_of_vault: {
     name: 'Heart of the Vault', rarity: 'legendary', glyph: '❖', coreOnly: true,
@@ -356,7 +357,7 @@ export const CARDS = {
       { damageMult: 2.6, machineSpeed: 1.7, weakSpots: 1, weakMult: 4 },
       { damageMult: 3.5, machineSpeed: 2.0, weakSpots: 2, weakMult: 5 },
     ],
-    text: (v) => `+${pct(v.damageMult)} swing damage, auto-miners ${pct(v.machineSpeed)} faster, ${v.weakSpots} extra weak spot${v.weakSpots > 1 ? 's' : ''} (×${v.weakMult}).`,
+    text: (v) => `+${pct(v.damageMult)} swing damage, ${v.weakSpots} extra weak spot${v.weakSpots > 1 ? 's' : ''} (×${v.weakMult}) — or, as a Machine Part, one machine type ${pct(v.machineSpeed)} faster.`,
   },
 };
 
@@ -552,16 +553,71 @@ export function machinePerk(type, level = 1) {
   if (type === 'blaster') return `One ${l.damage.toLocaleString('en-US')}-damage blast every ${l.cycle} s — kicks up a lot of dust`;
   return '';
 }
-export const MAX_MACHINE_LEVEL = 5;   // levels 4–5 are a mid/late-game gold sink; their Blender parts (lv4/lv5) show up on the models
-
+// ---------------------------------------------------------------------------------------------------------------
+// MACHINE LEVELS (beta): one level per machine TYPE, 1–50, bought only in the Machine Workshop. Every machine of a
+// type shares it ("Piston Lv 23"). Within a stage each level adds +6% damage; every 10th level is a TIER-UP (gold +
+// gems + pick a Power / Tempo / Yield perk) that moves the machine to its next STAGE: the next row of MACHINES[t].levels
+// (more damage, a faster cycle, a stronger special) and the next set of Blender parts on the model. Level 50 is
+// Mastery (1 legendary gem). Gold per level grows ×1.10 (anchored to the old per-stage upgrade costs ×1.6).
+//   machine.level on a placed machine = its STAGE (1–5): models and base stats read it; actions keep it in sync.
+// ---------------------------------------------------------------------------------------------------------------
+export const MACHINE_MAX_LEVEL = 50;
+export const MACHINE_STAGES = 5;
+export const MAX_MACHINE_LEVEL = MACHINE_STAGES;   // legacy name: the number of model stages
+export const MACHINE_LEVEL_STEP = 0.06;            // +6% damage per level inside a stage
+export const MACHINE_LEVEL_GROWTH = 1.10;          // gold cost growth per level
+export const MACHINE_TIERUPS = {                   // the gem part of a tier-up (level reached → cost)
+  10: { rarity: 'common', n: 4 }, 20: { rarity: 'rare', n: 3 }, 30: { rarity: 'epic', n: 2 }, 40: { rarity: 'epic', n: 4 },
+  50: { rarity: 'legendary', n: 1 },
+};
+/** A type's level (1–50). */
+export function machineTypeLevel(state, type) { return Math.max(1, Math.min(MACHINE_MAX_LEVEL, Math.floor(state?.machineLevels?.[type] || 1))); }
+/** Model / base-stat stage (1–5) for a type level. */
+export function machineStage(level) { return 1 + Math.min(MACHINE_STAGES - 1, Math.floor(level / 10)); }
+/** Damage multiplier from the levels inside the current stage (1.0 at each tier-up, up to ×1.54; ×1.6 at 50). */
+export function machineLevelMult(level) {
+  const s = Math.min(MACHINE_STAGES - 1, Math.floor(level / 10));
+  const k = s === 0 ? level - 1 : level - 10 * s;
+  return 1 + MACHINE_LEVEL_STEP * k;
+}
+/** What going from `level` to level + 1 costs → { gold, gems, tierUp, mastery, to } or null at the top. */
+export function machineLevelCost(type, level) {
+  if (!MACHINES[type] || level >= MACHINE_MAX_LEVEL) return null;
+  const to = level + 1;
+  const gold = Math.max(5, Math.round(MACHINES[type].upgradeCost[0] * 0.118 * MACHINE_LEVEL_GROWTH ** (level - 1)));
+  return { gold, gems: MACHINE_TIERUPS[to] || null, tierUp: to % 10 === 0 && to < MACHINE_MAX_LEVEL, mastery: to === MACHINE_MAX_LEVEL, to };
+}
+/** Total gold to raise a type from `from` to `to` (gold only; tier-up gems not included). */
+export function machineLevelGoldTo(type, from, to) {
+  let g = 0;
+  for (let l = from; l < to; l++) g += machineLevelCost(type, l)?.gold || 0;
+  return g;
+}
 export function machineStats(type, level) {
-  const l = MACHINES[type].levels[level - 1];
+  const l = MACHINES[type].levels[Math.max(1, Math.min(MACHINE_STAGES, level)) - 1];
   return { damage: l.damage, cycle: l.cycle, dps: l.damage / l.cycle, gem: l.gem || 0, aura: l.aura || 0, ore: l.ore || 0 };
 }
-export function machineUpgradeCost(machine) {
-  if (machine.level >= MAX_MACHINE_LEVEL) return null;
-  return MACHINES[machine.type].upgradeCost[machine.level - 1];
+/** Base numbers for a machine TYPE at its type level (stage stats × the in-stage level multiplier). */
+export function machineTypeStats(type, typeLevel) {
+  const st = machineStats(type, machineStage(typeLevel));
+  const mult = machineLevelMult(typeLevel);
+  return { ...st, damage: st.damage * mult, dps: (st.damage * mult) / st.cycle, levelMult: mult, stage: machineStage(typeLevel) };
 }
+/** Cards that work as MACHINE PARTS (they have an auto-miner effect). Overclock / Foreman are parts only. */
+export const PART_ONLY_CARDS = ['overclock', 'foreman'];
+export function cardIsPart(id) { const L = CARDS[id]?.levels?.[0]; return !!L && (L.machineSpeed != null || L.machineDamage != null); }
+/** A socketed part's effect on its machine type → { speed, damage } (1 = none). */
+export function partEffect(state, type) {
+  const uid = state?.machineParts?.[type];
+  if (uid == null) return { speed: 1, damage: 1, card: null };
+  const card = (state.cards || []).find((c) => c.uid === uid);
+  const def = card && CARDS[card.id];
+  if (!def) return { speed: 1, damage: 1, card: null };
+  const v = def.levels[Math.max(0, Math.min(def.levels.length, card.level) - 1)] || {};
+  return { speed: v.machineSpeed || 1, damage: v.machineDamage || 1, card };
+}
+/** Machine Workshop tier-up perks: rank in each branch = how many tier-ups picked it (state.skills[type] node ids). */
+export function machineBranchRank(state, type, branch) { return (state?.skills?.[type] || []).filter((id) => SKILL_NODES[id]?.branch === branch).length; }
 /** Is machine pad i usable? The first four always are; build sites (cost > 0) once bought (state.padsBuilt). */
 export function padBuilt(i, state) {
   const p = LAYOUT.pads[i];

@@ -265,10 +265,10 @@ export function createTutorial(ctx) {
       key: 'machines', label: 'Auto-miners', art: 'machines',
       render: () => [
         el('h3', 'Build machines that mine for you'),
-        el('p.lead', 'Buy auto-miners at the Sell Counter, then walk to a glowing pad around the rock and press E to place one. They keep working while you mine — and while you shop.'),
+        el('p.lead', 'Buy auto-miners at the Machine Workshop (the bench with the blueprints, or press K) — they drop straight onto a pad around the rock and keep working while you mine, shop and nap.'),
         el('div.bv-guide-fig', ...MACHINE_ORDER.map((t) => { const m = MACHINES[t]; const s = machineStats(t, 1); return stat(m.name, `${m.cost}g`, `${s.dps.toFixed(1)} damage/sec · ${machineUnlockText(t)}`); })),
         el('ul',
-          el('li', 'Press ', kbd('E'), ' on a placed machine to ', el('b', 'upgrade'), ` it (${MAX_MACHINE_LEVEL} levels; you see the numbers first).`),
+          el('li', el('b', 'One place for machines:'), ' the Machine Workshop (', kbd('K'), '). Every machine of a type shares one level, 1–50 — gold for each level, and every 10th level is a ', el('b', 'tier-up'), ' (gold + gems) where you pick a perk.'),
           el('li', el('b', 'Percussive maintenance:'), ' give a working machine a whack with your pickaxe — it runs ', el('b', `${Math.round(TUNEUP.speed * 100)}% faster`), ` for ${TUNEUP.duration} s (each machine can be tuned again after ${TUNEUP.cooldown} s).`),
           el('li', 'More pads: ', el('b', 'build sites'), ' (stakes and rope around the rock) become new pads once you dig deep enough — press ', kbd('E'), ' on one.'),
           el('li', 'Machines keep earning while you’re away — about half speed, for up to ', el('b', `${IDLE.capHours} hours`), '. A card tells you what they made when you come back.'),
@@ -280,12 +280,13 @@ export function createTutorial(ctx) {
     {
       key: 'workshop', label: 'Workshop & Services',
       render: () => [
-        el('h3', 'Skill trees for your machines'),
-        el('p.lead', 'The Machine Workshop is the tinker’s bench between the start and the Sell Counter (or press ', kbd('K'), '). Every machine type has its own skill tree, paid with gems — and a skill works on every machine of that type.'),
+        el('h3', 'The Machine Workshop: levels, tier-ups and parts'),
+        el('p.lead', 'The Machine Workshop is the tinker’s bench between the start and the Sell Counter (press ', kbd('K'), ', or ', kbd('M'), ' for the overview). It is the only place machines get stronger. Every machine type has one level, 1–50, shared by every machine of that type.'),
         el('div.bv-guide-fig', ...SKILL_BRANCHES.map((b) => tile(`${b.glyph} ${b.name}`, { power: 'Harder hits — more damage per strike.', tempo: 'Faster cycles — more strikes a minute.', yield: 'More shards, more ore and lucky gem finds.' }[b.id] || '', b.color))),
         el('ul',
-          el('li', 'A raw gem is worth ', el('b', `${GEM_POINTS.raw} point`), ', a polished one ', el('b', `${GEM_POINTS.polished}`), ' — polishing pays off here too. Common gems buy the first tier, rare the second, epic the third.'),
-          el('li', 'Own two third-tier skills of a machine to unlock its ', el('b', 'Mastery'), ' (a legendary gem) — each machine type gets its own special trick.'),
+          el('li', el('b', 'Levels'), ' cost gold (a little more each time). Every 10th level is a ', el('b', 'tier-up'), ': gold plus gems — the machines get rebuilt (more damage, a faster beat, new parts) and you pick one perk: Power, Tempo or Yield.'),
+          el('li', 'A raw gem is worth ', el('b', `${GEM_POINTS.raw} point`), ', a polished one ', el('b', `${GEM_POINTS.polished}`), ' — tier-ups at Lv 10 / 20 / 30 / 40 take common / rare / epic / epic points. ', el('b', 'Lv 50 is Mastery'), ' (a legendary gem): each machine type gets its own special trick.'),
+          el('li', el('b', 'Machine Parts'), ': from Lv 10 a type has a socket for one machine card (Overclock, Foreman, Shockwave, Heart of the Vault). Its machine effect works there — and only there.'),
           el('li', 'The first tab is ', el('b', 'your pickaxe'), ': harder hits, faster swings, more shards, crits and the odd gem — and its mastery makes rich seams come more often and pay double.'),
           el('li', 'The blueprint on the bench glows when you can afford a skill. Mastered machines wear a ', el('b', 'gold star'), ' and a gold ring on their pad.')),
         el('h3', 'Mine Services & Decor'),
@@ -702,8 +703,8 @@ export function createTutorial(ctx) {
     cards: { icon: '🂠', title: 'Cards change how you mine', text: 'New cards jump straight into empty slots. Press Tab any time to swap them — or hit ⚡ Equip best.' },
     forge: { icon: '⚒', title: 'The Forge', text: 'Spend ore shards to raise a card one level. The exact upgrade is shown before you pay.' },
     fuser: { icon: '✦', title: 'The Card Fuser', text: `Put in ${FUSE_COUNT} cards of the same rarity and get 1 card of the next rarity. Auto-fill uses your spares first.` },
-    workshop: { icon: '✦', title: 'The Machine Workshop', text: 'Spend gems on skills for your pickaxe and for each machine type — every machine of that type gets them. Polished gems count triple.' },
-    shop: { icon: '◎', title: 'The Sell Counter', text: 'See what each card is worth, sell spares and duplicates, and spend gold on auto-miners.' },
+    workshop: { icon: '✦', title: 'The Machine Workshop', text: 'The one place machines get stronger: buy them, level them with gold, tier them up with gems every 10 levels. Every machine of a type shares its level.' },
+    shop: { icon: '◎', title: 'The Sell Counter', text: 'See what each card is worth and sell spares and duplicates for gold. Machines are bought at the Machine Workshop (K).' },
     machine: { icon: '⚙', title: 'Place your machine', text: 'Walk to a glowing pad around the rock and press E. It mines while you do — even while you shop.' },
     weak: { icon: '✦', title: 'Weak spots', text: 'Fault Finder shows glowing gold spots on the rock. Hit them for big bonus damage.' },
     rarity: { icon: '★', title: 'A rare rock!', text: 'Rarer rocks show up less often, and their chests hold more gold, more shards and better cards.' },
@@ -827,6 +828,55 @@ export function createTutorial(ctx) {
     }, 1200);
   });
 
+  // ------------------------------------------------------------------ "DO THIS NOW" banner + Larry's reminders (beta)
+  // While the tour runs, a banner at the top always says exactly what to do next (chapter · step n of m, the step, and
+  // how: which key / where / "click the glowing button"). If you stay on a step for a while, Larry says it again.
+  injectStyle('bv-dothis', `
+#bv-dothis { position: absolute; left: 50%; top: 86px; transform: translate(-50%, -6px); min-width: 340px; max-width: 620px; padding: 9px 18px 10px;
+  border-radius: 14px; text-align: center; pointer-events: none; opacity: 0; transition: opacity .3s, transform .3s;
+  background: linear-gradient(180deg, rgba(58,40,18,0.96), rgba(32,22,12,0.96)); border: 2px solid #ffc35a;
+  box-shadow: 0 0 0 4px rgba(255,195,90,0.18), 0 10px 30px rgba(0,0,0,0.55); font-family: var(--bv-font, system-ui, sans-serif); color: #f6ebd9; }
+#bv-dothis.on { opacity: 1; transform: translate(-50%, 0); animation: bv-dothis-glow 2.2s ease-in-out infinite; }
+@keyframes bv-dothis-glow { 0%,100% { box-shadow: 0 0 0 4px rgba(255,195,90,0.18), 0 10px 30px rgba(0,0,0,0.55); } 50% { box-shadow: 0 0 0 7px rgba(255,195,90,0.32), 0 10px 30px rgba(0,0,0,0.55); } }
+#bv-dothis .k { font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: #ffc35a; }
+#bv-dothis .t { font-size: 19px; font-weight: 800; margin-top: 2px; }
+#bv-dothis .h { font-size: 13px; color: #e2d3bd; margin-top: 3px; }
+#bv-dothis .h b { color: #ffd27a; }
+#bv-dothis.inpanel { top: auto; bottom: 8px; min-width: 300px; padding: 6px 14px 7px; }
+#bv-dothis.inpanel .t { font-size: 16px; }
+body.bv-photo #bv-dothis { display: none; }`);
+  const dt = { k: el('div.k'), t: el('div.t'), h: el('div.h') };
+  const dothis = el('div', { id: 'bv-dothis', 'data-test': 'tour-dothis' }, dt.k, dt.t, dt.h);
+  safe('banner', () => ctx.ui.layer('dothis', 27).appendChild(dothis));
+  let dothisKey = '', stepT = 0, nagT = 0;
+  function updateBanner(cur) {
+    const on = !!cur && ctx.ui.isStarted?.() !== false && !document.querySelector('.bv-pause, .bvsf-wrap') && !ctx.photo?.active?.();
+    dothis.classList.toggle('on', on);
+    if (!on) { dothisKey = ''; return; }
+    const panelOpen = !!ctx.ui.currentPanel?.();
+    const ringing = !!spot?.active;
+    let how = '';
+    try { how = typeof cur.s.how === 'function' ? cur.s.how(ctx) : (cur.s.how || ''); } catch { how = ''; }
+    if (!how) how = safe('hint', () => quests.hint?.(cur.s)) || (typeof cur.s.hint === 'string' ? cur.s.hint : '');
+    if (ringing) how = '👉 Click the glowing button';
+    const k = `Chapter ${cur.ch.n} · step ${cur.si + 1} of ${cur.ch.steps.length}`;
+    const key = `${k}|${cur.s.text}|${how}|${panelOpen}`;
+    if (key === dothisKey) return;
+    dothisKey = key;
+    dt.k.textContent = `Do this now · ${k}`;
+    dt.t.textContent = `${cur.s.icon ? `${cur.s.icon} ` : ''}${cur.s.text}`;
+    dt.h.textContent = how;
+    dothis.classList.toggle('inpanel', panelOpen);
+  }
+  function nag(cur, dtS) {
+    if (!cur || !pip) return;
+    stepT += dtS; nagT -= dtS;
+    if (stepT < 28 || nagT > 0 || pip.mode === 'talk' || ctx.ui.currentPanel?.()) return;
+    nagT = 40;
+    const lines = stepLines(cur.s);
+    pip.say([{ ...lines[lines.length - 1], text: `Still need you to: ${cur.s.text.toLowerCase()}. ${lines[lines.length - 1].text}` }], { interrupt: false });
+  }
+
   // ------------------------------------------------------------------ per frame
   // Idle cost: Larry's box, the spotlight and the waypoint all return early when they have nothing to show; the tour
   // state (waypoint target, spotlight spec, Larry's raise class) is refreshed 4×/s, with DOM writes only on change.
@@ -834,7 +884,7 @@ export function createTutorial(ctx) {
     const cur = curStep();
     const id = cur ? cur.s.id : null;
     if (id !== lastStep) {
-      lastStep = id;
+      lastStep = id; stepT = 0; nagT = 0;
       if (id === 'visit-biz-pull') grantStartTickets();
       if (cur && npc && ctx.ui.isStarted()) {
         const tg = safe('target', () => quests.target());
@@ -843,6 +893,8 @@ export function createTutorial(ctx) {
     }
     if (wp) wp.set(cur ? safe('target', () => quests.target()) : null);
     if (spot) spot.set(cur?.s.spot ? { key: cur.s.id, ...cur.s.spot } : null);
+    safe('banner', () => updateBanner(cur));
+    safe('nag', () => nag(cur, 0.25));
     if (pip) {
       const want = !!(ctx.rails?.building || ctx.rails?.riding);
       if (want !== raised) { raised = want; pip.el.classList.toggle('raise', want); }

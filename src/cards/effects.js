@@ -38,6 +38,8 @@ export function computeModifiers(state) {
     const levels = CARDS[card.id].levels;
     const v = levels[Math.max(0, Math.min(levels.length, card.level) - 1)];
     for (const [k, val] of Object.entries(v)) {
+      // beta: a card's auto-miner effect only works as a Machine Part (socketed per machine type in the Workshop)
+      if (k === 'machineSpeed' || k === 'machineDamage') continue;
       if (MULT.includes(k)) m[k] *= val;
       else if (ADD.includes(k)) m[k] += val;
       else if (MAX.includes(k)) m[k] = Math.max(m[k], val);

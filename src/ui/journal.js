@@ -8,7 +8,7 @@
 //                        claimed: { id: true }, seen: { id: true } }.
 
 import { el, injectStyle } from './dom.js';
-import { LAYOUT, MAX_MACHINE_LEVEL, GEMS, padBuilt, depthOf } from '../core/data.js';
+import { LAYOUT, GEMS, padBuilt, depthOf } from '../core/data.js';
 
 const CHAPTERS = [
   { key: 'mining', name: 'Mining', glyph: '⛏', color: '#ffb347' },
@@ -31,9 +31,10 @@ const ENTRIES = [
   { id: 'machines_4', ch: 'machines', name: 'A busy pit', text: 'Run 4 machines at once.', need: 4, read: (c) => c.state.machines.length, reward: { gold: 800 } },
   { id: 'pad_built', ch: 'machines', name: 'Breaking ground', text: 'Build a new machine pad at a build site.', need: 1, read: (c) => (c.state.padsBuilt || []).length, reward: { shards: 600 } },
   { id: 'machines_8', ch: 'machines', name: 'Full house', text: 'Fill all 8 pads with machines.', need: 8, read: (c) => c.state.machines.length, reward: { gold: 8000, gem: 'epic' } },
-  { id: 'level_max', ch: 'machines', name: 'Top of the line', text: `Upgrade a machine to level ${MAX_MACHINE_LEVEL}.`, need: MAX_MACHINE_LEVEL, read: (c) => Math.max(0, ...c.state.machines.map((m) => m.level)), reward: { gold: 1500 } },
+  { id: 'level_10', ch: 'machines', name: 'First tier-up', text: 'Raise a machine type to level 10 at the Machine Workshop.', need: 10, read: (c) => Math.max(1, ...Object.values(c.state.machineLevels || {})), reward: { gold: 600 } },
+  { id: 'level_max', ch: 'machines', name: 'Top of the line', text: 'Raise a machine type to level 30.', need: 30, read: (c) => Math.max(1, ...Object.values(c.state.machineLevels || {})), reward: { gold: 4000, gem: 'epic' } },
   { id: 'tuneups_25', ch: 'machines', name: 'Percussive maintenance', text: 'Give machines 25 tune-ups with your pickaxe.', need: 25, read: (c) => J(c).counts.tuneups, reward: { shards: 1500 } },
-  { id: 'skill_1', ch: 'machines', name: 'Tinkerer', text: 'Learn a skill at the Machine Workshop.', need: 1, read: (c) => skillCount(c), reward: { gold: 300 } },
+  { id: 'skill_1', ch: 'machines', name: 'Tinkerer', text: 'Pick a tier-up perk (or a pickaxe skill) at the Machine Workshop.', need: 1, read: (c) => skillCount(c), reward: { gold: 300 } },
   { id: 'mastery_1', ch: 'machines', name: 'Master mechanic', text: 'Learn a machine Mastery.', need: 1, read: (c) => masteryCount(c), reward: { gem: 'legendary' } },
   { id: 'blaster_1', ch: 'machines', name: 'Fire in the hole!', text: 'Place a Blast Rig.', need: 1, read: (c) => c.state.machines.filter((m) => m.type === 'blaster').length, reward: { shards: 2000 } },
   { id: 'magnet_1', ch: 'machines', name: 'Magnetic personality', text: 'Place a Lodestone Crane.', need: 1, read: (c) => c.state.machines.filter((m) => m.type === 'magnet').length, reward: { gold: 1200 } },

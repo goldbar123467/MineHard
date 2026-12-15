@@ -713,7 +713,8 @@ export function create(ctx) {
   on('gold:changed', (e) => { if (e.delta > 0) play('coins', { n: Math.min(10, 4 + Math.floor(Math.log2(e.delta + 1))) }); else if (e.delta < 0) play('spend'); });
   const padPos = (m) => { const p = LAYOUT.pads[m?.pad]; return p ? new THREE.Vector3(p.x, 1, p.z) : null; };
   on('machine:placed', (e) => play('clunk', { pos: padPos(e.machine), steam: e.machine?.type === 'piston' }));
-  on('machine:upgraded', (e) => play('upgradeMachine', { pos: padPos(e.machine) }));
+  // one sound per level-up of a TYPE (every machine of it pops, but they share one clank)
+  on('machine:leveled', (e) => { const m = state.machines.find((x) => x.type === e.type); play(e.tierUp || e.mastery ? 'fanfare' : 'upgradeMachine', { pos: m ? padPos(m) : undefined }); });
   on('machine:strike', (e) => {
     const type = e.machine?.type;
     if (type === 'piston') play('piston', { pos: e.point || padPos(e.machine) });

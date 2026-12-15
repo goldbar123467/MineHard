@@ -6,8 +6,9 @@ import {
   CARDS, MACHINES, EQUIP_SLOTS, MAX_CARD_LEVEL, LAYOUT, FUSE_COUNT, FUSE_NEXT, fusePool,
   PICKAXES, WEAPONS, UNARMED, GEMS, POLISH, DEATH_PENALTY, gearSellValue,
   CREW, CREW_ROLES, CREW_RARITY, CREW_MAX_STARS, crewPerk,
-  cardSellValue, cardUpgradeCost, machineUpgradeCost, machineUnlocked, machineUnlockText, padBuilt, padBuildable,
+  cardSellValue, cardUpgradeCost, machineUnlocked, machineUnlockText, padBuilt, padBuildable,
   GEM_POINTS, gemsOfRarity, skillOwned, skillAvailable, skillCost, CHARMS,
+  MACHINE_MAX_LEVEL, machineTypeLevel, machineStage, machineLevelCost, machineBranchRank, cardIsPart, PART_ONLY_CARDS, SKILL_NODES, MACHINE_ORDER,
 } from './data.js';
 
 export function createActions(ctx) {
@@ -16,6 +17,8 @@ export function createActions(ctx) {
 
   const findCard = (uid) => state.cards.find((c) => c.uid === uid);
   const slotOf = (uid) => state.equipped.indexOf(uid);
+  /** The machine type a card is socketed in as a Machine Part, or null. */
+  const socketOf = (uid) => Object.keys(state.machineParts || {}).find((t) => state.machineParts[t] === uid) || null;
 
   function stamp(key) {
     if (state.stats[key] == null) state.stats[key] = Math.round(state.stats.playTime * 10) / 10;
@@ -77,6 +80,8 @@ export function createActions(ctx) {
     equipCard(uid, slot) {
       const card = findCard(uid);
       if (!card) return { ok: false, reason: 'Card not found' };
+      if (PART_ONLY_CARDS.includes(card.id)) return { ok: false, reason: `${CARDS[card.id].name} is a Machine Part — socket it in the Machine Workshop`, part: true };
+      if (socketOf(uid)) return { ok: false, reason: `${CARDS[card.id].name} is socketed in your ${MACHINES[socketOf(uid)].name}s — take it out in the Workshop first` };
       if (slotOf(uid) !== -1 && slot == null) return { ok: true, slot: slotOf(uid) };
       const dupe = state.equipped.findIndex((u, i) => u != null && u !== uid && i !== slot && findCard(u)?.id === card.id);
       if (dupe !== -1) return { ok: false, reason: `${CARDS[card.id].name} is already equipped` };
@@ -100,9 +105,8 @@ export function createActions(ctx) {
     cardScore(card) {
       const rank = { common: 1, rare: 2, epic: 3, legendary: 4 }[CARDS[card.id]?.rarity] || 0;
       const bonus = { heavy_head: 3, fault_finder: 3, shockwave: 3, heart_of_vault: 5, lucky_strike: 2, echo_strike: 2, quick_grip: 1, motherlode: 0, prospector: -1 }[card.id] ?? 0;
-      const machineCard = card.id === 'overclock' || card.id === 'foreman';
-      const machines = state.machines.length + state.machineStock.length;
-      return rank * 10 + card.level * 4 + bonus + (machineCard ? (machines ? 2 : -30) : 0);
+      if (PART_ONLY_CARDS.includes(card.id) || socketOf(card.uid)) return -100;   // Machine Parts never go in your own slots
+      return rank * 10 + card.level * 4 + bonus;
     },
     /** The strongest loadout: up to EQUIP_SLOTS cards, never two copies of the same card. */
     bestLoadout() {
@@ -163,6 +167,7 @@ export function createActions(ctx) {
     sellCard(uid) {
       const card = findCard(uid);
       if (!card) return { ok: false, reason: 'Card not found' };
+      if (socketOf(uid)) return { ok: false, reason: `Take it out of the ${MACHINES[socketOf(uid)].name} first (Machine Workshop)` };
       const slot = slotOf(uid);
       if (slot !== -1) { state.equipped[slot] = null; events.emit('card:unequipped', { uid, slot }); }
       const gold = cardSellValue(card);
@@ -286,6 +291,7 @@ export function createActions(ctx) {
     },
     canBuySkill(type, id) {
       if (!MACHINES[type] && type !== 'pickaxe') return { ok: false, reason: 'Unknown machine' };
+      if (type !== 'pickaxe') return { ok: false, reason: 'Machine perks come with tier-ups now (Machine Workshop → level up)' };
       if (skillOwned(state, type, id)) return { ok: false, reason: 'Already learned' };
       if (!skillAvailable(state, type, id)) return { ok: false, reason: id === 'mastery' ? 'Needs two tier-3 skills first' : 'Learn the skill above it first' };
       const cost = skillCost(id);
@@ -397,6 +403,7 @@ export function createActions(ctx) {
       const next = FUSE_NEXT[rarity];
       if (!next) return { ok: false, reason: 'Legendary cards are already the rarest' };
       if (cards.some((c) => slotOf(c.uid) !== -1)) return { ok: false, reason: 'Unequip a card before fusing it' };
+      if (cards.some((c) => socketOf(c.uid))) return { ok: false, reason: 'Take Machine Parts out of their machines before fusing them' };
       for (const c of cards) state.cards.splice(state.cards.indexOf(c), 1);
       // prefer a card you don't own yet (2:1), otherwise any card of the next rarity
       const pool = fusePool(next);
@@ -480,7 +487,7 @@ export function createActions(ctx) {
       if (!padBuilt(pad, state)) return { ok: false, reason: 'Build this pad first' };
       if (api.machineOnPad(pad)) return { ok: false, reason: 'Pad already occupied' };
       state.machineStock.splice(i, 1);
-      const machine = { uid: state.nextUid++, type, level: 1, pad };
+      const machine = { uid: state.nextUid++, type, level: machineStage(machineTypeLevel(state, type)), pad };
       state.machines.push(machine);
       stamp('firstMachineAt');
       events.emit('machine:placed', { machine });
@@ -494,18 +501,108 @@ export function createActions(ctx) {
       if (!r.ok) return r;
       return api.placeMachine(type, pad);
     },
-    upgradeMachine(uid) {
+    /** Legacy: "upgrade this machine" now raises its whole TYPE one level (Machine Workshop). */
+    upgradeMachine(uid, opts) {
       const m = state.machines.find((x) => x.uid === uid);
       if (!m) return { ok: false, reason: 'Machine not found' };
-      const cost = machineUpgradeCost(m);
-      if (cost == null) return { ok: false, reason: 'Already at max level' };
-      if (state.gold < cost) return { ok: false, reason: `Need ${cost} gold (have ${state.gold})`, cost };
-      state.gold -= cost;
-      m.level += 1;
-      events.emit('gold:changed', { gold: state.gold, delta: -cost, source: 'machines' });
-      events.emit('machine:upgraded', { machine: m });
+      return api.levelUpMachineType(m.type, opts);
+    },
+
+    // ---------------------------------------------------------------- machine levels (one per TYPE, 1–50)
+    machineTypeLevel(type) { return machineTypeLevel(state, type); },
+    /** Can the type go up one level right now? → { ok, reason, cost: machineLevelCost, needsPick } */
+    canLevelMachineType(type) {
+      if (!MACHINES[type]) return { ok: false, reason: 'Unknown machine' };
+      if (!machineUnlocked(type, state)) return { ok: false, reason: machineUnlockText(type) };
+      const L = machineTypeLevel(state, type);
+      const cost = machineLevelCost(type, L);
+      if (!cost) return { ok: false, reason: 'Already at the top level', max: true };
+      if (state.gold < cost.gold) return { ok: false, reason: `Need ${cost.gold.toLocaleString('en-US')} gold (have ${state.gold.toLocaleString('en-US')})`, cost };
+      if (cost.gems && api.gemPoints(cost.gems.rarity) < cost.gems.n) {
+        return { ok: false, reason: `Tier-up needs ${cost.gems.n} ${cost.gems.rarity} gem point${cost.gems.n > 1 ? 's' : ''} (have ${api.gemPoints(cost.gems.rarity)})`, cost, gems: true };
+      }
+      return { ok: true, cost, needsPick: cost.tierUp };
+    },
+    /** Raise a machine TYPE one level (every machine of that type). A tier-up (to 10/20/30/40) needs opts.branch
+     *  ('power' | 'tempo' | 'yield', rank < 3); level 50 is Mastery. → { ok, level, cost, tierUp, pick } */
+    levelUpMachineType(type, opts = {}) {
+      const chk = api.canLevelMachineType(type);
+      if (!chk.ok) return chk;
+      const cost = chk.cost;
+      let node = null;
+      if (cost.tierUp) {
+        const branch = opts.branch;
+        if (!['power', 'tempo', 'yield'].includes(branch)) return { ok: false, reason: 'Pick a perk for this tier-up', needsPick: true, cost };
+        const rank = machineBranchRank(state, type, branch);
+        if (rank >= 3) return { ok: false, reason: 'That perk is already at its top rank — pick another', needsPick: true, cost };
+        node = `${branch}${rank + 1}`;
+      }
+      let paid = null;
+      if (cost.gems) {
+        paid = api.gemPayment(cost.gems);
+        if (!paid) return { ok: false, reason: 'Not enough gems' };
+        const r = api.takeGems(paid);
+        if (!r.ok) return r;
+      }
+      state.gold -= cost.gold;
+      const ml = state.machineLevels || (state.machineLevels = {});
+      ml[type] = cost.to;
+      const sk = state.skills[type] || (state.skills[type] = []);
+      if (node) sk.push(node);
+      if (cost.mastery && !sk.includes('mastery')) sk.push('mastery');
+      const stage = machineStage(cost.to);
+      let staged = false;
+      for (const m of state.machines) if (m.type === type && m.level !== stage) { m.level = stage; staged = true; }
+      events.emit('gold:changed', { gold: state.gold, delta: -cost.gold, source: 'machines' });
+      events.emit('machine:leveled', { type, level: cost.to, tierUp: cost.tierUp, mastery: cost.mastery, pick: node, staged });
+      for (const m of state.machines) if (m.type === type) events.emit('machine:upgraded', { machine: m, typeLevel: cost.to });
+      if (node || cost.mastery) events.emit('skill:learned', { type, id: node || 'mastery', paid });
       save();
-      return { ok: true, cost, level: m.level };
+      return { ok: true, level: cost.to, cost, tierUp: cost.tierUp, mastery: cost.mastery, pick: node };
+    },
+    /** Level a type up as far as gold allows, stopping before the next tier-up (that one needs a pick). */
+    levelUpMachineTypeMany(type, max = 10) {
+      let n = 0, gold = 0;
+      while (n < max) {
+        const chk = api.canLevelMachineType(type);
+        if (!chk.ok || chk.cost.tierUp || chk.cost.mastery) break;
+        const r = api.levelUpMachineType(type);
+        if (!r.ok) break;
+        n++; gold += r.cost.gold;
+      }
+      return { ok: n > 0, levels: n, gold, level: machineTypeLevel(state, type) };
+    },
+
+    // ---------------------------------------------------------------- Machine Parts (one card socket per type)
+    partSocketOpen(type) { return machineTypeLevel(state, type) >= 10; },
+    socketOf(uid) { return socketOf(uid); },
+    /** Put a card with an auto-miner effect into a machine type's part socket (unlocks at level 10). */
+    socketPart(type, uid) {
+      if (!MACHINES[type]) return { ok: false, reason: 'Unknown machine' };
+      if (!api.partSocketOpen(type)) return { ok: false, reason: `The part socket opens at ${MACHINES[type].name} level 10` };
+      const card = findCard(uid);
+      if (!card) return { ok: false, reason: 'Card not found' };
+      if (!cardIsPart(card.id)) return { ok: false, reason: `${CARDS[card.id].name} doesn't fit a machine (no auto-miner effect)` };
+      const parts = state.machineParts || (state.machineParts = {});
+      const prev = socketOf(uid);
+      if (prev) delete parts[prev];
+      const slot = slotOf(uid);
+      if (slot !== -1) { state.equipped[slot] = null; events.emit('card:unequipped', { uid, slot }); }
+      parts[type] = uid;
+      events.emit('part:socketed', { type, uid });
+      events.emit('cards:changed', {});
+      save();
+      return { ok: true };
+    },
+    unsocketPart(type) {
+      const parts = state.machineParts || {};
+      if (parts[type] == null) return { ok: false, reason: 'Nothing in that socket' };
+      const uid = parts[type];
+      delete parts[type];
+      events.emit('part:socketed', { type, uid: null, removed: uid });
+      events.emit('cards:changed', {});
+      save();
+      return { ok: true };
     },
   };
   // ---------------------------------------------------------------- crew (round 3)

@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { el, injectStyle } from '../ui/dom.js';
 import {
   LAYOUT, CARDS, RARITIES, LEVEL_VALUE_MULT, MACHINES, MACHINE_ORDER, machinePerk,
-  cardSellValue, machineUpgradeCost, machineUnlocked, machineUnlockText, layerDef, GEAR_SELL, gearSellValue,
+  cardSellValue, machineUnlocked, machineUnlockText, layerDef, GEAR_SELL, gearSellValue,
 } from '../core/data.js';
 import { gearTile, sellConfirm, gearName } from '../gear/gearArt.js';
 import { gearScore, rarityOf } from '../gear/gearLook.js';
@@ -21,7 +21,7 @@ import {
   createGoldCounter, coinBurst, spendFloat, coinIcon, machineColor,
 } from './econ.js';
 
-const TABS = ['sell', 'gear', 'buy', 'upgrades', 'services', 'decor'];
+const TABS = ['sell', 'gear', 'services', 'decor'];   // machines moved to the Machine Workshop (beta)
 const RARITY_ORDER = { legendary: 0, epic: 1, rare: 2, common: 3 };
 
 const CSS = `
@@ -147,14 +147,14 @@ export function create(ctx) {
 
   function open(which) {
     if (TABS.includes(which)) tab = which;
-    else if (!opened && !state.cards.length) tab = 'buy';
+    else if (tab === 'buy' || tab === 'upgrades') tab = 'sell';
     opened = true;
     confirmUid = null;
     gearConfirm = null;
     gold.snap();
     const h = ctx.ui.openPanel({
       id: 'shop', title: 'Sell Counter', accent: '#ffd25e', wide: true,
-      subtitle: 'Cash in spare cards and gear · buy and upgrade auto-miners',
+      subtitle: 'Cash in spare cards and gear · machines live in the Machine Workshop (K)',
       footer: 'Machines keep mining while you shop',
       refreshOn: ['cards:changed', 'gold:changed', 'machine:bought', 'machine:placed', 'machine:upgraded', 'rock:layerStart', 'gear:changed'],
       render,
@@ -181,10 +181,9 @@ export function create(ctx) {
     body.append(renderTop(), renderTabs());
     if (tab === 'sell') body.appendChild(renderSell());
     else if (tab === 'gear') body.appendChild(renderGear());
-    else if (tab === 'buy') body.appendChild(renderBuy());
     else if (tab === 'services') body.appendChild(ctx.mineAir?.renderServices?.(() => ctx.ui.currentPanel?.()?.rerender?.()) || el('div', 'Mine Services are unavailable'));
     else if (tab === 'decor') body.appendChild(ctx.decor?.render?.(() => ctx.ui.currentPanel?.()?.rerender?.()) || el('div', 'Decor is unavailable'));
-    else body.appendChild(renderUpgrades());
+    else body.appendChild(renderSell());
     updateLive(true);
     const c = body.querySelector('.bvs-confirm, .bvg-confirm');
     if (c) requestAnimationFrame(() => c.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }));
@@ -192,16 +191,11 @@ export function create(ctx) {
 
   function renderTabs() {
     const d = dupes().length;
-    const machines = installed().length;
-    const affordable = MACHINE_ORDER.some((t) => machineUnlocked(t, state) && state.gold >= MACHINES[t].cost) && freeSlots() > 0;
-    const upgradable = installed().some((m) => { const c = machineUpgradeCost(m); return c != null && state.gold >= c; });
     const tb = (id, label, n, hot) => el(`button.bve-tab${tab === id ? '.on' : ''}`, { dataset: { test: `shop-tab-${id}` }, onclick: () => setTab(id) },
       label, n != null ? el(`span.n${hot ? '.hot' : ''}`, String(n)) : null);
     return el('div.bve-tabs',
       tb('sell', 'Sell cards', state.cards.length, d > 0),
       tb('gear', 'Sell gear', gearCount() || null, gearSpares().length > 0),
-      tb('buy', 'Auto-miners', affordable ? '!' : null, affordable),
-      tb('upgrades', 'Upgrades', machines || null, upgradable),
       tb('services', 'Mine Services', (ctx.mineAir?.dust ?? 0) > 0.35 ? '!' : null, (ctx.mineAir?.dust ?? 0) > 0.35),
       tb('decor', 'Decor', ctx.decor ? `${ctx.decor.count()}/6` : null, false));
   }
@@ -213,50 +207,16 @@ export function create(ctx) {
     return el('div.bvs-top', goldBox, renderGoal(), renderRig());
   }
 
-  /** What the player is saving for: a new machine type first, then upgrades, then more of the same. */
-  function goal() {
-    const free = freeSlots();
-    const owned = new Set([...installed().map((m) => m.type), ...stockList()]);
-    const unlocked = MACHINE_ORDER.filter((t) => machineUnlocked(t, state));
-    const fresh = unlocked.filter((t) => !owned.has(t));
-    if (free > 0 && fresh.length) return { kind: 'buy', type: fresh[0], cost: MACHINES[fresh[0]].cost };
-    const ups = installed().map((m) => ({ m, cost: machineUpgradeCost(m) })).filter((u) => u.cost != null).sort((a, b) => a.cost - b.cost);
-    if (ups.length) return { kind: 'upgrade', machine: ups[0].m, type: ups[0].m.type, cost: ups[0].cost };
-    if (free > 0 && unlocked.length) {
-      const best = unlocked[unlocked.length - 1];
-      return { kind: 'buy', type: best, cost: MACHINES[best].cost };
-    }
-    return null;
-  }
-
+  /** Machines moved to the Machine Workshop (beta): the Sell Counter just points there. */
   function renderGoal() {
-    const g = goal();
-    if (!g) {
-      return el('div.bvs-box.bvs-goal', el('div', el('div.lbl', 'Next goal'), el('div.what', 'Rig complete'),
-        el('div.msg', 'Every pad is filled and every machine is maxed. Keep digging!')));
-    }
-    const def = MACHINES[g.type];
-    const have = state.gold;
-    const ready = have >= g.cost;
-    const what = g.kind === 'buy' ? `${def.name}` : `${def.name} → L${g.machine.level + 1}`;
-    const msg = ready
-      ? el('div.msg', g.kind === 'buy' ? 'You can afford it — buy it, then place it on a glowing pad.' : 'You can afford this upgrade.')
-      : el('div.msg', 'Need ', el('b', `${g.cost - have}g`), ` more — you have ${have}g of ${g.cost}g`);
-    let btn = null;
-    if (g.kind === 'buy' && tab !== 'buy') {
-      btn = buyButton(g.type, { compact: true });
-    } else if (g.kind === 'upgrade' && tab !== 'upgrades') {
-      btn = upgradeButton(g.machine, { compact: true });
-    }
-    const ghost = el('b');
-    goalRefs = { goal: g, ghost, msg, msgKids: [...msg.childNodes] };
-    return el(`div.bvs-box.bvs-goal${ready ? '.ready' : ''}`, { dataset: { goal: g.kind, type: g.type } },
+    const ready = ctx.workshop?.readyInfo?.() || {};
+    return el('div.bvs-box.bvs-goal', { dataset: { goal: 'workshop' } },
       el('div',
-        el('div.lbl', g.kind === 'buy' ? 'Saving for' : 'Next upgrade'),
-        el('div.what', el('span.sw', { style: { background: machineColor(g.type) } }), what),
-        msg),
-      btn || el('span'),
-      el('div.bve-bar', ghost, el('i', { style: { width: `${Math.min(100, (have / g.cost) * 100).toFixed(1)}%` } })));
+        el('div.lbl', 'Machines'),
+        el('div.what', '⚙ Machine Workshop'),
+        el('div.msg', ready.mastery ? 'A tier-up is ready!' : ready.levels ? 'Your machines can level up.' : 'Buy, level up and tier-up every machine there.')),
+      el('button.bv-btn.good', { dataset: { test: 'shop-open-workshop' }, onclick: () => ctx.workshop?.open?.('overview') }, 'Open Workshop (K)'),
+      el('span'));
   }
 
   function renderRig() {
@@ -409,9 +369,10 @@ export function create(ctx) {
 
   function celebrate(rect, amount, before) {
     if (rect) coinBurst(ctx, rect, gold.target(), amount, { onArrive: () => gold.bump('bump') });
-    const g = goal();
-    if (g && g.kind === 'buy' && before < g.cost && state.gold >= g.cost) {
-      setTimeout(() => ctx.ui.toast(`You can afford a ${MACHINES[g.type].name} now!`, 'good'), 450);
+    // first machine: tell them it's affordable now (and where to buy it — the Machine Workshop)
+    const cost = MACHINES.piston.cost;
+    if (!state.machines.length && !state.machineStock.length && before < cost && state.gold >= cost) {
+      setTimeout(() => ctx.ui.toast(`You can afford a ${MACHINES.piston.name} now — buy it at the Machine Workshop (K)!`, 'good', 3000), 450);
     }
   }
 
@@ -505,144 +466,6 @@ export function create(ctx) {
     preview(0);
     ctx.ui.toast(`Sold ${n} spare item${n === 1 ? '' : 's'} for ${total}g`, 'gold');
     celebrate(rect, total, before);
-  }
-
-  // ----- BUY tab
-
-  function buyButton(type, { compact = false } = {}) {
-    const def = MACHINES[type];
-    const unlocked = machineUnlocked(type, state);
-    const short = def.cost - state.gold;
-    const noPad = freeSlots() <= 0;
-    const label = !unlocked ? 'Locked' : noPad ? 'No free pad' : compact ? `Buy ${def.name}` : 'Buy';
-    return el(`button.bv-btn.gold${compact ? '' : '.bve-btn-wide'}`, {
-      dataset: { test: `buy-${type}` }, disabled: !unlocked || short > 0 || noPad,
-      onclick: (e) => buy(type, e.currentTarget),
-    }, label, unlocked && !noPad ? el('span.bve-btn-cost', `${def.cost}g`) : null);
-  }
-
-  function buy(type, fromEl) {
-    const def = MACHINES[type];
-    if (freeSlots() <= 0) { ctx.ui.toast('Every pad is taken — upgrade your machines instead', 'bad'); return; }
-    const rect = fromEl?.getBoundingClientRect?.();
-    const r = ctx.actions.buyMachine(type);
-    if (!r.ok) { ctx.ui.toast(r.reason || 'Cannot buy', 'bad'); return; }
-    if (rect) spendFloat(ctx, rect, r.cost ?? def.cost);
-    gold.bump('spend');
-    ctx.ui.toast(`${def.name} bought — place it on a glowing pad`, 'good');
-    if (tab !== 'buy') setTab('buy');
-  }
-
-  function renderBuy() {
-    const wrap = el('div.bvs-buy');
-    const free = ctx.actions.freePads().length;
-    wrap.appendChild(el('div.bvs-info',
-      bonusLine(ctx),
-      el('div.pads', 'Pads free: ', el('b', `${free} of ${ctx.actions.builtPads?.().length ?? LAYOUT.pads.length}`),
-        state.machineStock.length ? ` · ${state.machineStock.length} waiting to be placed` : '')));
-    const cat = el('div.bvs-cat');
-    for (const type of MACHINE_ORDER) cat.appendChild(machineCard(type));
-    wrap.appendChild(cat);
-    if (state.machineStock.length) wrap.appendChild(readyBlock());
-    return wrap;
-  }
-
-  function machineCard(type) {
-    const def = MACHINES[type];
-    const unlocked = machineUnlocked(type, state);
-    const e = effectiveStats(ctx, type, 1);
-    const nInstalled = installed().filter((m) => m.type === type).length;
-    const stocked = stockList().filter((t) => t === type).length;
-    const short = def.cost - state.gold;
-    let why;
-    if (!unlocked) why = el('div.why.bve-lock', `🔒 ${machineUnlockText(type)}`);
-    else if (freeSlots() <= 0) why = el('div.why.bve-hint', 'All pads are taken');
-    else if (short > 0) why = el('div.why.bve-need', `Need ${short} more gold`);
-    else why = el('div.why.bve-hint', 'Then place it on a glowing pad');
-    return el(`div.bvs-mcard${unlocked ? '' : '.locked'}`, { style: { '--mc': machineColor(type) }, dataset: { type } },
-      el('div.art', machineArt(type, { locked: !unlocked, width: 160 }),
-        el('div.own',
-          nInstalled ? el('span.bve-chip.good', `${nInstalled} installed`) : null,
-          stocked ? el('span.bve-chip.cyan', `${stocked} ready to place`) : null)),
-      el('div.in',
-        el('div.nm', el('span', def.name), el('span.cost', coinIcon(), `${def.cost}g`)),
-        el('div.blurb', def.blurb),
-        machinePerk(type, 1) ? el('div.bve-perk', '★ ', machinePerk(type, 1)) : null,
-        statTable(e, null),
-        el('div.foot', buyButton(type), why)));
-  }
-
-  function readyBlock() {
-    const counts = new Map();
-    for (const t of stockList()) counts.set(t, (counts.get(t) || 0) + 1);
-    const names = [...counts].map(([t, n]) => `${MACHINES[t].name}${n > 1 ? ` ×${n}` : ''}`).join(', ');
-    return el('div.bvs-ready',
-      el('div.ic'),
-      el('div.tx', el('b', names), ` ready. Walk to a `, el('b', 'glowing pad'), ' around the rock and press ', el('span.bv-kbd', 'E'), ' to place it.'),
-      el('button.bv-btn', { dataset: { test: 'shop-go-place' }, onclick: () => ctx.ui.closePanel() }, 'Go place it'));
-  }
-
-  // ----- UPGRADES tab
-
-  function upgradeButton(m, { compact = false } = {}) {
-    const cost = machineUpgradeCost(m);
-    if (cost == null) return el('span.bvm-max', '◆ Max level');
-    const short = cost - state.gold;
-    return el(`button.bv-btn.good${compact ? '' : '.bve-btn-wide'}`, {
-      dataset: { test: `machine-upgrade-${m.uid}` }, disabled: short > 0,
-      onclick: (e) => upgrade(m, e.currentTarget),
-    }, compact ? `Upgrade` : `Upgrade to L${m.level + 1}`, el('span.bve-btn-cost', `${cost}g`));
-  }
-
-  function upgrade(m, fromEl) {
-    const rect = fromEl?.getBoundingClientRect?.();
-    const r = ctx.actions.upgradeMachine(m.uid);
-    if (!r.ok) { ctx.ui.toast(r.reason || 'Cannot upgrade', 'bad'); return; }
-    if (rect) spendFloat(ctx, rect, r.cost);
-    gold.bump('spend');
-    ctx.ui.toast(`${MACHINES[m.type].name} upgraded to level ${r.level}`, 'good');
-  }
-
-  function renderUpgrades() {
-    const wrap = el('div.bvs-upg');
-    wrap.appendChild(el('div.bvs-info', bonusLine(ctx),
-      el('div.pads', 'Upgrades happen on the spot — no need to walk to the pad.')));
-    if (!installed().length && !stockList().length) {
-      wrap.appendChild(el('div.bve-empty', el('b', 'No machines installed yet.'), el('br'),
-        'Buy one in the Auto-miners tab, then place it on a glowing pad around the rock. Its upgrades show up here.'));
-      return wrap;
-    }
-    const live = new Map(machineList().map((x) => [x.uid, x]));
-    for (const m of installed().sort((a, b) => a.pad - b.pad)) {
-      const def = MACHINES[m.type];
-      const cost = machineUpgradeCost(m);
-      const now = effectiveStats(ctx, m.type, m.level);
-      const next = cost != null ? effectiveStats(ctx, m.type, m.level + 1) : null;
-      const info = live.get(m.uid);
-      const working = info?.active;
-      const short = cost != null ? cost - state.gold : 0;
-      wrap.appendChild(el('div.bvs-urow', { style: { '--mc': machineColor(m.type) }, dataset: { uid: String(m.uid) } },
-        machineArt(m.type, { width: 150 }),
-        el('div',
-          el('div.nm', def.name), levelPips(m.level),
-          el('div.meta', padName(m.pad)),
-          el('div.stt', el(`span.bve-dot.${working ? 'on' : 'idle'}`), working ? 'Working' : info?.deploying ? 'Installing…' : 'Idle — waiting for rock')),
-        statTable(now, next),
-        el('div.act', upgradeButton(m),
-          cost == null ? el('span.bve-hint', 'Fully upgraded')
-            : short > 0 ? el('span.bve-need', `Need ${short} more gold`)
-              : el('span.bve-hint', `+${num.dps(next.dps - now.dps)} dmg/s`))));
-    }
-    const counts = new Map();
-    for (const t of stockList()) counts.set(t, (counts.get(t) || 0) + 1);
-    for (const [t, n] of counts) {
-      wrap.appendChild(el('div.bvs-urow.stock', { style: { '--mc': machineColor(t) } },
-        machineArt(t, { width: 150 }),
-        el('div', el('div.nm', `${MACHINES[t].name}${n > 1 ? ` ×${n}` : ''}`),
-          el('div.meta', 'In stock — not placed yet. Machines can be upgraded once they\'re on a pad.')),
-        el('button.bv-btn', { onclick: () => ctx.ui.closePanel() }, 'Go place it')));
-    }
-    return wrap;
   }
 
   // ------------------------------------------------------------------------- live strip

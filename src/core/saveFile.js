@@ -96,6 +96,7 @@ function check(s) {
   if (s.cards != null && !Array.isArray(s.cards)) bad('cards');
   if (s.machines != null && !Array.isArray(s.machines)) bad('machines');
   if (typeof s.version === 'number' && s.version > 99) bad('version');
+  if (!(s.version >= 2)) throw new Error('That save is from before the beta. The beta starts everyone with a fresh vault — start a new game instead.');
 }
 
 export function quickSummary(s) {

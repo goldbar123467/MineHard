@@ -132,7 +132,7 @@ export function createObjectives(ctx) {
     if (st.firstUpgradeAt == null) return { key: 'upgrade', t: 'Upgrade a card at the Forge', h: `The forge is on your right. Upgrades cost ore shards — you have ${Math.floor(s.shards)}.` };
     if (s.machines.length === 0 && s.machineStock.length === 0) {
       if (s.gold < MACHINES.piston.cost) return { key: 'sell', t: 'Sell spare cards for gold', h: `The sell counter is on your left. A Piston Hammer costs ${MACHINES.piston.cost}g — you have ${s.gold}g.` };
-      return { key: 'buy', t: 'Buy a Piston Hammer', h: 'At the counter, or press E on any machine pad around the rock.' };
+      return { key: 'buy', t: 'Buy a Piston Hammer', h: 'At the Machine Workshop: the bench with the blue blueprint, or press K.' };
     }
     if (s.machines.length === 0) return { key: 'place', t: 'Place your machine on a pad', h: 'Walk to a glowing pad around the rock and press E.' };
     if (depth < 2) return { key: 'layer2', t: 'Break the next layer together', h: 'Your machine works while you mine — and while you shop.' };

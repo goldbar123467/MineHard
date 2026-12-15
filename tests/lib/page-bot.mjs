@@ -416,6 +416,7 @@ export function installBot(opts = {}) {
       case 'stock': return state.machineStock.filter((t) => t === spec.mtype).length >= spec.count;
       case 'onPad': return state.machines.some((m) => m.pad === spec.pad && (!spec.mtype || m.type === spec.mtype));
       case 'machineLevel': return state.machines.find((m) => m.uid === spec.uid)?.level === spec.level;
+      case 'typeLevel': return (state.machineLevels?.[spec.mtype] || 1) >= spec.level;   // beta: machines level per TYPE in the Workshop
       case 'noPanel': return !(ctx.ui.isPanelOpen && ctx.ui.isPanelOpen());
       case 'panel': return (ctx.ui.currentPanel && ctx.ui.currentPanel()?.id) === spec.id;
       case 'phase': return state.rock.phase === spec.phase;
@@ -425,7 +426,8 @@ export function installBot(opts = {}) {
   }
   function act(name, args = []) {
     let r;
-    if (name === 'closePanel') { ctx.ui.closePanel(); r = { ok: true }; }
+    if (name === 'noop') r = { ok: true };
+    else if (name === 'closePanel') { ctx.ui.closePanel(); r = { ok: true }; }
     else if (name === 'openInventory') { ctx.cards.openInventory(); r = { ok: true }; }
     else if (name === 'openStation') { r = { ok: openStationDirect(args[0], args[1]) }; }
     else if (name === 'closeChest') { ctx.progression.closeChest(); r = { ok: true }; }

@@ -595,8 +595,15 @@ async function shopVisit({ requireSale = false, buyType = null, forceAfford = fa
       }
     }
     if (s.state.gold >= cost) {
-      const before = s.state.machineStock.filter((t) => t === buyType).length;
-      const r = await uiAction({ hook: `buy-${buyType}`, pattern: 'buy-<type>', label: `buy ${D.MACHINES[buyType].name} (${why})`, verify: { type: 'stock', mtype: buyType, count: before + 1 }, fallback: ['buyMachine', [buyType]] });
+      // beta: machines are bought at the Machine Workshop (K) — "Buy & place" drops it straight onto a free pad
+      await closePanelLikePlayer('shop');
+      await pressKey('KeyK');
+      const wsOk = await waitPanel('workshop', { game: 2, wall: 4000 });
+      if (!wsOk) finding('bug', 'ui', 'K did not open the Machine Workshop');
+      if (wsOk) await uiAction({ hook: `workshop-tab-${buyType}`, pattern: 'workshop-tab-<type>', label: `Workshop: ${D.MACHINES[buyType].name} tab`, verify: { type: 'panel', id: 'workshop' }, fallback: ['noop', []] });
+      const free = (await snap()).state;
+      const pad = D.LAYOUT.pads.findIndex((p, i) => !p.cost && !free.machines.some((m) => m.pad === i));
+      const r = await uiAction({ hook: wsOk ? `workshop-buy-${buyType}` : null, pattern: 'workshop-buy-<type>', label: `buy & place ${D.MACHINES[buyType].name} (${why})`, verify: { type: 'onPad', pad, mtype: buyType }, fallback: ['buyAndPlace', [buyType, pad]] });
       assert(r.via !== 'failed', `buy ${D.MACHINES[buyType].name}`, r.reason);
     } else {
       finding('balance', 'economy', `could not afford a ${D.MACHINES[buyType].name} (${cost}g) even after selling spares (gold ${s.state.gold})`);
@@ -637,7 +644,7 @@ async function placeStock(why) {
     if (open !== 'pad') { hookSeen('pad-place-<type>', 'pad: place machine', false); report.hooks['pad-place-<type>'].fallbacks++; }
     assert(r.via !== 'failed', `place ${D.MACHINES[type].name} on pad ${pad}`, r.reason);
     s2 = await snap();
-    if (await currentPanel()) await closePanelLikePlayer('pad');
+    if (await currentPanel()) await closePanelLikePlayer('machines');
   }
 }
 
@@ -648,7 +655,7 @@ async function padsVisit(why) {
     const s = await snap();
     const used = new Set(s.state.machines.map((m) => m.pad));
     const freePads = D.LAYOUT.pads.filter((p) => !p.cost).length - used.size;   // the bot never buys build-site pads
-    const plan = planMachine(D, { machines: s.state.machines, tier: s.state.rock.tier, layer: s.state.rock.layer, mods: s.mods || computeMods(D, s.state.cards, s.state.equipped), freePads, maxCost: s.state.gold });
+    const plan = planMachine(D, { machines: s.state.machines, tier: s.state.rock.tier, layer: s.state.rock.layer, mods: s.mods || computeMods(D, s.state.cards, s.state.equipped), freePads, maxCost: s.state.gold, typeLevels: s.state.machineLevels });
     if (!plan) return;
     if (plan.kind === 'buy') {
       const pad = nearestFreePad(s);
@@ -657,18 +664,26 @@ async function padsVisit(why) {
       if (!ok) { finding('bug', 'interact', `E on empty pad ${pad} did not open the "pad" panel`); }
       else await dwell(PLAYER.menuOpenSec);
       if (ok && !report.screenshots.some((x) => x.name === 'pad-panel')) await shot('pad-panel');
-      const r = await uiAction({ hook: ok ? `pad-buy-${plan.type}` : null, pattern: 'pad-buy-<type>', label: `buy & place ${D.MACHINES[plan.type].name} on pad ${pad} (${why})`, verify: { type: 'onPad', pad, mtype: plan.type }, fallback: ['buyAndPlace', [plan.type, pad]] });
-      if (!ok) { hookSeen('pad-buy-<type>', 'pad: buy & place', false); report.hooks['pad-buy-<type>'].fallbacks++; }
+      // beta: an empty pad sends you to the Machine Workshop, which buys straight onto that pad
+      let wsOpen = false;
+      if (ok) {
+        const o = await uiAction({ hook: `pad-open-workshop-${pad}`, pattern: 'pad-open-workshop-<pad>', label: `open the Workshop from pad ${pad}`, verify: { type: 'panel', id: 'workshop' }, fallback: ['noop', []] });
+        wsOpen = o.via === 'ui';
+        if (wsOpen) await uiAction({ hook: `workshop-tab-${plan.type}`, pattern: 'workshop-tab-<type>', label: `Workshop: ${D.MACHINES[plan.type].name} tab`, verify: { type: 'panel', id: 'workshop' }, fallback: ['noop', []] });
+      }
+      const r = await uiAction({ hook: wsOpen ? `workshop-buy-${plan.type}` : null, pattern: 'workshop-buy-<type>', label: `buy & place ${D.MACHINES[plan.type].name} on pad ${pad} (${why})`, verify: { type: 'onPad', pad, mtype: plan.type }, fallback: ['buyAndPlace', [plan.type, pad]] });
+      if (!wsOpen) { hookSeen('workshop-buy-<type>', 'workshop: buy & place', false); report.hooks['workshop-buy-<type>'].fallbacks++; }
       assert(r.via !== 'failed', `buy & place ${D.MACHINES[plan.type].name}`, r.reason);
     } else {
-      const m = s.state.machines.find((x) => x.uid === plan.uid);
-      const a = await pt('interactWith', 'pad', m.pad);
-      const ok = a.triggered && (await waitPanel('pad', { game: 2, wall: 4000 }));
-      if (!ok) finding('bug', 'interact', `E on occupied pad ${m.pad} did not open the "pad" panel`);
+      // beta: machines level per TYPE, only in the Machine Workshop (K)
+      await pressKey('KeyK');
+      const ok = await waitPanel('workshop', { game: 2, wall: 4000 });
+      if (!ok) finding('bug', 'ui', 'K did not open the Machine Workshop');
       else await dwell(PLAYER.menuOpenSec);
-      const r = await uiAction({ hook: ok ? `machine-upgrade-${m.uid}` : null, pattern: 'machine-upgrade-<uid>', label: `upgrade ${D.MACHINES[m.type].name} → L${m.level + 1} (${why})`, verify: { type: 'machineLevel', uid: m.uid, level: m.level + 1 }, fallback: ['upgradeMachine', [m.uid]] });
-      if (!ok) { hookSeen('machine-upgrade-<uid>', 'machine upgrade', false); report.hooks['machine-upgrade-<uid>'].fallbacks++; }
-      assert(r.via !== 'failed', `upgrade ${D.MACHINES[m.type].name}`, r.reason);
+      if (ok) await uiAction({ hook: `workshop-tab-${plan.type}`, pattern: 'workshop-tab-<type>', label: `Workshop: ${D.MACHINES[plan.type].name} tab`, verify: { type: 'panel', id: 'workshop' }, fallback: ['noop', []] });
+      const r = await uiAction({ hook: ok ? `workshop-levelup-${plan.type}` : null, pattern: 'workshop-levelup-<type>', label: `level ${D.MACHINES[plan.type].name}s → Lv ${plan.to} (${why})`, verify: { type: 'typeLevel', mtype: plan.type, level: plan.to }, fallback: ['levelUpMachineType', [plan.type]] });
+      if (!ok) { hookSeen('workshop-levelup-<type>', 'workshop: level up', false); report.hooks['workshop-levelup-<type>'].fallbacks++; }
+      assert(r.via !== 'failed', `level up ${D.MACHINES[plan.type].name}`, r.reason);
     }
     if (await currentPanel()) await closePanelLikePlayer('pad');
   }
@@ -871,7 +886,7 @@ async function playthrough(baseUrl) {
   await placeStock('first machine');
   s = await snap();
   assert(s.state.machines.length >= 1, 'piston placed on a pad', s.state.machines);
-  await objectiveCheck('layer2', 'placed');
+  await objectiveCheck('', 'placed');   // beta tour: the next step is "level up your Pistons" (tutorial) or "layer 2" (free play)
   await equipBest('machine placed');
   if (s.state.machines.length) {
     await pt('viewpoint', 'pad', s.state.machines[0].pad);

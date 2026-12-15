@@ -21,12 +21,13 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { el, injectStyle } from '../ui/dom.js';
 import {
-  LAYOUT, MACHINES, MACHINE_ORDER, machineStats, machineUpgradeCost, machineUnlocked, machineUnlockText, layerDef,
+  LAYOUT, MACHINES, MACHINE_ORDER, machineStats, machineUnlocked, machineUnlockText, layerDef,
   padBuilt, padBuildable, machinePerk, machineSkillMods, TUNEUP, skillOwned, SKILL_MASTERY,
+  machineTypeLevel, machineTypeStats, partEffect, MACHINE_MAX_LEVEL,
 } from '../core/data.js';
 import {
-  injectEconStyle, effectiveStats, machineMods, statTable, bonusLine, machineArt, padMap, padName, levelPips, num,
-  createGoldCounter, spendFloat, machineColor,
+  injectEconStyle, effectiveStats, machineMods, machineNumbers, machineArt, padMap, padName, typeLevelTag, num,
+  createGoldCounter, machineColor,
 } from './econ.js';
 
 const DROP_TIME = 0.5;      // s falling from above
@@ -348,12 +349,13 @@ export function create(ctx) {
       animatePop(rec, dt);
       const deploying = rec.deploy >= 0;
       const active = canHit && !deploying;
-      const st = machineStats(m.type, m.level);
-      const sk = machineSkillMods(state, m.type);          // Machine Workshop skills for this type
+      const st = machineTypeStats(m.type, machineTypeLevel(state, m.type));   // stage stats × in-stage level bonus
+      const sk = machineSkillMods(state, m.type);          // tier-up perks + Mastery for this type
+      const part = partEffect(state, m.type);              // Machine Part socket
       // percussive maintenance: a whacked machine runs faster for a while
       if (rec.boost > 0) rec.boost = Math.max(0, rec.boost - dt);
       if (rec.boostCd > 0) rec.boostCd = Math.max(0, rec.boostCd - dt);
-      const cycle = st.cycle / mods.speed / (1 + sk.speed) / (rec.boost > 0 ? 1 + TUNEUP.speed : 1);
+      const cycle = st.cycle / mods.speed / part.speed / (1 + sk.speed) / (rec.boost > 0 ? 1 + TUNEUP.speed : 1);
       // Mastery: Hot Bit (drill) — damage climbs while it cuts without a break
       if (sk.mastery?.heat) rec.heat = active ? Math.min(sk.mastery.heatMax, (rec.heat || 0) + sk.mastery.heat * dt) : 0;
       // Mastery: Aftershock (piston) — the echo of the last blow lands a moment later
@@ -382,7 +384,7 @@ export function create(ctx) {
             // a Miner assigned to this pad (Bunkhouse) adds their bonus
             const crew = 1 + (ctx.actions.crewBonus?.('pad', m.pad) || 0);
             const hum = m.type === 'resonator' ? 1 : 1 + aura;          // a Resonator's hum boosts the OTHER machines
-            const skill = (1 + sk.damage) * (1 + (rec.heat || 0));
+            const skill = (1 + sk.damage) * (1 + (rec.heat || 0)) * part.damage;
             if (ctx.combat.canDamage()) dealt = ctx.combat.machineHit(m, st.damage * hits * crew * hum * skill, rec.target.clone(), rec.normal.clone()) || 0;
             if (dealt > 0 && sk.mastery?.echo) { rec.echoT = 0.28; rec.echoDmg = dealt * sk.mastery.echo; }
             // Gem Sifter: every sift has its own chance to turn up a raw gem from the rubble (Gemologist: more + rarer)
@@ -567,11 +569,10 @@ export function create(ctx) {
     const aura = resonatorAura();
     return state.machines.filter(valid).map((m) => {
       const rec = live.get(m.uid);
-      const e = effectiveStats(ctx, m.type, m.level, mods);
-      const hum = m.type === 'resonator' ? 1 : 1 + aura;
+      const e = machineNumbers(ctx, m, { aura, boost: rec?.boost || 0 });
       return {
-        uid: m.uid, type: m.type, name: MACHINES[m.type]?.name || m.type, level: m.level, pad: m.pad,
-        damage: e.damage * hum, cycle: e.cycle, dps: e.dps * hum, hum: hum - 1, gem: e.base.gem || 0,
+        uid: m.uid, type: m.type, name: MACHINES[m.type]?.name || m.type, level: m.level, typeLevel: e.level, pad: m.pad,
+        damage: e.damage, cycle: e.cycle, dps: e.dps, hum: e.hum, crew: e.crew, gem: e.base.gem || 0,
         active: !!rec?.active, deploying: !!rec && rec.deploy >= 0, progress: rec?.t ?? 0,
         dealt: sessionDealt.get(m.uid) || 0, boost: rec?.boost || 0, boostCd: rec?.boostCd || 0,
       };
@@ -612,14 +613,11 @@ export function create(ctx) {
     }
     const m = ctx.actions.machineOnPad(i);
     if (m && !valid(m)) return 'Machine pad (blocked)';
-    if (m) {
-      const name = MACHINES[m.type].name;
-      return machineUpgradeCost(m) == null ? `${name} (L${m.level} · max level)` : `Upgrade ${name} (L${m.level} → L${m.level + 1})`;
-    }
+    if (m) return `${MACHINES[m.type].name} · Lv ${machineTypeLevel(state, m.type)} — see how it's doing`;
     const types = stockTypes();
     if (types.length === 1) return `Place ${MACHINES[types[0]].name}`;
     if (types.length > 1) return `Place a machine (${state.machineStock.length} ready)`;
-    return 'Buy an auto-miner';
+    return 'Empty pad — choose a machine';
   }
 
   function onPadInteract(i) {
@@ -651,7 +649,7 @@ export function create(ctx) {
       title: m0 ? MACHINES[m0.type].name : 'Machine Pad',
       subtitle: m0 ? `${padName(pad)} · auto-miner` : `${padName(pad)} · empty — auto-miners strike the rock on their own`,
       accent: '#7fd4ff',
-      refreshOn: ['gold:changed', 'machine:bought', 'machine:placed', 'machine:upgraded', 'cards:changed', 'rock:layerStart', 'rock:break'],
+      refreshOn: ['gold:changed', 'machine:bought', 'machine:placed', 'machine:leveled', 'part:socketed', 'cards:changed', 'rock:layerStart', 'rock:break'],
       render(body, panel) { renderPad(body, panel, pad); },
       onClose() { panelLive = null; },
     });
@@ -683,48 +681,35 @@ export function create(ctx) {
 
   function renderMachine(main, m) {
     const def = MACHINES[m.type];
-    const now = effectiveStats(ctx, m.type, m.level);
-    const cost = machineUpgradeCost(m);
-    const next = cost != null ? effectiveStats(ctx, m.type, m.level + 1) : null;
+    const rec = live.get(m.uid);
+    const n = machineNumbers(ctx, m, { aura: resonatorAura(), boost: rec?.boost || 0 });
+    const L = machineTypeLevel(state, m.type);
     const s = statusEls();
     const dealt = el('div.bvm-dealt', '');
-    main.append(
+    const ready = ctx.actions.canLevelMachineType(m.type);
+    const add = (...kids) => main.append(...kids.filter((k) => k != null && k !== false));   // native append would print "null"
+    add(
       el('div.bvm-head',
         el('div.bvm-artbox', machineArt(m.type, { width: 184 })),
         el('div',
-          el('h3', m.name ? `“${m.name}” · ${def.name}` : def.name, ' ', levelPips(m.level)),
+          el('h3', m.name ? `“${m.name}” · ${def.name}` : def.name, ' ', typeLevelTag(L)),
           el('input.bvm-name', { type: 'text', maxLength: 18, placeholder: 'Give it a name…', value: m.name || '', 'data-test': `machine-name-${m.uid}`,
             onkeydown: (e) => { e.stopPropagation(); if (e.key === 'Enter') e.target.blur(); },
             onchange: (e) => { const v = e.target.value.trim().slice(0, 18); m.name = v || undefined; events.emit('machine:renamed', { machine: m }); ctx.save?.save?.(); } }),
           el('div.bve-hint', { style: { marginTop: '4px' } }, def.blurb),
           s.status, s.bar, dealt)),
-      el('div.bvm-sec', next ? `Upgrade to level ${m.level + 1}` : 'Stats'),
-      machinePerk(m.type, m.level) ? el('div.bve-perk', '★ ', machinePerk(m.type, m.level),
-        next && machinePerk(m.type, m.level + 1) !== machinePerk(m.type, m.level) ? el('span.nx', ` · level ${m.level + 1}: ${machinePerk(m.type, m.level + 1)}`) : '') : null,
-      statTable(now, next),
-      el('div', { style: { marginTop: '8px' } }, bonusLine(ctx)),
-      el('div', { style: { marginTop: '10px', display: 'flex', gap: '8px', flexWrap: 'wrap' } }, el('button.bv-btn', {
-        dataset: { test: `machine-workshop-${m.uid}` },
-        onclick: () => ctx.workshop?.open?.(m.type),
-      }, `✦ Workshop — ${def.name} skill tree (gems)`), el('button.bv-btn', { onclick: () => ctx.fleet?.open?.() }, '⚙ All machines (M)')),
+      el('div.bvm-sec', 'Right now'),
+      el('div.bvm-now',
+        el('span', 'Each hit ', el('b', num.dmg(n.damage))), ' · ', el('span', 'every ', el('b', num.cycle(n.cycle))), ' · ', el('span', el('b', num.dps(n.dps)), ' damage/s'),
+        n.crew ? el('span.bve-hint', ` · crew +${Math.round(n.crew * 100)}%`) : null, n.hum ? el('span.bve-hint', ` · resonator hum +${Math.round(n.hum * 100)}%`) : null),
+      machinePerk(m.type, m.level) ? el('div.bve-perk', '★ ', machinePerk(m.type, m.level)) : null,
+      el('div.bvm-sec', 'Make it stronger'),
+      el('div.bve-hint', `Levels, tier-ups and parts all live in the Machine Workshop. Every ${def.name} shares one level (Lv ${L} of ${MACHINE_MAX_LEVEL}).`),
+      el('div', { style: { marginTop: '10px', display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' } },
+        el('button.bv-btn.good', { dataset: { test: `machine-workshop-${m.uid}` }, style: { fontSize: '15px', padding: '8px 16px' }, onclick: () => ctx.workshop?.open?.(m.type) },
+          `⚙ Level up in the Machine Workshop`),
+        ready.ok ? el('span.bve-hint', { style: { color: '#7fe39a' } }, ready.cost.tierUp ? '★ A tier-up is ready!' : `Lv ${L + 1} is affordable (${ready.cost.gold.toLocaleString('en-US')}g)`) : null),
     );
-    if (next) {
-      const short = cost - state.gold;
-      const btn = el('button.bv-btn.good', {
-        dataset: { test: `machine-upgrade-${m.uid}` }, disabled: short > 0,
-        onclick: (e) => {
-          const r = ctx.actions.upgradeMachine(m.uid);
-          if (!r.ok) { ctx.ui.toast(r.reason || 'Cannot upgrade', 'bad'); return; }
-          spendFloat(ctx, gold.target() || e.currentTarget, r.cost);
-          gold.bump('spend');
-          ctx.ui.toast(`${def.name} upgraded to level ${r.level}`, 'good');
-        },
-      }, `Upgrade to L${m.level + 1}`, el('span.bve-btn-cost', `${cost}g`));
-      main.appendChild(el('div.bvm-up', btn,
-        short > 0 ? el('span.bve-need', `Need ${short} more gold`) : el('span.bve-hint', `+${num.dps(next.dps - now.dps)} dmg/s for ${cost}g`)));
-    } else {
-      main.appendChild(el('div.bvm-up', el('span.bvm-max', '◆ Max level — fully upgraded')));
-    }
     panelLive = { uid: m.uid, ...s, dealt };
     updatePanelLive(true);
   }
@@ -733,7 +718,7 @@ export function create(ctx) {
     const types = stockTypes();
     main.appendChild(el('h3', 'Empty pad'));
     main.appendChild(el('div.bve-hint', { style: { marginTop: '4px' } },
-      'Machines strike the rock on their own — while you mine, forge or shop. When they break a layer, the chest waits for you.'));
+      'Machines strike the rock on their own — while you mine, forge or shop. You buy them, level them and tier them up at the Machine Workshop.'));
     if (types.length) {
       main.appendChild(el('div.bvm-sec', 'Ready to place'));
       main.appendChild(el('div.bvm-stock', ...types.map((t) => el('button.bv-btn.good', {
@@ -741,36 +726,9 @@ export function create(ctx) {
         onclick: () => { const r = placeFromStock(t, pad); if (r.ok) panel.close(); },
       }, `Place ${MACHINES[t].name}`, stockCount(t) > 1 ? el('span.bve-btn-cost', `×${stockCount(t)}`) : null))));
     }
-    main.appendChild(el('div.bvm-sec', types.length ? 'Or buy & place another' : 'Buy & place'));
-    for (const t of MACHINE_ORDER) main.appendChild(buyRow(t, pad, panel));
-    main.appendChild(el('div.bvm-note', bonusLine(ctx)));
-  }
-
-  function buyRow(type, pad, panel) {
-    const def = MACHINES[type];
-    const unlocked = machineUnlocked(type, state);
-    const e = effectiveStats(ctx, type, 1);
-    const short = def.cost - state.gold;
-    let note;
-    if (!unlocked) note = el('span.bve-lock', `🔒 ${machineUnlockText(type)}`);
-    else if (short > 0) note = el('span.bve-need', `Need ${short} more gold`);
-    else note = el('span.bve-hint', 'Drops onto this pad');
-    const btn = el('button.bv-btn.gold', {
-      dataset: { test: `pad-buy-${type}` }, disabled: !unlocked || short > 0,
-      onclick: (ev) => {
-        const r = ctx.actions.buyAndPlace(type, pad);
-        if (!r.ok) { ctx.ui.toast(r.reason || 'Cannot buy', 'bad'); return; }
-        spendFloat(ctx, ev.currentTarget, def.cost);
-        ctx.ui.toast(`${def.name} bought — installing on ${padName(pad)}`, 'good');
-        panel.close();
-      },
-    }, unlocked ? 'Buy & place' : 'Locked', unlocked ? el('span.bve-btn-cost', `${def.cost}g`) : null);
-    return el(`div.bvm-row${unlocked ? '' : '.locked'}`,
-      machineArt(type, { locked: !unlocked, width: 112 }),
-      el('div',
-        el('div.nm', def.name),
-        el('div.sub', el('b', num.dmg(e.damage)), ' dmg every ', el('b', num.cycle(e.cycle)), ' · ', el('b', num.dps(e.dps)), ' dmg/s')),
-      el('div.act', btn, note));
+    main.appendChild(el('div.bvm-sec', 'Choose a machine for this pad'));
+    main.appendChild(el('button.bv-btn.good', { dataset: { test: `pad-open-workshop-${pad}` }, style: { fontSize: '15px', padding: '8px 16px' },
+      onclick: () => ctx.workshop?.open?.(null, { pad }) }, `⚙ Open the Machine Workshop for ${padName(pad)}`));
   }
 
   function updatePanelLive(force = false) {
@@ -782,7 +740,7 @@ export function create(ctx) {
     let text, cls;
     if (rec.deploy >= 0) { text = 'Installing…'; cls = 'idle'; }
     else if (rec.active && rec.boost > 0) { text = `Tuned up! Running ${Math.round(TUNEUP.speed * 100)}% faster — ${Math.ceil(rec.boost)} s left`; cls = 'on'; }
-    else if (rec.active) { text = `Working — strikes every ${num.cycle(machineStats(rec.machine.type, rec.machine.level).cycle / machineMods(ctx).speed)}${rec.boostCd <= 0 ? ' · give it a whack for a burst' : ''}`; cls = 'on'; }
+    else if (rec.active) { text = `Working — strikes every ${num.cycle(machineNumbers(ctx, rec.machine, { aura: resonatorAura() }).cycle)}${rec.boostCd <= 0 ? ' · give it a whack for a burst' : ''}`; cls = 'on'; }
     else if (state.rock.phase !== 'intact') { text = 'Idle — rock broken, waiting for the next layer'; cls = 'idle'; }
     else { text = 'Idle — the next layer is rising'; cls = 'idle'; }
     if (force || pl.text.textContent !== text) {

@@ -22,7 +22,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   normalizeData, layerDef, depthOf, computeMods, bestLoadout, planUpgrade, planMachine, duplicateCards, cardSellValue,
-  cardUpgradeCost, machineStats, machineUnlocked, playerDps, machineDps, totalDps, weakProb, DEFAULT_PLAYER, mulberry32,
+  cardUpgradeCost, machineStats, typeStats, machineUnlocked, playerDps, machineDps, totalDps, weakProb, DEFAULT_PLAYER, mulberry32,
   quantile, fmtTime,
 } from './lib/model.mjs';
 
@@ -122,6 +122,7 @@ function standPoints(D) {
     chest: { x: L.chestPos.x, z: L.chestPos.z + 1.8 },
     forge: { x: L.forge.x - f.x * 1.8, z: L.forge.z - f.z * 1.8 },
     shop: { x: L.shop.x - s.x * 1.8, z: L.shop.z - s.z * 1.8 },
+    workshop: { x: (L.workshop || L.shop).x * 0.85, z: (L.workshop || L.shop).z * 0.85 },   // beta: machines level at the Workshop
   };
   L.pads.forEach((p, i) => { const u = unit(p); pts[`pad${i}`] = { x: p.x + u.x * 1.8, z: p.z + u.z * 1.8 }; });
   return pts;
@@ -132,7 +133,7 @@ function simulate(D, P, S, seed) {
   const rng = mulberry32(seed);
   const PTS = standPoints(D);
   const walkTime = (a, b) => (Math.hypot(PTS[a].x - PTS[b].x, PTS[a].z - PTS[b].z) * 1.12) / P.walkSpeed;
-  const st = { gold: 0, shards: 0, cards: [], equipped: [], machines: [], stock: [], nextUid: 1, tier: 1, layer: 0, phase: 'intact', hp: 0, maxHp: 0 };
+  const st = { gold: 0, shards: 0, cards: [], equipped: [], machines: [], stock: [], levels: {}, nextUid: 1, tier: 1, layer: 0, phase: 'intact', hp: 0, maxHp: 0 };
   let L = layerDef(D, 1, 0);
   st.hp = st.maxHp = L.hp;
   const M = {};
@@ -295,7 +296,7 @@ function simulate(D, P, S, seed) {
   function placeStock(pad) {
     const type = st.stock.shift();
     if (!type || pad == null) return;
-    st.machines.push({ uid: st.nextUid++, type, level: 1, pad, timer: 0.55, deployUntil: t + 0.95 });
+    st.machines.push({ uid: st.nextUid++, type, level: 1, tl: st.levels[type] || 1, pad, timer: 0.55, deployUntil: t + 0.95 });
     stamp('firstMachinePlaced', t);
     stamp(`bought_${type}`, t);
     refreshMods();
@@ -319,7 +320,7 @@ function simulate(D, P, S, seed) {
   }
   function machineLoop() {
     const used = new Set(st.machines.map((m) => m.pad));
-    const plan = planMachine(D, { machines: st.machines, tier: st.tier, layer: st.layer, mods, freePads: D.LAYOUT.pads.filter((p) => !p.cost).length - used.size, maxCost: st.gold });
+    const plan = planMachine(D, { machines: st.machines, tier: st.tier, layer: st.layer, mods, freePads: D.LAYOUT.pads.filter((p) => !p.cost).length - used.size, maxCost: st.gold, typeLevels: st.levels });
     if (!plan) return void sched(0, () => { equipBestStep(); backToRock(); });
     if (plan.kind === 'buy') {
       const pad = nearestPad();
@@ -327,9 +328,13 @@ function simulate(D, P, S, seed) {
         if (st.gold < plan.cost || st.machines.some((m) => m.pad === pad)) return;
         st.gold -= plan.cost; st.stock.push(plan.type); stamp('firstMachineBought', t); placeStock(pad);
       }, 'pad buy');
-    } else {
-      const m = st.machines.find((x) => x.uid === plan.uid);
-      sched(goTo(`pad${m.pad}`) + P.menuOpenSec + P.clickSec, () => { if (st.gold >= plan.cost && m.level < D.MAX_MACHINE_LEVEL) { st.gold -= plan.cost; m.level++; } }, 'pad upgrade');
+    } else if (plan.kind === 'level') {
+      // beta: one level per machine TYPE, bought at the Machine Workshop (K works anywhere, so no walk)
+      sched(P.menuOpenSec + P.clickSec, () => {
+        if (st.gold < plan.cost || (st.levels[plan.type] || 1) >= plan.to) return;
+        st.gold -= plan.cost; st.levels[plan.type] = plan.to;
+        for (const m of st.machines) if (m.type === plan.type) m.tl = plan.to;
+      }, 'workshop level');
     }
     sched(0, machineLoop);
   }
@@ -356,7 +361,7 @@ function simulate(D, P, S, seed) {
     if (damageable) {
       for (const m of st.machines) {
         if (t < m.deployUntil) continue;
-        const ms = machineStats(D, m.type, m.level);
+        const ms = m.tl ? typeStats(D, m.type, m.tl) : machineStats(D, m.type, m.level);
         m.timer += dt / (ms.cycle / mods.machineSpeed);
         while (m.timer >= 1 && st.phase === 'intact') { m.timer -= 1; deal(ms.damage * mods.machineDamage, 'machine'); }
       }

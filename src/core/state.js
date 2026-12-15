@@ -32,6 +32,8 @@ export function freshState() {
     equipped: new Array(EQUIP_SLOTS).fill(null),
     machines: [],
     machineStock: [],
+    machineLevels: {},      // Machine Workshop: one level per machine TYPE (1–50), e.g. { piston: 12 }
+    machineParts: {},       // Machine Parts: type → socketed card uid (cards with an auto-miner effect)
     nextUid: 1,
     rock: { tier: 1, layer: 0, hp: L.hp, maxHp: L.hp, phase: 'intact' },
     chest: null,

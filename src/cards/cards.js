@@ -13,7 +13,7 @@ import { computeModifiers, modifierLines, describeModifiers } from './effects.js
 import { cardElement, configureCardArt, richTextNodes, setVars, RARITY_STYLE } from './cardArt.js';
 import { diffWords } from './textDiff.js';
 import { el, injectStyle, fmt } from '../ui/dom.js';
-import { CARDS, EQUIP_SLOTS, MAX_CARD_LEVEL, PLAYER, cardText, cardUpgradeCost } from '../core/data.js';
+import { CARDS, EQUIP_SLOTS, MAX_CARD_LEVEL, PLAYER, cardText, cardUpgradeCost, MACHINES, PART_ONLY_CARDS } from '../core/data.js';
 
 const RARITY_RANK = { common: 0, rare: 1, epic: 2, legendary: 3 };
 const TONE_ICON = { player: '⚒', machine: '⚙', loot: '◆' };
@@ -297,8 +297,13 @@ export function create(ctx) {
       const pips = '◆'.repeat(c.level) + '◇'.repeat(MAX_CARD_LEVEL - c.level);
       const row = el(`div.bv-copy${slot !== -1 ? '.eq' : ''}`, el('span.pp', pips),
         el('span.lvl', slot !== -1 ? `Slot ${slot + 1}` : `Lv ${c.level}`));
+      const sock = ctx.actions.socketOf?.(c.uid);
       if (slot !== -1) {
         row.appendChild(el('button.bv-btn.bad', { 'data-test': `unequip-${c.uid}`, onclick: () => unequip(c.uid) }, 'Unequip'));
+      } else if (sock) {
+        row.appendChild(el('button.bv-btn', { 'data-test': `part-${c.uid}`, onclick: () => ctx.workshop?.open?.(sock) }, `⚙ In your ${MACHINES[sock]?.name || sock}s`));
+      } else if (PART_ONLY_CARDS.includes(c.id)) {
+        row.appendChild(el('button.bv-btn', { 'data-test': `part-${c.uid}`, onclick: () => ctx.workshop?.open?.('overview') }, '⚙ Machine Part — Workshop'));
       } else {
         row.appendChild(el('button.bv-btn.good', { 'data-test': `equip-${c.uid}`, onclick: () => equip(c.uid) }, 'Equip'));
       }

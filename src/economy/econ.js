@@ -5,6 +5,7 @@
 import { el, injectStyle } from '../ui/dom.js';
 import {
   CARDS, MACHINES, LAYOUT, MAX_MACHINE_LEVEL, machineStats, layerDef, padBuilt, machineSkillMods,
+  machineTypeLevel, machineTypeStats, partEffect, MACHINE_MAX_LEVEL, machineStage,
 } from '../core/data.js';
 
 // ----------------------------------------------------------------------------- numbers
@@ -19,14 +20,33 @@ export function machineMods(ctx) {
   return { speed, damage };
 }
 
-/** Stats for a machine type/level with the equipped Overclock / Foreman (etc.) applied. */
-export function effectiveStats(ctx, type, level, mods = machineMods(ctx)) {
-  const base = machineStats(type, level);
-  const sk = machineSkillMods(ctx.state, type);       // Machine Workshop (gem skill tree)
-  const dmgMult = mods.damage * (1 + sk.damage), speed = mods.speed * (1 + sk.speed);
+/** A machine TYPE's real numbers at a type level (default: its current one): stage stats × the in-stage level bonus ×
+ *  tier-up perks × its Machine Part × global modifiers (mine air, gear). Per-machine extras (crew on its pad, the
+ *  resonators' hum) come from machineNumbers. */
+export function effectiveStats(ctx, type, typeLevel = machineTypeLevel(ctx.state, type), mods = machineMods(ctx)) {
+  const base = machineTypeStats(type, typeLevel);
+  const sk = machineSkillMods(ctx.state, type);       // tier-up perks (Power / Tempo / Yield) + Mastery
+  const part = partEffect(ctx.state, type);           // Machine Part socket
+  const dmgMult = mods.damage * part.damage * (1 + sk.damage), speed = mods.speed * part.speed * (1 + sk.speed);
   const damage = base.damage * dmgMult;
   const cycle = base.cycle / speed;
-  return { base, damage, cycle, dps: damage / cycle, speed, dmgMult, skills: sk };
+  return { base, damage, cycle, dps: damage / cycle, speed, dmgMult, skills: sk, part, level: typeLevel, stage: base.stage };
+}
+/** One placed machine's full numbers: its type's effectiveStats × the crew Miner on its pad × the resonators' hum
+ *  (resonators don't hum for themselves) × an active tune-up. Everything the HUD, Workshop and offline income show. */
+export function machineNumbers(ctx, m, { aura = ctx.machines?.resonatorAura?.() || 0, boost = 0 } = {}) {
+  const e = effectiveStats(ctx, m.type);
+  const crew = 1 + (ctx.actions?.crewBonus?.('pad', m.pad) || 0);
+  const hum = m.type === 'resonator' ? 1 : 1 + aura;
+  const tune = boost > 0 ? 1 + 0.5 : 1;
+  const damage = e.damage * crew * hum;
+  const cycle = e.cycle / tune;
+  return { ...e, damage, cycle, dps: damage / cycle, crew: crew - 1, hum: hum - 1 };
+}
+/** "Lv 23" + stage pips. */
+export function typeLevelTag(level) {
+  const st = machineStage(level);
+  return el('span.bve-lvl', `Lv ${level} `, el('i', '◆'.repeat(st) + '◇'.repeat(Math.max(0, MAX_MACHINE_LEVEL - st))));
 }
 
 /** Equipped cards that change auto-miners: [{ card, name, glyph, speed, damage }]. */

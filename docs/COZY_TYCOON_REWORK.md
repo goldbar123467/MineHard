@@ -296,13 +296,27 @@ Levers in the code:
 
 **Save migration is the main risk.** Every phase needs a `state.version` bump and a migration: existing players keep their machines and gold, and get their stations already built.
 
-### Decisions for the owner before Phase 1
+### Decisions (owner, December 2026)
 
-1. **Levels per machine type** ("Piston Lv 23" for all pistons) **or per individual machine** (as today)? Recommendation: **per type**. It means one place, one number and no re-upgrading eight pads.
-2. **Machine cards** become a separate Machine Parts socket (recommended), or stay in the player's card slots?
-3. **The Deep:** keep it as an optional late station (recommended, it's built) or hide it until later?
-4. **Existing saves:** grandfather every station as built (recommended), or offer a fresh start with a reward?
-5. **Prestige** ("New Vein"): later, or never?
+1. Machine levels are **per type**.
+2. Machine cards move to a **Machine Parts** socket.
+3. **The Deep** becomes a late, optional station.
+4. **All existing saves are wiped** for the beta release (new save key, so no migration code is needed). The Save File loader refuses pre-beta saves.
+5. **Prestige / rebirth: yes.** Your **level rank is kept** through a rebirth. This is designed in Phase 5: a rebirth gives prestige currency at a +50–200% gain, and it keeps your account rank, stations and decor.
+
+### Phase 1 status: shipped in the beta
+
+- Per-type machine levels 1–50: gold ×1.10 per level, +6% damage per level within a stage.
+- Gem tier-ups at levels 10, 20, 30 and 40, each with a Power / Tempo / Yield perk pick. Mastery at level 50.
+- Machine Parts sockets.
+- The Workshop is the only machine hub, with tabs for the Overview (M), the Pickaxe and each machine type. The pad panel and Sell Counter now point to the Workshop, and Fleet folded into the Overview.
+- Shown DPS is complete: it includes crew, the resonator hum and parts.
+- Forced tour guidance:
+  - a "Do this now" banner
+  - the glowing button, with off-target clicks swallowed (Esc always works)
+  - Larry repeats the step if you idle
+  - new tour steps: buy at the Workshop, then level up your Pistons
+- The playtest bot and the balance simulator follow the new rules.
 
 ---
 

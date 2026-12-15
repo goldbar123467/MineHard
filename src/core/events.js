@@ -24,7 +24,9 @@
 //   shards:changed      { shards, delta }
 //   machine:bought      { type }
 //   machine:placed      { machine }
-//   machine:upgraded    { machine }
+//   machine:upgraded    { machine, typeLevel }   (each machine of a type that just levelled; visuals)
+//   machine:leveled     { type, level, tierUp, mastery, pick, staged }   (Machine Workshop: a TYPE went up a level)
+//   part:socketed       { type, uid }   (Machine Part socket changed)
 //   machine:strike      { machine, point, normal, amount }   an auto-miner dealt damage
 //   tier:complete       { tier }                             crystal core breached
 //   interact:focus      { id }                               the aimed-at interactable changed (id null = none) — emitted by agent 1
