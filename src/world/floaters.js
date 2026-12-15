@@ -17,6 +17,10 @@ const CSS = `
 .bv-fl.weak .n { font-size: 38px; }
 .bv-fl.crit { color: #ff8a52; text-shadow: 0 2px 0 #3a0e00, 0 0 3px #000, 0 0 20px rgba(255,110,40,0.8); }
 .bv-fl.crit .n { font-size: 44px; font-style: italic; }
+.bv-fl.tune { color: #ffc86a; text-shadow: 0 2px 0 #3a2200, 0 0 3px #000, 0 0 16px rgba(255,180,80,0.7); }
+.bv-fl.tune .n { font-size: 30px; }
+.bv-fl.tune.dim { color: #cfc6b6; text-shadow: 0 2px 0 #222, 0 0 3px #000; }
+.bv-fl.tune.dim .n { font-size: 22px; }
 .bv-fl.echo { color: #9fe0ff; text-shadow: 0 2px 0 #00243a, 0 0 3px #000, 0 0 16px rgba(110,200,255,0.7); }
 .bv-fl.echo .n { font-size: 26px; }
 .bv-fl.vein { color: var(--vein, #ff9cf5); text-shadow: 0 3px 0 rgba(0,0,0,0.9), 0 0 4px #000, 0 0 26px var(--vein, #ff9cf5); }

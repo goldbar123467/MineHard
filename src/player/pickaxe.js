@@ -447,6 +447,16 @@ export function create(ctx) {
     p.getLookDirection(dir);
     let r;
     const zone = ctx.zones?.current ?? 'mine';
+    // percussive maintenance: a machine between you and the rock takes the blow instead
+    if (zone === 'mine') {
+      let mh = null;
+      try { mh = ctx.machines?.pick?.(eye, dir, PLAYER.reach); } catch { mh = null; }
+      if (mh) {
+        let rh = null;
+        try { rh = ctx.rock?.raycast?.(eye, dir, PLAYER.reach); } catch { rh = null; }
+        if (!rh || rh.distance > mh.distance) { machineFeel(ctx.machines.whack(mh.uid, mh.point, dir), p); return; }
+      }
+    }
     try {
       if (zone === 'arena') r = ctx.arena?.playerAttack?.(eye, dir) || { hit: false };
       else r = ctx.combat.swingImpact(eye, dir) || { hit: false };
@@ -479,6 +489,19 @@ export function create(ctx) {
     const kp = clamp(0.016 * power, 0.01, 0.07);
     p.kick?.(-kp, (Math.random() - 0.5) * kp * 0.6, (Math.random() < 0.5 ? -1 : 1) * kp * 0.35);
     recoil.v += 5 + 3 * Math.min(power, 3);
+  }
+
+  /** Clanging a machine: a solid metal hit (short hit-stop, bright glint when it tunes up, a duller knock if not). */
+  function machineFeel(res, p) {
+    const tuned = res === 'tuned';
+    sw.hit = true; sw.power = tuned ? 1.3 : 0.8; sw.broke = false;
+    sw.hitstop = Math.min(tuned ? 0.06 : 0.04, (sw.total - sw.impactT) * 0.4);
+    sw.hsLeft = sw.hitstop;
+    vibrate = tuned ? 1 : 0.5;
+    p.shake?.(tuned ? 0.03 : 0.015, 0.14);
+    glint = tuned ? 0.8 : 0.25; glintColor.set('#ffc86a');
+    p.kick?.(-0.014, (Math.random() - 0.5) * 0.008, 0.006);
+    recoil.v += tuned ? 7 : 4;
   }
 
   /** Hit feel in The Deep: only the playerAttack result { hit, kills, damage, crit } — never the mine rock's state.

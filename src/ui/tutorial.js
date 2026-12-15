@@ -27,7 +27,7 @@ import {
   cardText, cardUpgradeCost, machineStats, machineUnlockText, LEVEL_VALUE_MULT, layerDef, FUSE_COUNT, FUSE_NEXT,
   PICKAXES, WEAPONS, GEMS, MONSTERS, ARENA, DEATH_PENALTY, POLISH, MARKET,
   TOWN, ORES, ROCK_ORE, ROCK_TYPES, ORE_ECON, ORE_MARKET, RAILS, DAY, REPUTATION, CLIENTS, CONTRACTS, CREW_ROLES, CREW_RARITY,
-  CREW_MAX_STARS, GACHA, MENTOR, MAX_MACHINE_LEVEL, SKILL_BRANCHES, GEM_POINTS, MINE_SERVICES, IDLE, LAYOUT,
+  CREW_MAX_STARS, GACHA, MENTOR, TUNEUP, MAX_MACHINE_LEVEL, SKILL_BRANCHES, GEM_POINTS, MINE_SERVICES, IDLE, LAYOUT,
 } from '../core/data.js';
 import { cardElement } from '../cards/cardArt.js';
 import { kbd } from './ui.js';
@@ -264,6 +264,7 @@ export function createTutorial(ctx) {
         el('div.bv-guide-fig', ...MACHINE_ORDER.map((t) => { const m = MACHINES[t]; const s = machineStats(t, 1); return stat(m.name, `${m.cost}g`, `${s.dps.toFixed(1)} damage/sec · ${machineUnlockText(t)}`); })),
         el('ul',
           el('li', 'Press ', kbd('E'), ' on a placed machine to ', el('b', 'upgrade'), ` it (${MAX_MACHINE_LEVEL} levels; you see the numbers first).`),
+          el('li', el('b', 'Percussive maintenance:'), ' give a working machine a whack with your pickaxe — it runs ', el('b', `${Math.round(TUNEUP.speed * 100)}% faster`), ` for ${TUNEUP.duration} s (each machine can be tuned again after ${TUNEUP.cooldown} s).`),
           el('li', 'More pads: ', el('b', 'build sites'), ' (stakes and rope around the rock) become new pads once you dig deep enough — press ', kbd('E'), ' on one.'),
           el('li', 'Machines keep earning while you’re away — about half speed, for up to ', el('b', `${IDLE.capHours} hours`), '. A card tells you what they made when you come back.'),
           el('li', el('b', 'Overclock'), ' makes machines cycle faster, ', el('b', 'Foreman'), ' makes them hit harder.'),
@@ -280,7 +281,7 @@ export function createTutorial(ctx) {
         el('ul',
           el('li', 'A raw gem is worth ', el('b', `${GEM_POINTS.raw} point`), ', a polished one ', el('b', `${GEM_POINTS.polished}`), ' — polishing pays off here too. Common gems buy the first tier, rare the second, epic the third.'),
           el('li', 'Own two third-tier skills of a machine to unlock its ', el('b', 'Mastery'), ' (a legendary gem) — each machine type gets its own special trick.'),
-          el('li', 'The blueprint on the bench glows when you can afford a skill.')),
+          el('li', 'The blueprint on the bench glows when you can afford a skill. Mastered machines wear a ', el('b', 'gold star'), ' and a gold ring on their pad.')),
         el('h3', 'Mine Services'),
         el('p', 'Sold at the Sell Counter. ', el('b', MINE_SERVICES.vent.name || 'Ventilation'), ' fans clear the dust your rock-breaking raises (thick dust slows machines down); ',
           el('b', MINE_SERVICES.light.name || 'Lighting'), ' strings warm bulbs across the cave and every hit finds a few more shards.'),

@@ -6,6 +6,9 @@
 //   ctx.machines.totalDps()      → summed effective dmg/s of every installed machine (for the HUD)
 //   ctx.machines.activeDps()     → same, counting only machines hitting the rock right now
 //   ctx.machines.effectiveStats(type, level) → { damage, cycle, dps, base, speed, dmgMult }
+//   ctx.machines.pick(eye, dir, reach)  → { uid, distance, point } nearest machine body the ray hits, or null
+//   ctx.machines.whack(uid, point, dir) percussive maintenance (the pickaxe calls it): +TUNEUP.speed for
+//                                  TUNEUP.duration s, then a cooldown; the machine wobbles either way. → 'tuned' | 'cooldown'
 //
 // For each state.machines entry this module creates a model via ctx.machineModels.create(type, level), puts it on its
 // pad facing the rock (rotation.y = atan2(-x, -z); model front = +Z), runs a cycle timer (cycle / mods.machineSpeed)
@@ -19,7 +22,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { el, injectStyle } from '../ui/dom.js';
 import {
   LAYOUT, MACHINES, MACHINE_ORDER, machineStats, machineUpgradeCost, machineUnlocked, machineUnlockText, layerDef,
-  padBuilt, padBuildable, machinePerk, machineSkillMods,
+  padBuilt, padBuildable, machinePerk, machineSkillMods, TUNEUP, skillOwned, SKILL_MASTERY,
 } from '../core/data.js';
 import {
   injectEconStyle, effectiveStats, machineMods, statTable, bonusLine, machineArt, padMap, padName, levelPips, num,
@@ -115,6 +118,7 @@ export function create(ctx) {
     const model = makeModel(machine.type, machine.level);
     const o = model.object3D;
     o.position.set(p.x, animate ? DROP_HEIGHT : 0, p.z);
+    o.rotation.order = 'YXZ'; // x / z = tilt in the machine's own frame (whack wobble), y = facing the rock
     o.rotation.y = padFacing(p);
     o.userData.machineUid = machine.uid;
     ctx.scene.add(o);
@@ -127,13 +131,16 @@ export function create(ctx) {
       deploy: animate ? 0 : -1, landed: !animate, pop: 0,
       aimT: 0, target: new THREE.Vector3(), normal: new THREE.Vector3(0, 0, 1),
       active: false, idleSent: null,
+      boost: 0, boostCd: 0, wob: { x: 0, z: 0, vx: 0, vz: 0 }, sparkT: 0,
     };
     live.set(machine.uid, rec);
     aim(rec);
+    syncHalo(rec);
     return rec;
   }
 
   function despawn(rec) {
+    if (rec.halo) { ctx.scene.remove(rec.halo.group); rec.halo = null; }
     ctx.scene.remove(rec.model.object3D);
     if (rec.collider) { try { ctx.removeCollider?.(rec.collider); } catch { rec.collider.enabled = false; } }
     rec.model.dispose?.();
@@ -341,7 +348,10 @@ export function create(ctx) {
       const active = canHit && !deploying;
       const st = machineStats(m.type, m.level);
       const sk = machineSkillMods(state, m.type);          // Machine Workshop skills for this type
-      const cycle = st.cycle / mods.speed / (1 + sk.speed);
+      // percussive maintenance: a whacked machine runs faster for a while
+      if (rec.boost > 0) rec.boost = Math.max(0, rec.boost - dt);
+      if (rec.boostCd > 0) rec.boostCd = Math.max(0, rec.boostCd - dt);
+      const cycle = st.cycle / mods.speed / (1 + sk.speed) / (rec.boost > 0 ? 1 + TUNEUP.speed : 1);
       // Mastery: Hot Bit (drill) — damage climbs while it cuts without a break
       if (sk.mastery?.heat) rec.heat = active ? Math.min(sk.mastery.heatMax, (rec.heat || 0) + sk.mastery.heat * dt) : 0;
       // Mastery: Aftershock (piston) — the echo of the last blow lands a moment later
@@ -397,9 +407,143 @@ export function create(ctx) {
       try {
         rec.model.update?.(dt, { progress: rec.t, active, target: rec.target, normal: rec.normal, cycle, level: m.level });
       } catch (err) { logModelError(err); }
+      wobble(rec, dt);
+      updateHalo(rec, dt);
     }
     updateBeacons(dt);
     updatePanelLive();
+  }
+
+  // ------------------------------------------------------------------------- mastery halo
+  // A machine type with its Workshop Mastery wears it: a slow gold rune ring on its pad and a little gold star
+  // turning above it (shared geometry/materials; unlit, so bloom picks it up).
+  let haloKit = null;
+  function getHaloKit() {
+    if (haloKit) return haloKit;
+    const R = LAYOUT.padRadius || 1.15;
+    const arcs = [];
+    const N = 16;
+    for (let k = 0; k < N; k++) arcs.push(new THREE.RingGeometry(R * 1.1, R * 1.18, 4, 1, (k / N) * Math.PI * 2, (Math.PI * 2 / N) * 0.62));
+    const ringGeo = mergeGeometries(arcs); arcs.forEach((a) => a.dispose());
+    const inner = new THREE.RingGeometry(R * 1.23, R * 1.25, 48);
+    const shape = new THREE.Shape();
+    for (let i = 0; i < 10; i++) {
+      const a = Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 0.06 : 0.15;
+      if (i === 0) shape.moveTo(Math.cos(a) * r, Math.sin(a) * r); else shape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    shape.closePath();
+    const starGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.04, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.01, bevelSegments: 1 });
+    starGeo.center();
+    const ringMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffc24a').multiplyScalar(1.6), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+    const starMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd36a').multiplyScalar(2.2), toneMapped: false });
+    haloKit = { ringGeo, inner, starGeo, ringMat, starMat };
+    return haloKit;
+  }
+  function syncHalo(rec) {
+    const on = !!SKILL_MASTERY[rec.type] && skillOwned(state, rec.type, 'mastery');
+    if (!on === !rec.halo) return;
+    if (!on) { ctx.scene.remove(rec.halo.group); rec.halo = null; return; }
+    const K = getHaloKit();
+    const p = LAYOUT.pads[rec.pad];
+    const g = new THREE.Group(); g.name = `mastery-halo-${rec.pad}`;
+    g.position.set(p.x, 0, p.z);
+    const ring = new THREE.Mesh(K.ringGeo, K.ringMat); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.15; ring.renderOrder = 5;
+    const inner = new THREE.Mesh(K.inner, K.ringMat); inner.rotation.x = -Math.PI / 2; inner.position.y = 0.15; inner.renderOrder = 5;
+    const star = new THREE.Mesh(K.starGeo, K.starMat);
+    star.position.y = (STAR_Y[rec.type] || 2.2);
+    g.add(ring, inner, star);
+    ctx.scene.add(g);
+    rec.halo = { group: g, ring, star, flash: 1 };
+  }
+  const STAR_Y = { piston: 2.35, drill: 2.0, laser: 2.2, crusher: 2.1, sifter: 1.9, resonator: 2.3 };
+  function updateHalo(rec, dt) {
+    const h = rec.halo;
+    if (!h) return;
+    h.flash = Math.max(0, h.flash - dt * 0.8);
+    h.ring.rotation.z += dt * 0.35;
+    h.star.rotation.y += dt * (1.2 + h.flash * 8);
+    h.star.position.y = (STAR_Y[rec.type] || 2.2) + Math.sin(clock * 1.8 + rec.pad) * 0.06 + h.flash * 0.4;
+    h.star.scale.setScalar(1 + h.flash * 0.6);
+  }
+  events.on('skill:learned', ({ type, id }) => {
+    if (id !== 'mastery') return;
+    for (const rec of live.values()) if (rec.type === type) {
+      syncHalo(rec);
+      const p = LAYOUT.pads[rec.pad];
+      try { ctx.fx?.burst?.({ position: new THREE.Vector3(p.x, 1.6, p.z), normal: new THREE.Vector3(0, 1, 0), color: '#ffd36a', count: 40, speed: 4, size: 0.08, gravity: 4, life: 1.2, kind: 'glint' }); } catch { /* optional */ }
+    }
+  });
+
+  // ------------------------------------------------------------------------- percussive maintenance
+  const _o = new THREE.Vector3(), _d = new THREE.Vector3();
+  const BODY_H = 1.9;
+  /** Nearest machine body (an upright cylinder on its pad) that the ray hits within `reach`. */
+  function pick(eye, dir, reach = 3.4) {
+    let best = null;
+    for (const rec of live.values()) {
+      if (rec.deploy >= 0) continue;
+      const p = LAYOUT.pads[rec.pad];
+      const ox = eye.x - p.x, oz = eye.z - p.z;
+      const a = dir.x * dir.x + dir.z * dir.z;
+      if (a < 1e-6) continue;
+      const b = ox * dir.x + oz * dir.z, c = ox * ox + oz * oz - MACHINE_RADIUS * MACHINE_RADIUS;
+      const disc = b * b - a * c;
+      if (disc < 0) continue;
+      const tHit = (-b - Math.sqrt(disc)) / a;
+      if (tHit < 0 || tHit > reach) continue;
+      const y = eye.y + dir.y * tHit;
+      if (y < 0.05 || y > BODY_H) continue;
+      if (!best || tHit < best.distance) best = { uid: rec.machine.uid, distance: tHit, point: _o.copy(eye).addScaledVector(dir, tHit).clone() };
+    }
+    return best;
+  }
+  function whack(uid, point, dir) {
+    const rec = live.get(uid);
+    if (!rec) return null;
+    // wobble away from the blow, in the machine's own frame
+    const yaw = rec.model.object3D.rotation.y;
+    _d.set(dir.x, 0, dir.z).normalize().applyAxisAngle(_o.set(0, 1, 0), -yaw);
+    const tuned = rec.boostCd <= 0;
+    const kick = tuned ? 1.1 : 0.6;
+    rec.wob.vx += _d.z * kick; rec.wob.vz -= _d.x * kick;
+    const pos = point || new THREE.Vector3(LAYOUT.pads[rec.pad].x, 1.2, LAYOUT.pads[rec.pad].z);
+    try { ctx.fx?.burst?.({ position: pos, normal: _o.copy(dir).negate().clone(), color: tuned ? '#ffc86a' : '#c8c0b0', count: tuned ? 22 : 8, speed: 3.4, size: 0.05, gravity: 9, life: 0.5 }); } catch { /* optional */ }
+    if (tuned) {
+      rec.boost = TUNEUP.duration;
+      rec.boostCd = TUNEUP.cooldown;
+      rec.t = Math.max(rec.t, 0.6); // it jolts straight into its next stroke
+      const b = beacons[rec.pad]; if (b) b.flash = 0.6;
+      try { ctx.floaters?.show?.({ pos: pos.clone().setY(pos.y + 0.4), text: `+${Math.round(TUNEUP.speed * 100)}% speed`, label: 'Tuned up!', cls: 'tune', color: '#ffc86a', life: 1.5, rise: 60 }); } catch { /* optional */ }
+      events.emit('machine:tuned', { machine: rec.machine, duration: TUNEUP.duration });
+      try { ctx.audio?.play?.('clang', { pos }); } catch { /* optional */ }
+      return 'tuned';
+    }
+    try { ctx.floaters?.show?.({ pos: pos.clone().setY(pos.y + 0.3), text: `${Math.ceil(rec.boostCd)}s`, label: rec.boost > 0 ? 'Already humming' : 'Still ringing', cls: 'tune dim', life: 1.0, rise: 40 }); } catch { /* optional */ }
+    try { ctx.audio?.play?.('clonk', { pos }); } catch { /* optional */ }
+    return 'cooldown';
+  }
+  function wobble(rec, dt) {
+    const w = rec.wob;
+    if (!w.vx && !w.vz && !w.x && !w.z && rec.boost <= 0) return;
+    const h = Math.min(dt, 1 / 30) / 2;
+    for (let i = 0; i < 2; i++) {
+      w.vx += (-170 * w.x - 7 * w.vx) * h; w.x += w.vx * h;
+      w.vz += (-170 * w.z - 7 * w.vz) * h; w.z += w.vz * h;
+    }
+    // a tuned-up machine thrums: a tiny fast shiver on top
+    const thrum = rec.boost > 0 ? Math.sin(clock * 47 + rec.pad) * 0.004 * Math.min(1, rec.boost) : 0;
+    const o = rec.model.object3D;
+    o.rotation.x = w.x * 0.06 + thrum;
+    o.rotation.z = w.z * 0.06 - thrum * 0.6;
+    if (Math.abs(w.x) + Math.abs(w.z) + Math.abs(w.vx) + Math.abs(w.vz) < 1e-4) { w.x = w.z = w.vx = w.vz = 0; }
+    if (rec.boost > 0 && rec.active) {
+      rec.sparkT -= dt;
+      if (rec.sparkT <= 0) {
+        rec.sparkT = 0.45 + Math.random() * 0.3;
+        const p = LAYOUT.pads[rec.pad];
+        try { ctx.fx?.burst?.({ position: _o.set(p.x + (Math.random() - 0.5) * 0.6, 1.3 + Math.random() * 0.4, p.z + (Math.random() - 0.5) * 0.6).clone(), normal: _d.set(0, 1, 0).clone(), color: '#ffb347', count: 4, speed: 1.6, size: 0.04, gravity: 2, life: 0.6 }); } catch { /* optional */ }
+      }
+    } else if (rec.boost <= 0 && !w.vx && !w.vz) { o.rotation.x = 0; o.rotation.z = 0; }
   }
 
   /** A machine landed the final blow — tell the player (they may be in a menu or across the cavern). */
@@ -427,7 +571,7 @@ export function create(ctx) {
         uid: m.uid, type: m.type, name: MACHINES[m.type]?.name || m.type, level: m.level, pad: m.pad,
         damage: e.damage * hum, cycle: e.cycle, dps: e.dps * hum, hum: hum - 1, gem: e.base.gem || 0,
         active: !!rec?.active, deploying: !!rec && rec.deploy >= 0, progress: rec?.t ?? 0,
-        dealt: sessionDealt.get(m.uid) || 0,
+        dealt: sessionDealt.get(m.uid) || 0, boost: rec?.boost || 0, boostCd: rec?.boostCd || 0,
       };
     });
   }
@@ -626,7 +770,8 @@ export function create(ctx) {
     if (!rec) return;
     let text, cls;
     if (rec.deploy >= 0) { text = 'Installing…'; cls = 'idle'; }
-    else if (rec.active) { text = `Working — strikes every ${num.cycle(machineStats(rec.machine.type, rec.machine.level).cycle / machineMods(ctx).speed)}`; cls = 'on'; }
+    else if (rec.active && rec.boost > 0) { text = `Tuned up! Running ${Math.round(TUNEUP.speed * 100)}% faster — ${Math.ceil(rec.boost)} s left`; cls = 'on'; }
+    else if (rec.active) { text = `Working — strikes every ${num.cycle(machineStats(rec.machine.type, rec.machine.level).cycle / machineMods(ctx).speed)}${rec.boostCd <= 0 ? ' · give it a whack for a burst' : ''}`; cls = 'on'; }
     else if (state.rock.phase !== 'intact') { text = 'Idle — rock broken, waiting for the next layer'; cls = 'idle'; }
     else { text = 'Idle — the next layer is rising'; cls = 'idle'; }
     if (force || pl.text.textContent !== text) {
@@ -682,7 +827,7 @@ export function create(ctx) {
   events.on('rock:layerStart', () => { for (const rec of live.values()) rec.aimT = 0; });
 
   return {
-    start, update, openPad, list, totalDps, activeDps, resonatorAura,
+    start, update, openPad, list, totalDps, activeDps, resonatorAura, pick, whack,
     effectiveStats: (type, level) => effectiveStats(ctx, type, level),
     padPrompt,
   };

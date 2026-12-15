@@ -168,6 +168,23 @@ export function create(ctx) {
     noise(t + 2.05, 0.06, { gain: 0.1, filters: [{ type: 'lowpass', f: 520 }], dest: c });
     tone(t + 2.05, 0.08, { f: 210, f2: 120, gain: 0.08, dest: c });
   };
+  // percussive maintenance: a bright iron clang + the machine's thump (tuned) / a dull knock (still on cooldown)
+  S.clang = ({ pos } = {}) => {
+    const t = ac.currentTime, sp = spatial(pos, 0.1);
+    const c = chan({ gain: 0.9 * sp.gain, pan: sp.pan, rev: 0.22, echo: 0.12 });
+    const f0 = 330 * rand(0.95, 1.05);
+    noise(t, 0.03, { gain: 0.35, filters: [{ type: 'highpass', f: 1800 }], dest: c });
+    bell(t, f0, { ratios: [1, 2.42, 3.98, 5.6], gains: [1, 0.6, 0.35, 0.2], decay: 1.1, gain: 0.14, dest: c });
+    tone(t, 0.16, { f: 120, f2: 60, gain: 0.45, dest: c });
+    tone(t + 0.12, 0.5, { type: 'sawtooth', f: 90, f2: 140, gain: 0.05, lp: 600, dest: c }); // the motor revving up
+  };
+  S.clonk = ({ pos } = {}) => {
+    const t = ac.currentTime, sp = spatial(pos, 0.1);
+    const c = chan({ gain: 0.7 * sp.gain, pan: sp.pan, rev: 0.1 });
+    noise(t, 0.05, { gain: 0.25, filters: [{ type: 'bandpass', f: 700, q: 1.2 }], dest: c });
+    tone(t, 0.12, { f: 160, f2: 90, gain: 0.35, dest: c });
+    bell(t, 260 * rand(0.95, 1.05), { ratios: [1, 2.7], gains: [1, 0.3], decay: 0.25, gain: 0.05, dest: c });
+  };
   // idle twirl: a quick whoosh round the hand and a leathery catch
   S.twirl = () => {
     const t = ac.currentTime, p = rand(0.92, 1.08);

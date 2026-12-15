@@ -34,6 +34,9 @@ export const LAYOUT = {
   padRadius: 1.15,
 };
 
+/** Percussive maintenance: whack a working machine with your pickaxe → it runs faster for a while (per machine). */
+export const TUNEUP = { speed: 0.5, duration: 12, cooldown: 40 };
+
 export const PLAYER = {
   eyeHeight: 1.7,
   radius: 0.4,
