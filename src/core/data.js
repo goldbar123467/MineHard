@@ -327,24 +327,24 @@ export const MACHINES = {
   piston: {
     name: 'Piston Hammer', glyph: '⛏', cost: 60, unlockDepth: 0,
     blurb: 'A steam-driven ram that slams the rock on a steady beat.',
-    levels: [{ damage: 14, cycle: 2.2 }, { damage: 22, cycle: 2.0 }, { damage: 36, cycle: 1.7 }],
-    upgradeCost: [60, 140],
+    levels: [{ damage: 14, cycle: 2.2 }, { damage: 22, cycle: 2.0 }, { damage: 36, cycle: 1.7 }, { damage: 52, cycle: 1.55 }, { damage: 72, cycle: 1.4 }],
+    upgradeCost: [60, 140, 480, 1250],
   },
   drill: {
     name: 'Core Drill', glyph: '⟴', cost: 120, unlockDepth: 1,
     blurb: 'A spinning bit that grinds constantly into the stone.',
-    levels: [{ damage: 4, cycle: 0.3 }, { damage: 6, cycle: 0.27 }, { damage: 9, cycle: 0.25 }],
-    upgradeCost: [120, 260],
+    levels: [{ damage: 4, cycle: 0.3 }, { damage: 6, cycle: 0.27 }, { damage: 9, cycle: 0.25 }, { damage: 13, cycle: 0.23 }, { damage: 18, cycle: 0.21 }],
+    upgradeCost: [120, 260, 800, 2000],
   },
   laser: {
     name: 'Laser Cutter', glyph: '⌁', cost: 350, unlockDepth: 3,
     blurb: 'A focused beam that slices through anything, continuously.',
-    levels: [{ damage: 3, cycle: 0.12 }, { damage: 5, cycle: 0.11 }, { damage: 8, cycle: 0.1 }],
-    upgradeCost: [350, 700],
+    levels: [{ damage: 3, cycle: 0.12 }, { damage: 5, cycle: 0.11 }, { damage: 8, cycle: 0.1 }, { damage: 12, cycle: 0.095 }, { damage: 17, cycle: 0.09 }],
+    upgradeCost: [350, 700, 2000, 4800],
   },
 };
 export const MACHINE_ORDER = ['piston', 'drill', 'laser'];
-export const MAX_MACHINE_LEVEL = 3;
+export const MAX_MACHINE_LEVEL = 5;   // levels 4–5 are a mid/late-game gold sink; their Blender parts (lv4/lv5) show up on the models
 
 export function machineStats(type, level) {
   const l = MACHINES[type].levels[level - 1];
