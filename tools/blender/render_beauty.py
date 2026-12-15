@@ -17,6 +17,7 @@ if '--size' in argv:
     size = int(argv[argv.index('--size') + 1]); del argv[argv.index('--size'):argv.index('--size') + 2]
 if '--samples' in argv:
     samples = int(argv[argv.index('--samples') + 1]); del argv[argv.index('--samples'):argv.index('--samples') + 2]
+SPREAD = '--spread' in argv     # lay an articulated model's joints out side by side (e.g. pickaxe_charms)
 BACK = '--back' in argv          # view from the back-left instead (writes <name>_back.png)
 names = [a for a in argv if not a.startswith('-')]
 TINT = {'Emissive_Gem': (0.62, 0.32, 1.0), 'Ore': (0.85, 0.45, 0.2), 'Capsule_Shell': (0.72, 0.36, 1.0), 'Crew_Accent': (0.25, 0.6, 1.0)}
@@ -82,6 +83,12 @@ def render(name):
                         b.inputs['Base Color'].default_value = (*c, 1)
                         if 'Emission Color' in b.inputs and k.startswith('Emissive'):
                             b.inputs['Emission Color'].default_value = (*c, 1)
+    if SPREAD:
+        roots = [o for o in sc.objects if o.parent is None]
+        kids = [c for r in roots for c in r.children if c.type == 'MESH']
+        for i, k in enumerate(kids):
+            k.location.x += (i - (len(kids) - 1) / 2) * 0.045
+    bpy.context.view_layer.update()
     lo = Vector((1e9,) * 3); hi = Vector((-1e9,) * 3)
     for o in objs:
         for c in o.bound_box:

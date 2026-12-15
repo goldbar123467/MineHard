@@ -69,7 +69,7 @@ export function create(ctx) {
     group.visible = false;
     if (kind === 'faded') events.emit('seam:faded', {});
     seam = null;
-    next = SEAM.every * (0.8 + Math.random() * 0.5) / (pickSkillMods(state).mastery?.seamRate || 1);   // Seam Sense
+    next = SEAM.every * (0.8 + Math.random() * 0.5) / ((pickSkillMods(state).mastery?.seamRate || 1) * (pickSkillMods(state).seamRate || 1));   // Seam Sense + Firefly Lantern
   }
 
   events.on('rock:hit', (e) => {

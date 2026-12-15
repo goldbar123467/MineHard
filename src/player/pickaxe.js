@@ -180,6 +180,82 @@ export function create(ctx) {
   echoRing.visible = false;
   extras.add(echoRing);
 
+  // the worn pickaxe charm (pickaxe_charms.glb, one joint per charm): tied to a little brass collar on the haft just
+  // under the head, it hangs on a pendulum simulated in WORLD space (gravity scaled like the viewmodel), so swings,
+  // turning, walking, the inspect flip and idle twirls all set it swinging. The bell jingles when it's jolted.
+  const CHARM_AT = new THREE.Vector3(0.043, 0.7, 0.0);   // extras space (butt → head along +Y), just under the head
+  const CHARM_SCALE = 2.2;                               // the GLB is authored life-size; a bit chunkier reads in hand
+  const CHARM_LEN = 0.045 * CHARM_SCALE;                 // pivot → the charm's centre of mass (pickaxe space)
+  const charmG = new THREE.Group(); charmG.name = 'charm'; charmG.position.copy(CHARM_AT); charmG.visible = false;
+  const charmCollar = new THREE.Mesh(new THREE.TorusGeometry(0.0385, 0.0055, 6, 20), M.brass);
+  charmCollar.rotation.x = Math.PI / 2; charmCollar.position.set(0, CHARM_AT.y, 0); charmCollar.visible = false;
+  extras.add(charmG, charmCollar);
+  const cs = { lib: null, id: null, obj: null, init: false, p: new THREE.Vector3(), v: new THREE.Vector3(), prevA: new THREE.Vector3(),
+    spin: 0, spinV: 0, jingle: 0 };
+  const cA = new THREE.Vector3(), cAi = new THREE.Vector3(), cD = new THREE.Vector3(), cS = new THREE.Vector3(), cQ = new THREE.Quaternion(), cQ2 = new THREE.Quaternion();
+  const DOWN = new THREE.Vector3(0, -1, 0), UPY = new THREE.Vector3(0, 1, 0);
+  function syncCharm() {
+    const want = state.charms?.worn || null;
+    if (want === cs.id && (cs.obj || !want)) return;
+    if (cs.obj) { charmG.remove(cs.obj); cs.obj = null; }
+    cs.id = want; cs.init = false;
+    charmG.visible = charmCollar.visible = !!want;
+    if (!want) return;
+    const attach = () => {
+      const src = cs.lib?.getObjectByName(want);
+      if (!src || cs.id !== want || cs.obj) return;
+      const o = src.clone(true);
+      o.position.set(0, 0, 0);
+      o.scale.setScalar(CHARM_SCALE);
+      prepare(o);
+      cs.obj = o; charmG.add(o);
+    };
+    if (cs.lib) attach();
+    else ctx.assets?.model?.('pickaxe_charms')?.then?.((m) => { if (m) { cs.lib = m; attach(); } })?.catch?.(() => {});
+  }
+  function updateCharm(dt) {
+    if (!cs.obj || !extras.visible || !root.visible) { cs.init = false; return; }
+    charmG.updateWorldMatrix(true, false);
+    cA.setFromMatrixPosition(charmG.matrixWorld);
+    const ws = cS.setFromMatrixScale(charmG.matrixWorld).y;
+    const L = CHARM_LEN * ws;
+    if (!cs.init || cA.distanceTo(cs.prevA) > 0.5) { cs.p.copy(cA); cs.p.y -= L; cs.v.set(0, 0, 0); cs.prevA.copy(cA); cs.init = true; }
+    const n = 3, h = Math.min(dt, 0.05) / n;
+    let jolt = 0;
+    for (let i = 1; i <= n; i++) {
+      cAi.lerpVectors(cs.prevA, cA, i / n);
+      cs.v.y -= 9.8 * ws * h;
+      cs.v.multiplyScalar(Math.exp(-2.2 * h));        // air drag + a little friction at the knot
+      cs.p.addScaledVector(cs.v, h);
+      cD.subVectors(cs.p, cAi);
+      const d = cD.length() || 1e-6;
+      cD.multiplyScalar(1 / d);
+      cs.p.copy(cAi).addScaledVector(cD, L);
+      const radial = cs.v.dot(cD);
+      jolt = Math.max(jolt, Math.abs(radial));
+      cs.v.addScaledVector(cD, -radial);
+    }
+    cs.prevA.copy(cA);
+    // point the charm's −Y down the cord, expressed in the collar's (extras') frame
+    cD.subVectors(cs.p, cA).normalize();
+    charmG.parent.getWorldQuaternion(cQ).invert();
+    cD.applyQuaternion(cQ);
+    cQ2.setFromUnitVectors(DOWN, cD);
+    // a lazy twist about the cord, kicked by how fast it swings
+    const sp = cs.v.length() / Math.max(ws, 1e-3);
+    cs.spinV += (sp * 0.6 - cs.spin * 4) * dt;
+    cs.spinV *= Math.exp(-1.5 * dt);
+    cs.spin += cs.spinV * dt;
+    charmG.quaternion.copy(cQ2).multiply(cQ.setFromAxisAngle(UPY, cs.spin));
+    cs.jingle -= dt;
+    if (cs.id === 'bell' && cs.jingle <= 0 && (sp > 1.6 || jolt / Math.max(ws, 1e-3) > 0.9)) {
+      cs.jingle = 0.32;
+      try { ctx.audio?.play?.('catBell'); } catch { /* optional */ }
+    }
+  }
+  events.on('charm:worn', syncCharm);
+  events.on('save:loaded', syncCharm);
+
   // swing trail ribbon (additive, fades) — tip path in root space
   const TRAIL_N = 24;
   const trailPos = new Float32Array(TRAIL_N * 2 * 3);
@@ -760,9 +836,11 @@ export function create(ctx) {
     }
 
     updateTrail(dt);
+    updateCharm(dt);
   }
 
   syncHeld(true);
+  syncCharm();
 
   return {
     swing, update,

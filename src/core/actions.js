@@ -7,7 +7,7 @@ import {
   PICKAXES, WEAPONS, UNARMED, GEMS, POLISH, DEATH_PENALTY, gearSellValue,
   CREW, CREW_ROLES, CREW_RARITY, CREW_MAX_STARS, crewPerk,
   cardSellValue, cardUpgradeCost, machineUpgradeCost, machineUnlocked, machineUnlockText, padBuilt, padBuildable,
-  GEM_POINTS, gemsOfRarity, skillOwned, skillAvailable, skillCost,
+  GEM_POINTS, gemsOfRarity, skillOwned, skillAvailable, skillCost, CHARMS,
 } from './data.js';
 
 export function createActions(ctx) {
@@ -258,6 +258,31 @@ export function createActions(ctx) {
         }
       }
       return need <= 0 ? take : null;
+    },
+    // ------------------------------------------------------------------ pickaxe charms (Workshop → Pickaxe)
+    /** Buy a charm with gem points (raw first) and wear it. */
+    buyCharm(id) {
+      const c = CHARMS.find((x) => x.id === id);
+      if (!c) return { ok: false, reason: 'Unknown charm' };
+      const st = state.charms || (state.charms = { owned: [], worn: null });
+      if (st.owned.includes(id)) return api.wearCharm(id);
+      if (api.gemPoints(c.cost.rarity) < c.cost.n) return { ok: false, reason: `Needs ${c.cost.n} ${c.cost.rarity} gem points (have ${api.gemPoints(c.cost.rarity)})` };
+      const pay = api.gemPayment(c.cost);
+      if (!pay) return { ok: false, reason: 'Not enough gems' };
+      const r = api.takeGems(pay);
+      if (!r.ok) return r;
+      st.owned.push(id);
+      events.emit('charm:bought', { id, paid: pay });
+      return api.wearCharm(id);
+    },
+    /** Wear an owned charm (or null to take it off). */
+    wearCharm(id) {
+      const st = state.charms || (state.charms = { owned: [], worn: null });
+      if (id && !st.owned.includes(id)) return { ok: false, reason: 'Not owned' };
+      st.worn = id || null;
+      events.emit('charm:worn', { id: st.worn });
+      save();
+      return { ok: true };
     },
     canBuySkill(type, id) {
       if (!MACHINES[type] && type !== 'pickaxe') return { ok: false, reason: 'Unknown machine' };

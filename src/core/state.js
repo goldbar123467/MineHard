@@ -66,6 +66,7 @@ export function freshState() {
     cat: { purr: 0, cd: 0, pets: 0 },
     holiday: { lastGift: '', gifts: 0 },
     townsfolk: { fed: 0, buns: 0, pebbleCd: 0, pebbles: 0 },   // Mabel's buns (Well Fed s left) + the kids' lucky pebbles
+    charms: { owned: [], worn: null },   // pickaxe charms bought in the Machine Workshop (CHARMS) + the one worn
     journal: { counts: {}, claimed: {}, seen: {} }, // Mining Journal milestones (src/ui/journal.js)
     decor: { owned: {} },                    // Mine Decor pieces bought (src/world/decor.js)     // the winter tree's daily gift (real local date)        // Biscuit the mine cat: purr buff seconds left, cooldown, times petted
   };

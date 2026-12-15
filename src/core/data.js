@@ -477,15 +477,30 @@ export const PICK_SKILLS = {
 };
 export const PICK_MASTERY = { name: 'Seam Sense', text: 'rich seams open 40% more often and pay double', seamRate: 1 / 0.6, seamPay: 2 };
 export const SKILL_TYPES = ['pickaxe', ...['piston', 'drill', 'laser', 'crusher', 'sifter', 'resonator', 'magnet', 'blaster']];
+/** Pickaxe charms (Machine Workshop → Pickaxe): bought once with gem points, one worn at a time; it dangles under the
+ *  pick head (src/player/pickaxe.js) and gives a small perk while worn. Model: pickaxe_charms.glb (joint = id). */
+export const CHARMS = [
+  { id: 'horseshoe', name: 'Lucky Horseshoe', text: '+3% critical hit chance', cost: { rarity: 'common', n: 6 }, critChance: 0.03 },
+  { id: 'bell', name: "Biscuit's Bell", text: '+8% ore shards from your swings — and it jingles', cost: { rarity: 'common', n: 12 }, shardMult: 1.08 },
+  { id: 'lantern', name: 'Firefly Lantern', text: 'rich seams open 25% more often', cost: { rarity: 'rare', n: 5 }, seamRate: 1.25 },
+  { id: 'heart', name: 'Crystal Heart', text: 'your hits sometimes knock loose a raw gem (+0.5%)', cost: { rarity: 'rare', n: 10 }, gemChance: 0.005 },
+  { id: 'star', name: 'Fallen Star', text: '6% faster swings', cost: { rarity: 'epic', n: 5 }, swingSpeed: 1.06 },
+];
+export const charmWorn = (state) => CHARMS.find((c) => c.id === state?.charms?.worn) || null;
 /** Pickaxe skills learned → { damageMult, swingSpeed, shardMult, critChance, gemChance, mastery } */
 export function pickSkillMods(state) {
-  const out = { damageMult: 1, swingSpeed: 1, shardMult: 1, critChance: 0, gemChance: 0, mastery: null };
+  const out = { damageMult: 1, swingSpeed: 1, shardMult: 1, critChance: 0, gemChance: 0, seamRate: 1, mastery: null };
   for (const id of state?.skills?.pickaxe || []) {
     if (id === 'mastery') { out.mastery = PICK_MASTERY; continue; }
     const n = PICK_SKILLS[id];
     if (!n) continue;
     out.damageMult *= n.damageMult || 1; out.swingSpeed *= n.swingSpeed || 1; out.shardMult *= n.shardMult || 1;
     out.critChance += n.critChance || 0; out.gemChance += n.gemChance || 0;
+  }
+  const c = charmWorn(state);   // the worn charm's perk rides along with the pickaxe skills
+  if (c) {
+    out.swingSpeed *= c.swingSpeed || 1; out.shardMult *= c.shardMult || 1;
+    out.critChance += c.critChance || 0; out.gemChance += c.gemChance || 0; out.seamRate = c.seamRate || 1;
   }
   return out;
 }

@@ -10,11 +10,19 @@
 // Events: skill:learned { type, id, paid } (actions.buySkill).
 import * as THREE from 'three';
 import { el, injectStyle } from '../ui/dom.js';
-import { MACHINES, MACHINE_ORDER, SKILL_BRANCHES, SKILL_NODES, SKILL_MASTERY, PICK_SKILLS, PICK_MASTERY, RARITIES, GEMS, LAYOUT, skillOwned, skillAvailable, skillCost, machineUnlocked } from '../core/data.js';
+import { MACHINES, MACHINE_ORDER, SKILL_BRANCHES, SKILL_NODES, SKILL_MASTERY, PICK_SKILLS, PICK_MASTERY, RARITIES, GEMS, LAYOUT, CHARMS, skillOwned, skillAvailable, skillCost, machineUnlocked } from '../core/data.js';
 import { signTextures } from '../world/tex.js';
 import { machineArt, machineColor } from './econ.js';
 
 const RARITY_ORDER = ['common', 'rare', 'epic', 'legendary'];
+// little charm icons for the shelf (the real ones are Blender models: pickaxe_charms.glb)
+const CHARM_ART = {
+  horseshoe: '<svg viewBox="0 0 44 44"><path d="M22 3v6" stroke="#6b4426" stroke-width="2.4"/><path d="M12 12 h20" stroke="#6b4426" stroke-width="2"/><path d="M12 12 v10 a10 10 0 0 0 20 0 v-10" fill="none" stroke="#8d8781" stroke-width="5.5" stroke-linecap="round"/><g fill="#e2b04a"><circle cx="12.6" cy="25" r="1.3"/><circle cx="15.5" cy="30.5" r="1.3"/><circle cx="22" cy="33" r="1.3"/><circle cx="28.5" cy="30.5" r="1.3"/><circle cx="31.4" cy="25" r="1.3"/></g></svg>',
+  bell: '<svg viewBox="0 0 44 44"><path d="M22 2v8" stroke="#6b4426" stroke-width="2.4"/><circle cx="22" cy="26" r="11" fill="#d8a340"/><path d="M14 22 a9 9 0 0 1 9 -6" stroke="#ffe3a0" stroke-width="2" fill="none" opacity=".7"/><rect x="13" y="28.5" width="18" height="2.4" rx="1.2" fill="#5a3a1c"/><circle cx="22" cy="33" r="1.8" fill="#5a3a1c"/><path d="M22 14 l-7 -4 v7z M22 14 l7 -4 v7z" fill="#c8342f"/><circle cx="22" cy="14" r="2.2" fill="#e04a40"/></svg>',
+  lantern: '<svg viewBox="0 0 44 44"><path d="M22 2v6" stroke="#6b4426" stroke-width="2.4"/><circle cx="22" cy="10" r="2.5" fill="none" stroke="#d8a340" stroke-width="1.6"/><path d="M14 16 l8 -4 8 4z" fill="#d8a340"/><rect x="15.5" y="16" width="13" height="17" rx="2" fill="#ffcf6a"/><rect x="15.5" y="16" width="13" height="17" rx="2" fill="url(#lg)" opacity=".6"/><g stroke="#b5832e" stroke-width="1.6"><path d="M15.5 16v17M22 16v17M28.5 16v17"/></g><rect x="14" y="33" width="16" height="3.4" rx="1.2" fill="#d8a340"/><defs><radialGradient id="lg"><stop offset="0" stop-color="#fff6d0"/><stop offset="1" stop-color="#ff9a2a"/></radialGradient></defs></svg>',
+  heart: '<svg viewBox="0 0 44 44"><path d="M22 2v7" stroke="#6b4426" stroke-width="2.4"/><path d="M19 10h6l-1 4h-4z" fill="#d8a340"/><path d="M22 38 L9 24 a7 7 0 0 1 13 -9 a7 7 0 0 1 13 9 z" fill="#ff6f99"/><path d="M22 38 L9 24 a7 7 0 0 1 13 -9z" fill="#ff8fb0"/><path d="M13 18 l4 3" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".8"/></svg>',
+  star: '<svg viewBox="0 0 44 44"><path d="M22 2v7" stroke="#6b4426" stroke-width="2.4"/><path d="M22 10 l4 8.5 9.3 1.2 -6.8 6.4 1.8 9.2 -8.3-4.6 -8.3 4.6 1.8-9.2 -6.8-6.4 9.3-1.2z" fill="#ffd25a" stroke="#e8a62a" stroke-width="1.2" stroke-linejoin="round"/><path d="M18 20 l3 -1" stroke="#fff6c8" stroke-width="2" stroke-linecap="round"/></svg>',
+};
 // the pickaxe's own tree sits in the first tab (pseudo-type 'pickaxe')
 const PICK = { name: 'Your Pickaxe', glyph: '⛏', color: '#ffd27a' };
 const typeName = (t) => (t === 'pickaxe' ? PICK.name : MACHINES[t]?.name || t);
@@ -59,6 +67,18 @@ const CSS = `
 .bvw-mastery .nm { font-weight: 800; font-size: 15px; color: #ffd27a; }
 .bvw-mastery .tx { font-size: 12px; color: var(--bv-muted); }
 .bvw-note { font-size: 12px; color: var(--bv-muted); }
+.bvw-charms { padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.03); }
+.bvw-charms h4 { margin: 0 0 3px; font-size: 14px; color: #ffd27a; }
+.bvw-charms .sub { font-size: 12px; color: var(--bv-muted); margin-bottom: 10px; }
+.bvw-charm-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.bvw-charm { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 10px 8px; border-radius: 10px; text-align: center;
+  border: 1px solid rgba(255,255,255,0.08); background: rgba(0,0,0,0.18); }
+.bvw-charm.owned { border-color: rgba(255,210,122,0.35); }
+.bvw-charm.worn { border-color: #ffd27a; background: rgba(255,181,46,0.14); box-shadow: 0 0 0 1px rgba(255,210,122,0.35) inset; }
+.bvw-charm .ic svg { width: 44px; height: 44px; display: block; filter: drop-shadow(0 2px 3px rgba(0,0,0,0.5)); }
+.bvw-charm .nm { font-weight: 800; font-size: 13px; }
+.bvw-charm .tx { font-size: 11.5px; color: var(--bv-muted); min-height: 30px; flex: 1; }
+.bvw-charm .on { font-size: 11px; color: #ffd27a; font-weight: 700; }
 `;
 
 export function create(ctx) {
@@ -122,7 +142,35 @@ export function create(ctx) {
       mOwned ? el('span.ok', '✓ mastered') : el('div', { style: { display: 'flex', gap: '8px', alignItems: 'center' } }, costChip(skillCost('mastery')),
         el('button.bv-btn.good', { disabled: !mChk.ok, title: mChk.ok ? '' : mChk.reason, onclick: () => learn(type, 'mastery', panel) }, 'Master')));
     const gemsHint = el('div.bvw-note', 'Find raw gems in cracked ore veins (and with a Gem Sifter); polish them in the Polishing Works for 3 points each.');
-    body.append(el('div.bvw', tabs, pts, head, grid, mastery, gemsHint));
+    body.append(el('div.bvw', tabs, pts, head, grid, mastery, ...(pick ? [charmShelf(panel)] : []), gemsHint));
+  }
+
+  /** Pickaxe charms: buy once with gem points, wear one at a time (it dangles under the pick head). */
+  function charmShelf(panel) {
+    const st = state.charms || { owned: [], worn: null };
+    const act = (fn, okMsg) => {
+      const r = fn();
+      if (!r?.ok) { ctx.ui?.toast?.(r?.reason || 'Not possible', 'bad'); return; }
+      if (okMsg) ctx.ui?.toast?.(okMsg, 'gold', 2600);
+      try { ctx.audio?.play?.('equip'); } catch { /* optional */ }
+      panel.rerender();
+    };
+    return el('div.bvw-charms',
+      el('h4', '✦ Charms'),
+      el('div.sub', 'Tie one under your pick head — it swings as you work and gives a small perk while worn. Buy once, swap any time.'),
+      el('div.bvw-charm-row', ...CHARMS.map((c) => {
+        const owned = st.owned.includes(c.id), worn = st.worn === c.id;
+        const can = ctx.actions.gemPoints(c.cost.rarity) >= c.cost.n;
+        return el(`div.bvw-charm${owned ? '.owned' : ''}${worn ? '.worn' : ''}`, { dataset: { test: `charm-${c.id}` } },
+          el('div.ic', { html: CHARM_ART[c.id] || '' }),
+          el('div.nm', c.name), el('div.tx', c.text),
+          worn ? el('div.on', '✓ wearing')
+            : owned ? null : costChip(c.cost),
+          worn ? el('button.bv-btn', { onclick: () => act(() => ctx.actions.wearCharm(null)) }, 'Take off')
+            : owned ? el('button.bv-btn.good', { onclick: () => act(() => ctx.actions.wearCharm(c.id), `${c.name} tied on`) }, 'Wear')
+            : el('button.bv-btn.good', { disabled: !can, title: can ? '' : `Needs ${c.cost.n} ${c.cost.rarity} gem points`,
+              onclick: () => act(() => ctx.actions.buyCharm(c.id), `${c.name} — ${c.text}`) }, 'Buy'));
+      })));
   }
 
   const subtitle = () => (current === 'pickaxe' ? 'Your Pickaxe · gem-paid skills for your own swings' : `${MACHINES[current].name} · gem-paid skills for every ${MACHINES[current].name}`);
@@ -130,7 +178,7 @@ export function create(ctx) {
     current = MACHINES[type] || type === 'pickaxe' ? type : (state.machines[0]?.type || 'pickaxe');
     ctx.ui.openPanel({
       id: 'workshop', title: 'Machine Workshop', subtitle: subtitle(), accent: '#ffb52e', wide: true,
-      refreshOn: ['gems:changed', 'skill:learned', 'machine:placed'],
+      refreshOn: ['gems:changed', 'skill:learned', 'machine:placed', 'charm:worn'],
       render,
     });
   }
