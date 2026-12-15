@@ -1,30 +1,20 @@
-# pickaxe_copper — common tier. Same convention as `pickaxe`: origin = grip point at the bottom of the handle,
-# handle along +Y (0.9), head across the top along Z: pick point toward +Z, chisel toward -Z (head ~0.62).
-# Polished copper head with steel-capped tips, brass bands, honey wood + leather grip.
+# pickaxe_copper — common tier, v2. `pickaxe` convention (grip origin, handle +Y, head along Z, pick tip +Z).
+# A polished copper forged head (gearkit.forged_head) with steel-capped tips, brass bands and rivets; honey haft,
+# leather grip, copper collar.
+import propkit as K
 import gearkit as G
 
-HY = 0.80
+HY = 0.82
 
 
 def build(L):
-    G.pick_handle(L, 0.9, wood='Wood', grip='Leather', wrap='Leather', ferrule='Copper')
-    # eye collar
-    L.box((0.1, 0.152, 0.138), at=(0, HY, 0), mat='Copper', bevel=0.018, name='eye')
-    for y in (HY - 0.064, HY + 0.064):
-        L.box((0.108, 0.02, 0.146), at=(0, y, 0), mat='Brass', bevel=0.005, segs=1, name='band')
-    for x in (-0.05, 0.05):
-        for z in (-0.036, 0.036):
-            L.rivet((x, HY, z), '-x' if x < 0 else 'x', r=0.012, h=0.009, mat='Brass')
-    L.box((0.075, 0.012, 0.085), at=(0, HY + 0.073, 0), mat='IronBlack', bevel=0.003, segs=1, name='cap')
-
-    def pick(t):
-        return G.hexsec(HY - 0.068 * t ** 1.8, 0.06 + t * 0.255, 0.046 * (1 - t) ** 0.9 + 0.003, 0.062 * (1 - t) ** 1.1 + 0.003)
-    G.loft_arm(L, pick, [0, 0.22, 0.44, 0.66], 'Copper', 'pick_copper')
-    G.loft_arm(L, pick, [0.66, 0.8, 0.92, 1.0], 'Steel', 'pick_steel')
-    L.box((0.104, 0.018, 0.02), at=(0, HY - 0.0, 0.07), mat='Brass', bevel=0.004, segs=1, name='arm_band')
-
-    def chisel(t):
-        return G.hexsec(HY - 0.04 * t ** 1.6, -0.06 - t * 0.245, 0.046 + 0.022 * t, 0.062 * (1 - t) ** 1.3 + 0.007)
-    G.loft_arm(L, chisel, [0, 0.3, 0.6, 0.72], 'Copper', 'chisel_copper')
-    G.loft_arm(L, chisel, [0.72, 0.86, 1.0], 'Steel', 'chisel_steel')
-    L.box((0.104, 0.018, 0.02), at=(0, HY, -0.07), mat='Brass', bevel=0.004, segs=1, name='arm_band')
+    K.mats(L)
+    G.haft(L, 0.9, wood='Wood', grip='Leather', wrap='Leather', collar='Copper', knob='Copper')
+    spine, frame, dims = G.forged_head(L, HY, body='Copper', tip='Steel', arm_w=0.044, arm_h=0.058, eye_w=0.054)
+    for s in (0.2, -0.2, 0.42):
+        G.arm_ring(L, spine, frame, dims, s, 'Brass', name='band')
+    L.cyl(0.026, 0.006, at=(0, HY + 0.077, 0), axis='y', mat='Wood', segs=12, name='endgrain')
+    L.box((0.005, 0.005, 0.044), at=(0, HY + 0.081, 0), mat='IronBlack', bevel=0, name='wedge')
+    for sx in (-1, 1):
+        for z in (-0.026, 0.026):
+            L.rivet((sx * 0.053, HY - 0.012, z), 'x' if sx > 0 else '-x', r=0.009, h=0.006, mat='Brass')

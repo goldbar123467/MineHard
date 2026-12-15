@@ -12,7 +12,7 @@
 #   slack = extra tolerance per axis for deliberate overhangs (e.g. the lid's hasp hangs over the base)
 
 SPEC = {
-    'pickaxe':         dict(pivot='grip',  box=((-0.06, 0.0, -0.31), (0.06, 0.90, 0.31))),
+    'pickaxe':         dict(pivot='grip',  box=((-0.06, -0.08, -0.28), (0.06, 0.91, 0.32))),
     'chest_base':      dict(pivot='floor', box=((-0.65, 0.0, -0.45), (0.65, 0.75, 0.45))),
     'chest_lid':       dict(pivot='hinge', box=((-0.65, 0.0, 0.0), (0.65, 0.35, 0.90)), slack={'y': 0.13}),
     'forge':           dict(pivot='floor', box=((-1.30, 0.0, -0.80), (1.30, 2.80, 0.80))),
@@ -39,10 +39,10 @@ SPEC = {
     'fuser_base':      dict(pivot='floor', box=((-1.10, 0.0, -1.10), (1.10, 2.60, 1.10))),
     'fuser_ring':      dict(pivot='center', box=((-0.54, -0.45, -0.54), (0.54, 0.45, 0.54))),
     # ---- expansion: gear (same grip convention as 'pickaxe': origin at the grip, handle +Y, edge/pick toward +Z)
-    'pickaxe_copper':    dict(pivot='grip', box=((-0.06, 0.0, -0.31), (0.06, 0.90, 0.31))),
-    'pickaxe_cobalt':    dict(pivot='grip', box=((-0.06, 0.0, -0.33), (0.06, 0.92, 0.33))),
-    'pickaxe_ember':     dict(pivot='grip', box=((-0.07, 0.0, -0.34), (0.07, 0.94, 0.34))),
-    'pickaxe_sunforged': dict(pivot='grip', box=((-0.08, 0.0, -0.36), (0.08, 0.96, 0.36))),
+    'pickaxe_copper':    dict(pivot='grip', box=((-0.06, -0.08, -0.28), (0.06, 0.91, 0.32))),
+    'pickaxe_cobalt':    dict(pivot='grip', box=((-0.07, -0.08, -0.28), (0.07, 0.93, 0.32))),
+    'pickaxe_ember':     dict(pivot='grip', box=((-0.07, -0.08, -0.29), (0.07, 0.98, 0.34))),
+    'pickaxe_sunforged': dict(pivot='grip', box=((-0.08, -0.08, -0.31), (0.08, 1.0, 0.36))),
     # swords: the edges face ±Z (like the axes), so the blade width and crossguard run along Z
     'weapon_rusty_shortsword':     dict(pivot='grip', box=((-0.03, -0.12, -0.09), (0.03, 0.85, 0.09)), slack={'x': 0.04}),
     'weapon_miner_hatchet':        dict(pivot='grip', box=((-0.03, -0.08, -0.08), (0.03, 0.70, 0.22))),
