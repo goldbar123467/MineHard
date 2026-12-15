@@ -7,9 +7,10 @@
 //   • rarity weighted by layerDef(tier, layer).drops; deeper tiers shift weight from common → rare → epic
 //     (and open a small legendary chance once a non-core legendary exists in data)
 //   • tier ≥ 2 can roll level-2 cards (tier ≥ 3: rare level-3); the core always bumps one card up a level from tier 2
+//   • ONE card per chest (cards come one at a time), leaning ×2 toward cards the player doesn't own yet
 //   • coreOnly cards (Heart of the Vault) only ever come from a Crystal Core: guaranteed in the tier-1 core,
-//     a 35% chance in later cores; every core chest holds at least one epic-or-better
-//   • never three identical cards; at most one pair. Duplicates of owned cards happen naturally (sellable).
+//     a 35% chance in later cores; otherwise a core chest's card is epic-or-better
+//   • deeper layers (layer ≥ 3 or tier ≥ 2): a common roll gets one re-roll. Duplicates happen naturally (sellable).
 //   • gold = chestGold with a little jitter (+0..15%)
 
 import { CARDS, RARITIES, layerDef, ROCK_RARITY, CHEST_EXTRAS, PICKAXES, WEAPONS, gemsOfRarity } from '../core/data.js';
@@ -47,12 +48,6 @@ export function create(ctx) {
     return 'common';
   }
 
-  function pickFrom(list, avoid) {
-    const ok = list.filter((id) => !avoid(id));
-    const src = ok.length ? ok : list;
-    return src[Math.floor(rand() * src.length)];
-  }
-
   function rollLevel(tier, isCore) {
     const t = Math.max(0, tier - 1);
     const p2 = t === 0 ? (isCore ? 0.12 : 0) : Math.min(0.7, 0.22 + 0.14 * (t - 1) + (isCore ? 0.15 : 0));
@@ -85,49 +80,40 @@ export function create(ctx) {
     return { gems, pickaxes, weapons };
   }
 
+  /** Pick from a list, leaning toward cards the player doesn't own yet (×2) so the collection keeps growing. */
+  function pickNew(list) {
+    const owned = new Set((ctx.state?.cards || []).map((c) => c.id));
+    const wt = list.map((id) => (owned.has(id) ? 1 : 2));
+    let x = rand() * wt.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < list.length; i++) { x -= wt[i]; if (x <= 0) return list[i]; }
+    return list[list.length - 1];
+  }
+
+  /** One card per chest — cards come one at a time. */
   function rollChest({ tier = 1, layer = 0, depth = 0, isCore = false } = {}) {
     const L = layerDef(tier, layer);
     const w = weights({ tier, layer, depth, isCore });
-    const cards = [];
-    const countOf = (id) => cards.filter((c) => c.id === id).length;
-    const hasPair = () => cards.some((c) => countOf(c.id) >= 2);
-    // a pair is fine (spares sell), a triple never; keep pairs uncommon inside one chest
-    const avoid = (id) => countOf(id) >= 2 || (countOf(id) === 1 && (hasPair() || rand() < 0.6));
-
+    let card = null;
     if (isCore) {
       const heart = pool('legendary', { allowCore: true }).filter((id) => CARDS[id].coreOnly);
-      if (heart.length && (tier === 1 || rand() < 0.35)) cards.push({ id: heart[0], level: tier === 1 ? 1 : rollLevel(tier, true) });
-      if (!cards.some((c) => ORDER.indexOf(CARDS[c.id].rarity) >= 2)) {
-        const epic = pool('epic');
-        if (epic.length) cards.push({ id: pickFrom(epic, avoid), level: rollLevel(tier, true) });
+      if (heart.length && (tier === 1 || rand() < 0.35)) card = { id: tier === 1 ? heart[0] : pickNew(heart), level: tier === 1 ? 1 : rollLevel(tier, true) };
+      else {
+        // every core chest holds an epic-or-better card
+        const r = pickRarity({ ...w, common: 0, rare: 0 });
+        const list = pool(r).length ? pool(r) : pool('epic');
+        if (list.length) card = { id: pickNew(list), level: rollLevel(tier, true) };
       }
     }
-    let guard = 0;
-    while (cards.length < 3 && guard++ < 50) {
-      const r = pickRarity(w);
-      const list = pool(r);
-      if (!list.length) continue;
-      cards.push({ id: pickFrom(list, avoid), level: rollLevel(tier, isCore) });
+    if (!card) {
+      let r = pickRarity(w);
+      if (r === 'common' && (tier > 1 || layer >= 2)) r = pickRarity(w);   // deeper layers: a common roll gets one re-roll
+      const list = pool(r).length ? pool(r) : pool('common').length ? pool('common') : Object.keys(CARDS).filter((id) => !CARDS[id].coreOnly);
+      card = { id: pickNew(list), level: rollLevel(tier, isCore) };
     }
-    while (cards.length < 3) cards.push({ id: pickFrom(pool('common').length ? pool('common') : Object.keys(CARDS).filter((id) => !CARDS[id].coreOnly), avoid), level: 1 });
-
-    // deeper layers: never an all-common chest
-    if ((tier > 1 || layer >= 2) && cards.every((c) => CARDS[c.id].rarity === 'common')) {
-      const rares = pool('rare');
-      if (rares.length) cards[Math.floor(rand() * 3)] = { id: pickFrom(rares, avoid), level: rollLevel(tier, isCore) };
-    }
-    // tier 2+ cores: at least one card above level 1
-    if (isCore && tier > 1 && cards.every((c) => c.level === 1)) cards[cards.length - 1].level = 2;
-    // safety net: never three identical
-    if (cards[0].id === cards[1].id && cards[1].id === cards[2].id) {
-      const alt = Object.keys(CARDS).filter((id) => id !== cards[0].id && !CARDS[id].coreOnly);
-      if (alt.length) cards[2] = { id: alt[Math.floor(rand() * alt.length)], level: cards[2].level };
-    }
-    // show best first: rarity then level (the reveal builds up to the best card last)
-    cards.sort((a, b) => ORDER.indexOf(CARDS[a.id].rarity) - ORDER.indexOf(CARDS[b.id].rarity) || a.level - b.level);
-    for (const c of cards) c.level = Math.max(1, Math.min(CARDS[c.id].levels?.length || 3, c.level));
+    if (isCore && tier > 1 && card.level === 1) card.level = 2;   // tier 2+ cores: above level 1
+    card.level = Math.max(1, Math.min(CARDS[card.id].levels?.length || 3, card.level));
     const gold = Math.round((L.chestGold || 20) * (1 + rand() * 0.15));
-    return { cards, gold, ...rollExtras(L) };
+    return { cards: [card], gold, ...rollExtras(L) };
   }
 
   return {

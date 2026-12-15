@@ -175,7 +175,7 @@ function simulate(D, P, S, seed) {
   function rollChest() {
     const cards = [];
     if (L.isCore && st.tier === 1) cards.push({ id: 'heart_of_vault', level: 1 });
-    while (cards.length < 3) {
+    while (cards.length < 1) {   // one card per chest
       const w = L.drops;
       const total = Object.values(w).reduce((a, b) => a + b, 0);
       let r = rng() * total, rar = 'common';
@@ -219,7 +219,7 @@ function simulate(D, P, S, seed) {
     st.layer++;
     if (st.layer >= D.LAYERS.length) { st.layer = 0; st.tier++; }
     L = layerDef(D, st.tier, st.layer);
-    st.phase = 'intact'; st.hp = st.maxHp = L.hp; chest = null;
+    st.phase = 'intact'; st.hp = st.maxHp = st.machines.length ? L.hp : Math.min(L.hp, D.NO_MACHINE_HP_CAP ?? 3000); chest = null;   // layerStartHp
     riseUntil = t + 0.8;
     newLayerRec();
     checkUnlocks();

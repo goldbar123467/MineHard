@@ -1,4 +1,4 @@
-// BEDROCK VAULT — chest card reveal: three 3D cards burst out of the chest and fly to exactly where the
+// BEDROCK VAULT — chest card reveal: the chest's card (one per chest; the code handles any count) bursts out of the chest and flies to exactly where the
 // panel's card slots are, then hand off to DOM cards that flip face-up one by one (emitting card:flip).
 // OWNER: agent 2 (rock & rewards).
 //
@@ -59,6 +59,7 @@ const CSS = `
 .bv-cr-gold .coin { width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff3c4, #ffc93c 45%, #b07a14 100%);
   box-shadow: 0 0 12px rgba(255,200,80,0.7), inset 0 -2px 0 rgba(0,0,0,0.25); }
 .bv-cr-gold .lbl { font-size: 13px; font-weight: 600; letter-spacing: 0.24em; text-transform: uppercase; color: var(--bv-muted); }
+.bv-panel.bv-cr-panel.single { width: min(640px, 96vw); }
 .bv-cr-row { display: flex; justify-content: center; align-items: flex-start; gap: 26px; flex-wrap: wrap; }
 .bv-cr-col { width: 250px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .bv-cr-stage { position: relative; perspective: 1100px; display: flex; justify-content: center; }
@@ -281,12 +282,13 @@ export function createReveal(ctx) {
     ].filter(Boolean);
     r.panel = ctx.ui.openPanel({
       id: 'chest', title: L?.isCore ? 'Crystal Core Vault' : 'Vault Chest', accent: '#ffd25e', closeOnE: false,
-      subtitle: `${L ? `${L.displayName} · ` : ''}${ordered.length} cards inside${plus.length ? ` + ${plus.join(', ')}` : ''}`,
+      subtitle: `${L ? `${L.displayName} · ` : ''}${ordered.length === 1 ? 'a card' : `${ordered.length} cards`} inside${plus.length ? ` + ${plus.join(', ')}` : ''}`,
       render(b) { if (!b.contains(body)) b.appendChild(body); },
       onClose: () => { finishCleanup(); try { ctx.progression.closeChest(); } catch (err) { console.error(err); } },
     });
     if (r.panel?.el) {
       r.panel.el.classList.add('bv-cr-panel', 'intro');
+      if (ordered.length === 1) r.panel.el.classList.add('single');
       if (extrasRow) r.panel.el.classList.add('has-extras');
       r.panel.el.parentElement?.classList.add('bv-cr-wrap');
     }
@@ -318,7 +320,7 @@ export function createReveal(ctx) {
       g.visible = false;
       ctx.scene.add(g);
       const col = r.cols[i];
-      r.meshes.push({ g, mBack, mFace, halo, backTex, aspect: col.w / col.h, start: i * 0.06, side: i - 1 });
+      r.meshes.push({ g, mBack, mFace, halo, backTex, aspect: col.w / col.h, start: i * 0.06, side: i - (ordered.length - 1) / 2 });
     });
     cam.updateMatrixWorld();
     r.camQ = cam.getWorldQuaternion(new THREE.Quaternion()); // the camera may sit inside a shake rig

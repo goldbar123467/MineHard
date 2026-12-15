@@ -217,6 +217,14 @@ export const TIER_HP_MULT = 6;
  *  layer still pays the same), and Larry's crew builds 20× faster. Players never see this. */
 export const PACE_HP = (typeof location !== 'undefined' && /[?&]pace=quick\b/.test(location.search || '')) ? 0.1 : 1;
 
+/** Until the first machine sits on a pad, no rock has more HP than this, so the pickaxe alone can always break it.
+ *  A layer keeps the HP it started with: placing a machine mid-layer doesn't raise it. */
+export const NO_MACHINE_HP_CAP = 3000;
+/** HP of a layer that starts now (L = layerDef(...)): capped while no machine is installed. */
+export function layerStartHp(state, L) {
+  return state?.machines?.length ? L.hp : Math.min(L.hp, Math.round(NO_MACHINE_HP_CAP * PACE_HP));
+}
+
 export const LAYERS = [
   {
     key: 'shale', name: 'Shale Crust', hp: 120, radius: 5.0, height: 7.2,
@@ -468,9 +476,9 @@ export function ordinal(n) {
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }
 
-/** The first chest is fixed: one immediately useful card, and resale value that makes the first machine a real choice. */
+/** The first chest is fixed: one immediately useful card (cards come one per chest). */
 export const FIRST_CHEST = {
-  cards: [{ id: 'heavy_head', level: 1 }, { id: 'fault_finder', level: 1 }, { id: 'overclock', level: 1 }],
+  cards: [{ id: 'heavy_head', level: 1 }],
   gold: 20,
 };
 
@@ -957,7 +965,7 @@ export const ARENA = {
 export const DEATH_PENALTY = { gold: 0.2, shards: 0.2 };
 
 // ---------------------------------------------------------------- chest additions (gems + gear)
-/** Extra chest contents on top of the 3 cards. Rarer rocks (ROCK_RARITY luck) improve item odds + gem rarity. */
+/** Extra chest contents on top of the chest's card. Rarer rocks (ROCK_RARITY luck) improve item odds + gem rarity. */
 export const CHEST_EXTRAS = {
   gems: { count: [1, 2], bonusPerLuck: 1 },          // raw gems per chest (+1 per rock luck level)
   pickaxeChance: 0.16, weaponChance: 0.22,           // per chest (+0.06 each per luck level)

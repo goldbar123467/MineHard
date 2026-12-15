@@ -28,6 +28,7 @@ import { buildWeapon } from '../gear/weaponModels.js';
 import { pickVariant, weaponType, PICK_LOOK, WEAPON_LOOK } from '../gear/gearLook.js';
 import { noise1, damp, springStep, clamp, lerp, easeOutCubic, easeInCubic, easeInOutSine } from './noise.js';
 import { smoothDamp } from '../core/motion.js';
+import { el, injectStyle } from '../ui/dom.js';
 
 const VM_SCALE = 0.4;
 const GRIP_Y = 0.15; // where the hand holds the handle (spec space, meters from the butt)
@@ -427,7 +428,10 @@ export function create(ctx) {
     if (e.button !== 0 || !ctx.ui.inputActive()) return;
     if (performance.now() - lastClose < 120) return; // the click that closed a panel isn't a swing
     holding = true;
-    if (!swing() && cooldown < 0.16) queued = true; // input buffer: a click just before ready still lands
+    // click once by the rock → keep mining (see "click-once mining" below)
+    if ((ctx.zones?.current ?? 'mine') === 'mine') { nearT = 0; if (nearRock() && !clickAimsAtMachine()) setMining(true); }
+    if (swing()) sw.auto = mining;
+    else if (cooldown < 0.16) queued = true; // input buffer: a click just before ready still lands
   });
   window.addEventListener('mouseup', (e) => { if (e.button === 0) holding = false; });
   window.addEventListener('blur', () => { holding = false; });
@@ -446,6 +450,54 @@ export function create(ctx) {
     if (e.code === 'KeyF') setAuto(!autoOn());
     else if (e.code === 'KeyV') { if (ins.on) stopInspect(); else inspect(); }
   });
+
+  // ---- click-once mining: one click while you're next to the rock keeps the pickaxe going at the normal pace for as
+  // long as you stay by it. Look around freely — a swing that isn't aimed at the rock lands on the nearest face.
+  // Walking out of reach, the rock breaking, a zone change or the fishing rod coming out stops it.
+  let mining = false;
+  const nearEye = new THREE.Vector3();
+  let nearT = 0, nearOk = false;
+  function nearRock(dt = 1) {
+    nearT -= dt;
+    if (nearT > 0) return nearOk;
+    nearT = 0.12;
+    nearOk = false;
+    try {
+      if ((ctx.zones?.current ?? 'mine') !== 'mine' || !ctx.combat?.canDamage?.() || ctx.fishing?.active?.() || ctx.player?.seated?.()) return false;
+      ctx.player.getEyePosition(nearEye);
+      const sp = ctx.rock?.surfacePointToward?.(nearEye);
+      nearOk = !!sp && sp.point.distanceTo(nearEye) <= PLAYER.reach - 0.05;
+    } catch { nearOk = false; }
+    return nearOk;
+  }
+  /** Is the click aimed at a machine in front of the rock? (that's a whack to tune it, not "start mining") */
+  function clickAimsAtMachine() {
+    try {
+      ctx.player.getEyePosition(eye);
+      ctx.player.getLookDirection(dir);
+      const mh = ctx.machines?.pick?.(eye, dir, PLAYER.reach);
+      if (!mh) return false;
+      const rh = ctx.rock?.raycast?.(eye, dir, PLAYER.reach);
+      return !rh || rh.distance > mh.distance;
+    } catch { return false; }
+  }
+  injectStyle('bv-automine', `
+#bv-mining { display: none; align-items: center; gap: 8px; padding: 5px 12px 5px 8px; font-size: 13px; pointer-events: none;
+  font-family: var(--bv-font, system-ui, sans-serif); background: rgba(12,10,9,0.72); border-left: 2px solid #ffb44a; text-shadow: 0 1px 3px #000;
+  color: var(--bv-text, #eee); }
+#bv-mining.on { display: flex; } #bv-mining .m { color: #c9b9a4; }`);
+  const miningChip = el('div', { id: 'bv-mining' }, el('span', '⛏'), el('span', 'Mining'), el('span.m', 'walk away to stop'));
+  const attachChip = () => { const hud = document.getElementById('bv-status') || document.getElementById('bv-hud'); if (hud && miningChip.parentNode !== hud) hud.appendChild(miningChip); };
+  events.on('game:start', attachChip);
+  setTimeout(attachChip, 0);
+  function setMining(on) {
+    if (mining === !!on) return;
+    mining = !!on;
+    miningChip.classList.toggle('on', mining);
+    events.emit('player:autoMine', { on: mining });
+  }
+  events.on('zone:enter', () => setMining(false));
+  events.on('rock:break', () => setMining(false));
 
   /** Bring the tool up to the face, turn it over, flip it in the hand and put it back. Cancelled by a swing. */
   function inspect() {
@@ -508,6 +560,7 @@ export function create(ctx) {
       : sw.style === 'slash' ? clamp(total * 0.32, 0.14, 0.28)
         : Math.min(PLAYER.impactDelay, total * 0.45);
     sw.impactDone = false;
+    sw.auto = false;   // set by the caller when click-once mining started this swing
     sw.hit = false;
     sw.hitstop = 0;
     sw.hsLeft = 0;
@@ -538,6 +591,16 @@ export function create(ctx) {
         let rh = null;
         try { rh = ctx.rock?.raycast?.(eye, dir, PLAYER.reach); } catch { rh = null; }
         if (!rh || rh.distance > mh.distance) { machineFeel(ctx.machines.whack(mh.uid, mh.point, dir), p); return; }
+      }
+      // click-once mining: a swing that isn't aimed at the rock still lands on its nearest face
+      if (sw.auto) {
+        let rh = null;
+        try { rh = ctx.rock?.raycast?.(eye, dir, PLAYER.reach); } catch { rh = null; }
+        if (!rh) {
+          let sp = null;
+          try { sp = ctx.rock?.surfacePointToward?.(eye); } catch { sp = null; }
+          if (sp) dir.copy(sp.point).sub(eye).normalize();
+        }
       }
     }
     try {
@@ -755,8 +818,10 @@ export function create(ctx) {
     cooldown -= dt;
     const active = ctx.ui.inputActive();
     if (!active && !ctx.ui.debug?.forceInput) holding = false;
-    if (active && (holding || queued) && cooldown <= 0) swing();
+    if (mining && !nearRock(dt)) setMining(false);   // walked away (or the rock broke / rod out): stop
+    if (active && (holding || queued) && cooldown <= 0) { if (swing()) sw.auto = mining; }
     else if (!active) queued = false;
+    else if (active && mining && cooldown <= 0) { if (swing()) sw.auto = true; }   // click-once mining
     else if (active && autoOn() && cooldown <= 0 && (ctx.zones?.current ?? 'mine') === 'mine' && aimingAtRock(dt)) swing();
 
     swingPose(dt);
@@ -852,6 +917,9 @@ export function create(ctx) {
     isHolding: () => holding,
     /** auto-swing setting (F): swings by itself while aiming at the rock */
     get autoSwing() { return autoOn(); },
+    /** click-once mining is running (one click by the rock; walk away to stop) */
+    get mining() { return mining; },
+    stopMining() { setMining(false); },
     setAutoSwing: (on) => setAuto(on, { quiet: true }),
     isSwinging: () => sw.active,
     /** V: show the tool off (raise, turn, flip in the hand, put back). Returns false if busy. */

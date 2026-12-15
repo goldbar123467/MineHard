@@ -126,7 +126,7 @@ export function createObjectives(ctx) {
     if (zone === 'undertown') {
       return { key: 'zone-undertown', t: 'Run the business', h: 'Haul ore to the Depot, sell when prices are high, take contracts at the Office.' };
     }
-    if (st.layersBroken === 0) return { key: 'mine', t: 'Swing at the giant rock', h: 'Click or hold the left mouse button while aiming at the rock (or press F: auto-swing).' };
+    if (st.layersBroken === 0) return { key: 'mine', t: 'Swing at the giant rock', h: 'Walk up to the rock and click it once — you keep mining while you stay next to it.' };
     if (s.rock.phase === 'broken') return { key: 'chest', t: 'Open the vault chest', h: 'Walk up to the chest inside the split rock and press E.' };
     if (st.firstEquipAt == null && s.cards.length) return { key: 'equip', t: 'Equip a card', h: 'Press Tab to open your cards and put one in an equip slot.' };
     // beta: every station is built at Larry's Build Board first
@@ -138,12 +138,15 @@ export function createObjectives(ctx) {
       return { key: `build-${id}`, t, h: S.canBuild(id).ok ? 'Walk to Larry\'s Build Board by the path and press E.' : how };
     };
     const bShop = needBuild('shop', 'Build the Sell Counter'); if (bShop) return bShop;
-    if (st.cardsSold === 0 && s.gold < MACHINES.piston.cost) return { key: 'sell', t: 'Sell a spare card for gold', h: 'At the Sell Counter on your left.' };
+    const spare = s.cards.some((c) => !s.equipped.includes(c.uid));   // cards come one per chest: there may be nothing to sell yet
+    if (st.cardsSold === 0 && s.gold < MACHINES.piston.cost && spare) return { key: 'sell', t: 'Sell a spare card for gold', h: 'At the Sell Counter on your left.' };
     const bForge = needBuild('forge', 'Build the Forge'); if (bForge) return bForge;
     if (st.firstUpgradeAt == null) return { key: 'upgrade', t: 'Upgrade a card at the Forge', h: `The forge is on your right. Upgrades cost ore shards — you have ${Math.floor(s.shards)}.` };
     const bWs = needBuild('workshop', 'Build the Machine Workshop'); if (bWs) return bWs;
     if (s.machines.length === 0 && s.machineStock.length === 0) {
-      if (s.gold < MACHINES.piston.cost) return { key: 'sell', t: 'Sell spare cards for gold', h: `The sell counter is on your left. A Piston Hammer costs ${MACHINES.piston.cost}g — you have ${s.gold}g.` };
+      if (s.gold < MACHINES.piston.cost) return spare
+        ? { key: 'sell', t: 'Sell spare cards for gold', h: `The sell counter is on your left. A Piston Hammer costs ${MACHINES.piston.cost}g — you have ${s.gold}g.` }
+        : { key: 'gold', t: 'Break the next layer for gold', h: `Every chest holds gold. A Piston Hammer costs ${MACHINES.piston.cost}g — you have ${s.gold}g.` };
       return { key: 'buy', t: 'Buy a Piston Hammer', h: 'At the Machine Workshop: the bench with the blue blueprint, or press K.' };
     }
     if (s.machines.length === 0) return { key: 'place', t: 'Place your machine on a pad', h: 'Walk to a glowing pad around the rock and press E.' };

@@ -6,7 +6,7 @@
 //   closeChest()   chest panel dismissed → advanceLayer().
 //   advanceLayer() exposes the next (tougher) layer; after the Crystal Core the next tier begins.
 
-import { LAYERS, layerDef, depthOf, FIRST_CHEST, CARDS, ROCK_RARITY, VEIN_GEMS, GEMS, gemsOfRarity } from './data.js';
+import { LAYERS, layerDef, layerStartHp, depthOf, FIRST_CHEST, CARDS, ROCK_RARITY, VEIN_GEMS, GEMS, gemsOfRarity } from './data.js';
 
 export function createProgression(ctx) {
   const { state, events } = ctx;
@@ -74,7 +74,8 @@ export function createProgression(ctx) {
     layer += 1;
     if (layer >= LAYERS.length) { layer = 0; tier += 1; }
     const L = layerDef(tier, layer);
-    Object.assign(rock, { tier, layer, hp: L.hp, maxHp: L.hp, phase: 'intact' });
+    const hp = layerStartHp(state, L);   // capped at 3k until the first machine is on a pad
+    Object.assign(rock, { tier, layer, hp, maxHp: hp, phase: 'intact' });
     state.chest = null;
     events.emit('rock:layerStart', { layerIndex: layer, tier, fromLoad: false });
     ctx.save.saveNow();

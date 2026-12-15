@@ -37,6 +37,7 @@ export const WHATS_NEW = [
     ['⏱', 'Earnings while away', 'Machines keep working (at half speed) while you’re gone — up to 8 hours.'],
   ]],
   ['The mine', [
+    ['⛏', 'Click once to mine', 'Click the rock once and you keep mining while you stay next to it — walk away to stop.'],
     ['F', 'Auto-swing', 'Keeps swinging while you aim at the rock — no need to hold the mouse.'],
     ['V', 'Inspect your pickaxe', 'Five new forged pickaxes, rebuilt in Blender. Turn them over and admire them.'],
     ['✦', 'Rich seams', 'A glowing gold crack opens on the rock now and then — hit it fast.'],

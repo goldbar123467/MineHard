@@ -19,7 +19,7 @@
 //   settings: { sensitivity, volume },
 // }
 
-import { SAVE_KEY, SAVE_VERSION, EQUIP_SLOTS, layerDef, syncBonuses } from './data.js';
+import { SAVE_KEY, SAVE_VERSION, EQUIP_SLOTS, layerDef, layerStartHp, syncBonuses } from './data.js';
 
 export function freshState() {
   const L = layerDef(1, 0);
@@ -100,9 +100,11 @@ function hydrate(raw) {
   if (!['intact', 'broken', 'opened'].includes(s.rock.phase)) s.rock.phase = 'intact';
   if (!(s.seed > 0)) s.seed = (Math.random() * 2 ** 31) >>> 0;
   const L = layerDef(s.rock.tier, s.rock.layer);
-  s.rock.maxHp = L.hp;
-  if (!(s.rock.hp >= 0) || s.rock.hp > L.hp) s.rock.hp = L.hp;
-  if (s.rock.phase === 'broken' && !s.chest) s.rock.phase = 'intact', s.rock.hp = L.hp;
+  // keep the HP the layer started with (it may be capped — see layerStartHp); with no machine yet, cap it now
+  const startHp = layerStartHp(s, L);
+  s.rock.maxHp = s.rock.maxHp > 0 && s.rock.maxHp <= L.hp ? Math.min(s.rock.maxHp, s.machines?.length ? L.hp : startHp) : startHp;
+  if (!(s.rock.hp >= 0) || s.rock.hp > s.rock.maxHp) s.rock.hp = s.rock.maxHp;
+  if (s.rock.phase === 'broken' && !s.chest) s.rock.phase = 'intact', s.rock.hp = s.rock.maxHp;
   s.version = SAVE_VERSION;
   return s;
 }

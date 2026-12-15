@@ -23,7 +23,7 @@
 
 import { el, injectStyle } from './dom.js';
 import {
-  PLAYER, LAYERS, CARDS, RARITIES, MACHINES, MACHINE_ORDER, ROCK_RARITY, EQUIP_SLOTS, MAX_CARD_LEVEL, VEINS_PER_LAYER,
+  PLAYER, LAYERS, NO_MACHINE_HP_CAP, CARDS, RARITIES, MACHINES, MACHINE_ORDER, ROCK_RARITY, EQUIP_SLOTS, MAX_CARD_LEVEL, VEINS_PER_LAYER,
   cardText, cardUpgradeCost, machineStats, machineUnlockText, LEVEL_VALUE_MULT, layerDef, FUSE_COUNT, FUSE_NEXT,
   PICKAXES, WEAPONS, GEMS, MONSTERS, ARENA, DEATH_PENALTY, POLISH, MARKET,
   TOWN, ORES, ROCK_ORE, ROCK_TYPES, ORE_ECON, ORE_MARKET, RAILS, DAY, REPUTATION, CLIENTS, CONTRACTS, CREW_ROLES, CREW_RARITY,
@@ -131,7 +131,7 @@ export function createTutorial(ctx) {
         el('div.bv-guide-fig', el('div.bv-gkeys',
           el('span.k', kbd('W'), kbd('A'), kbd('S'), kbd('D')), el('span', 'Walk · hold Shift to sprint · Space to hop'),
           el('span.k', 'Mouse'), el('span', 'Look around (click the game to capture the mouse)'),
-          el('span.k', 'Click / hold'), el('span', 'Swing the pickaxe — hold to keep swinging'),
+          el('span.k', 'Click'), el('span', 'Click the rock once — you keep mining while you stay next to it; walk away to stop'),
           el('span.k', kbd('F')), el('span', 'Auto-swing on/off — keeps swinging while you aim at the rock'),
           el('span.k', kbd('V')), el('span', 'Inspect your pickaxe — turn it over and admire it'),
           el('span.k', kbd('K')), el('span', 'Machine Workshop — skill trees for your machines, paid with gems'),
@@ -193,7 +193,7 @@ export function createTutorial(ctx) {
       key: 'cards', label: 'Chests & cards', art: 'cards',
       render: () => [
         el('h3', 'Vault chests & cards'),
-        el('p.lead', 'Every chest holds gold and three cards. Cards change how you mine. Each card says exactly what it does.'),
+        el('p.lead', 'Every chest holds gold and one card — cards come one at a time, so each one counts. Cards change how you mine. Each card says exactly what it does.'),
         el('div.bv-guide-fig', el('div.bv-gcards', card('heavy_head'), card('fault_finder'), card('echo_strike'), card('overclock'))),
         el('ul',
           el('li', el('b', 'Heavy Head'), ' — every swing hits harder.'),
@@ -480,6 +480,7 @@ export function createTutorial(ctx) {
         el('div.bv-guide-fig', el('div.bv-gflow', ...LAYERS.flatMap((L, i) => [i ? el('span.ar', '→') : null, el('span.box', `Layer ${i + 1}${L.isCore ? ' · Core' : ''} · ${L.hp.toLocaleString('en-US')} HP`)]).filter(Boolean))),
         el('ul',
           el('li', 'A good rhythm: ', el('b', 'mine'), ' → ', el('b', 'open the chest'), ' → ', el('b', 'equip / upgrade'), ' → ', el('b', 'sell spares'), ' → ', el('b', 'add machines'), '.'),
+          el('li', 'Until your first machine is on a pad, no rock has more than ', el('b', `${NO_MACHINE_HP_CAP.toLocaleString('en-US')} HP`), ' — your pickaxe can always get through.'),
           el('li', 'The first Crystal Core always holds a ', el('b', { style: { color: RARITIES.legendary.color } }, 'legendary card'), '.'),
           el('li', 'Game running slow? ', kbd('Esc'), ' → Graphics → Low (or Safe). Want it prettier? Try High or Ultra.')),
       ],
@@ -698,8 +699,8 @@ export function createTutorial(ctx) {
 
   // ------------------------------------------------------------------ one-time tips
   const TIPS = {
-    welcome: { icon: '⛏', title: 'Swing at the giant rock', text: 'Click or hold to swing — or press F to auto-swing. Every hit mines ore shards. Press H any time for the full guide.' },
-    chest: { icon: '◈', title: 'The rock split open!', text: 'Walk into the gap and press E on the vault chest to see your three cards.' },
+    welcome: { icon: '⛏', title: 'Swing at the giant rock', text: 'Walk up and click the rock once — you keep mining while you stay next to it. Every hit mines ore shards. Press H any time for the full guide.' },
+    chest: { icon: '◈', title: 'The rock split open!', text: 'Walk into the gap and press E on the vault chest to see your new card.' },
     cards: { icon: '🂠', title: 'Cards change how you mine', text: 'New cards jump straight into empty slots. Press Tab any time to swap them — or hit ⚡ Equip best.' },
     forge: { icon: '⚒', title: 'The Forge', text: 'Spend ore shards to raise a card one level. The exact upgrade is shown before you pay.' },
     fuser: { icon: '✦', title: 'The Card Fuser', text: `Put in ${FUSE_COUNT} cards of the same rarity and get 1 card of the next rarity. Auto-fill uses your spares first.` },

@@ -135,7 +135,7 @@ export function createUI(ctx) {
     const keys = el('div.bv-keys',
       el('b', '', kbd('W'), kbd('A'), kbd('S'), kbd('D')), el('span', 'Move  (Shift to sprint)'),
       el('b', 'Mouse'), el('span', 'Look'),
-      el('b', 'Click / hold'), el('span', 'Swing the pickaxe'),
+      el('b', 'Click'), el('span', 'Click the rock once — you keep mining while you stay next to it'),
       el('b', '', kbd('F')), el('span', 'Auto-swing on/off (no need to hold)'),
       el('b', '', kbd('V')), el('span', 'Inspect your pickaxe'),
       el('b', '', kbd('B')), el('span', 'Larry\'s Build Board — build and improve stations, your Miner Rank'),

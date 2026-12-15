@@ -278,7 +278,7 @@ export function create(ctx) {
 
     if (!state.cards.length) {
       wrap.appendChild(el('div.bve-empty', el('b', 'No cards yet.'), el('br'),
-        'Break the rock and open its vault chest — every chest holds three cards. Sell the ones you don\'t need here.'));
+        'Break the rock and open its vault chest — every chest holds a card. Sell spares you don\'t need here.'));
       return wrap;
     }
     const { counts, dupeSet } = cardMeta();

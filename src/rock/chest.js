@@ -1,6 +1,6 @@
 // BEDROCK VAULT — the vault chest + card reveal. OWNER: agent 2 (rock & rewards).
 // Visible while state.rock.phase is 'broken' or 'opened'. E opens it → ctx.progression.openChest() →
-// chest:open → the lid bursts open with light, three cards fly out and flip face-up in the reveal panel
+// chest:open → the lid bursts open with light, the card flies out and flip face-up in the reveal panel
 // (mouse released). Closing the panel ("Collect & dig deeper", Esc, Back) calls ctx.progression.closeChest().
 //
 //   chest.object3D   the chest root (at LAYOUT.chestPos, front +Z)
