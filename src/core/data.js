@@ -362,6 +362,12 @@ export const MACHINES = {
     upgradeCost: [350, 700, 2000, 4800],
   },
   // ---- specialists: each does something besides raw damage (see machinePerk)
+  blaster: {
+    name: 'Blast Rig', glyph: '✸', cost: 3000, unlockDepth: 6,
+    blurb: 'A mine cart of dynamite with a plunger detonator. It wires a charge to the rock and — BOOM. One huge blast every few seconds (and a lot of dust).',
+    levels: [{ damage: 340, cycle: 7.5 }, { damage: 480, cycle: 7.1 }, { damage: 680, cycle: 6.8 }, { damage: 950, cycle: 6.5 }, { damage: 1300, cycle: 6.2 }],
+    upgradeCost: [2400, 5000, 10000, 18000],
+  },
   crusher: {
     name: 'Rock Crusher', glyph: '⚒', cost: 900, unlockDepth: 2,
     blurb: 'A cam-driven trip hammer. Slow, crushing blows — and every blow knocks loose triple ore for the Mine Lift.',
@@ -382,7 +388,7 @@ export const MACHINES = {
     upgradeCost: [1800, 3600, 7000, 13000],
   },
 };
-export const MACHINE_ORDER = ['piston', 'drill', 'laser', 'crusher', 'sifter', 'resonator'];
+export const MACHINE_ORDER = ['piston', 'drill', 'laser', 'crusher', 'sifter', 'resonator', 'blaster'];
 // ---------------------------------------------------------------------------
 // Machine Workshop: a skill tree per machine type, paid with GEM POINTS of a rarity (a raw gem = 1 point, a polished
 // gem = 3). Three branches of three tiers (a tier needs the one above it) + a Mastery capstone (any two tier-3s).
@@ -412,6 +418,7 @@ export const SKILL_MASTERY = {
   crusher:   { name: 'Rock Grinder', text: 'ore ×4 instead of ×3, +15% damage', oreMult: 4, damage: 0.15 },
   sifter:    { name: 'Gemologist', text: 'finds gems 50% more often, and rarer ones', gemMult: 1.5, luck: 1 },
   resonator: { name: 'Perfect Pitch', text: 'its hum is 50% stronger', auraMult: 1.5 },
+  blaster:   { name: 'Chain Charge', text: 'a second charge goes off right after every blast for +60% damage', echo: 0.6 },
 };
 export const MASTERY_COST = { rarity: 'legendary', n: 1 };
 /** Is a skill node unlocked / available? (state.skills[type] = [nodeIds]) */
@@ -444,6 +451,7 @@ export function machinePerk(type, level = 1) {
   if (type === 'crusher') return `Every blow knocks loose ×${MACHINES.crusher.oreMult} ore for the Mine Lift`;
   if (type === 'sifter') return `${Math.round(l.gem * 100)}% chance per sift to find a raw gem`;
   if (type === 'resonator') return `Hum: every other machine +${Math.round(l.aura * 100)}% damage`;
+  if (type === 'blaster') return `One ${l.damage.toLocaleString('en-US')}-damage blast every ${l.cycle} s — kicks up a lot of dust`;
   return '';
 }
 export const MAX_MACHINE_LEVEL = 5;   // levels 4–5 are a mid/late-game gold sink; their Blender parts (lv4/lv5) show up on the models

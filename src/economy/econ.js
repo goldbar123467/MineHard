@@ -183,7 +183,7 @@ export function bonusLine(ctx) {
       [b.speed !== 1 ? ` · ${num.pctUp(b.speed)} speed` : '', b.damage !== 1 ? ` · ${num.pctUp(b.damage)} dmg` : ''].join(''))));
 }
 
-const MACHINE_COLORS = { piston: '#e09a3e', drill: '#5aa2ff', laser: '#e05ce0', crusher: '#e0b23a', sifter: '#4fc2b4', resonator: '#7fffd0' };
+const MACHINE_COLORS = { piston: '#e09a3e', drill: '#5aa2ff', laser: '#e05ce0', crusher: '#e0b23a', sifter: '#4fc2b4', resonator: '#7fffd0', blaster: '#ff6a3d' };
 export function machineColor(type) { return MACHINE_COLORS[type] || '#ffb347'; }
 
 /** Small inline SVG illustration of each auto-miner, aimed at a sliver of rock on the right. */
@@ -228,6 +228,14 @@ export function machineArt(type, { locked = false, width = 160 } = {}) {
       <rect x="64" y="58" width="56" height="5" fill="#a8743f"/>
       <path d="M120 54 L120 70 M124 54 L124 70 M128 54 L128 70 M132 54 L132 70" stroke="${hi}" stroke-width="2"/>
       <rect x="40" y="20" width="12" height="14" rx="3" fill="#9fefff" opacity="0.85" stroke="${hi}"/><circle cx="46" cy="27" r="3" fill="#ffffff"/>`;
+  } else if (type === 'blaster') {
+    body = `<path d="M16 46 L22 66 L62 66 L68 46 Z" fill="#5a3a22" stroke="#2e1d10" stroke-width="1.5"/>
+      <circle cx="26" cy="68" r="6" fill="#2a2724" stroke="#6f7780" stroke-width="1.5"/><circle cx="58" cy="68" r="6" fill="#2a2724" stroke="#6f7780" stroke-width="1.5"/>
+      <rect x="24" y="36" width="34" height="12" rx="2" fill="#8a6038"/>
+      <path d="M28 36 V24 M34 36 V22 M40 36 V24 M46 36 V22 M52 36 V24" stroke="#c23a24" stroke-width="4.5" stroke-linecap="round"/>
+      <rect x="62" y="40" width="12" height="10" fill="#8a6038" stroke="#3a2418"/><path d="M68 40 V32 M63 32 H73" stroke="#9aa0a6" stroke-width="2.5"/>
+      <path d="M74 46 Q100 60 134 44" stroke="#2a2724" stroke-width="1.5" fill="none" stroke-dasharray="3 2"/>
+      <circle cx="136" cy="44" r="9" fill="${c}" opacity="0.35"/><path d="M130 40 l12 8 M130 48 l12 -8 M136 34 v20" stroke="#ffd35a" stroke-width="2"/>`;
   } else if (type === 'resonator') {
     body = `<rect x="14" y="44" width="46" height="20" rx="3" fill="#6b4a2c" stroke="#3a2818" stroke-width="1.5"/>
       <path d="M30 44 V20 M44 44 V20 M30 44 H44" stroke="#c99a4a" stroke-width="5" fill="none"/>

@@ -281,3 +281,117 @@ export function buildResonator(I, H) {
     },
   };
 }
+
+// ------------------------------------------------------------------------------------------------ Blast Rig
+//   blaster_base (no head): `plunger` (detonator T-handle, lifts along +Y) · `reel` (cable reel, X axis) · lv2..lv5;
+//   glow Emissive_Warn (red lamp). The charge on the rock, the firing wire and the fuse spark are procedural.
+// One master: the cycle. A charge is set on the rock (0.08), the plunger is drawn up slowly (0.15–0.74) while the reel
+// pays out wire, slammed down (0.74–0.8), the fuse spark races down the wire (0.8–0.98) with the lamp flashing — and
+// the blow (strike) is the BOOM: the charge vanishes in dust, chips and a flash, the cart rocks back.
+export function buildBlaster(I, H) {
+  const { THREE, M, mesh, G, T, paint, merge, spring, clamp01, ease, fxv } = H;
+  const p = paint('blaster');
+  const base = new THREE.Group(); base.name = 'blaster_base';
+  base.add(mesh(G('bl-cart', () => merge([
+    [new THREE.BoxGeometry(0.86, 0.42, 0.94), T(0, 0.52, 0)],
+    [new THREE.BoxGeometry(0.6, 0.3, 0.5), T(0, 0.86, -0.12)],
+    [new THREE.BoxGeometry(0.3, 0.24, 0.22), T(0, 0.62, 0.42)],
+  ])), p));
+  const lv2 = new THREE.Group(), lv3 = new THREE.Group();
+  const head = new THREE.Group(); head.name = 'blaster_head';
+  // the charge: three red sticks bound with a band and a little fuse
+  const stickMat = G('bl-stickMat', () => new THREE.MeshStandardMaterial({ name: 'Dynamite', color: '#c23a24', roughness: 0.7 }));
+  const charge = new THREE.Group(); charge.name = 'blast-charge';
+  charge.add(mesh(G('bl-sticks', () => merge([-0.045, 0, 0.045].map((x, i) => [new THREE.CylinderGeometry(0.03, 0.03, 0.24, 8), T(x, (i - 1) * 0.004, 0)]))), stickMat, false));
+  charge.add(mesh(G('bl-band', () => new THREE.CylinderGeometry(0.085, 0.085, 0.04, 10)), M.leather(), false));
+  // the firing wire: two stretched thin cylinders (terminal → floor → charge)
+  const wireMat = G('bl-wireMat', () => new THREE.MeshStandardMaterial({ name: 'Wire', color: '#1b1916', roughness: 0.8 }));
+  const wireGeo = G('bl-wire', () => { const g = new THREE.CylinderGeometry(0.008, 0.008, 1, 4, 1, true); g.translate(0, 0.5, 0); return g; });
+  const wA = new THREE.Mesh(wireGeo, wireMat), wB = new THREE.Mesh(wireGeo, wireMat);
+  const sparkMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd27a').multiplyScalar(3), toneMapped: false });
+  const spark = new THREE.Mesh(G('bl-spark', () => new THREE.IcosahedronGeometry(0.035, 0)), sparkMat);
+  spark.visible = false;
+  const root = new THREE.Group();
+  root.add(base, lv2, lv3, head, charge, wA, wB, spark);
+  const TERM = new THREE.Vector3(0.1, 0.79, 0.49);
+  const mid = new THREE.Vector3(), cpos = new THREE.Vector3(1e3, 0, 0), up = new THREE.Vector3(0, 1, 0), dv = new THREE.Vector3();
+  function stretch(m, a, b) {
+    dv.subVectors(b, a); const len = dv.length();
+    m.position.copy(a); m.scale.set(1, Math.max(0.001, len), 1);
+    m.quaternion.setFromUnitVectors(up, dv.multiplyScalar(1 / Math.max(1e-6, len)));
+  }
+  const lift = { x: 0, v: 0 }, rock = { x: 0, v: 0 }, chargeS = { x: 0, v: 0 };
+  let rig = null, lastBase = null, level = 1, boomed = true, lampT = 0;
+  function findRig() {
+    const plunger = base.getObjectByName('plunger');
+    if (!plunger) return null;
+    lv2.visible = lv3.visible = false;
+    const r = { plunger, py: plunger.position.y, reel: base.getObjectByName('reel'), lv: levelParts(base), warn: [] };
+    base.traverse((o) => { if (o.isMesh && o.material?.name?.startsWith?.('Emissive_Warn')) { if (!o.userData.own) { o.material = o.material.clone(); o.userData.own = true; } r.warn.push(o.material); } });
+    applyLevels(r, level);
+    return r;
+  }
+  return {
+    root, base, head, headName: null, baseName: 'blaster_base', lv2, lv3,
+    setLevel(l) { level = l; if (rig) lv2.visible = lv3.visible = false; applyLevels(rig, level); },
+    update(dt, { progress = 0, active, local, t }) {
+      if (!rig && base.children[0] !== lastBase) { lastBase = base.children[0]; rig = findRig(); }
+      if (local) cpos.set(local.x, local.y, local.z - 0.07);
+      const have = cpos.x < 100 && active;
+      // charge: set on the rock early in the cycle, gone at the blast
+      if (have && progress > 0.06 && progress < 0.99) boomed = false;
+      spring(chargeS, have && !boomed ? 1 : 0, 220, 0.6, dt);
+      charge.visible = chargeS.x > 0.02;
+      if (charge.visible) { charge.position.copy(cpos); charge.scale.setScalar(Math.max(0.001, chargeS.x)); charge.rotation.set(Math.PI / 2, 0, 0.3); }
+      // wire: terminal → a sag point on the floor → the charge
+      const wire = have;
+      wA.visible = wB.visible = wire;
+      if (wire) { mid.set((TERM.x + cpos.x) * 0.5, 0.03, TERM.z + (cpos.z - TERM.z) * 0.45); stretch(wA, TERM, mid); stretch(wB, mid, cpos); }
+      // plunger: up slowly, slam down
+      const goal = !active ? 0 : progress < 0.15 ? 0 : progress < 0.74 ? 0.14 * ease.inOutSine((progress - 0.15) / 0.59) : progress < 0.8 ? 0.14 * (1 - ease.inCubic((progress - 0.74) / 0.06)) : 0;
+      spring(lift, goal, progress >= 0.74 ? 900 : 120, 0.9, dt);
+      spring(rock, 0, 140, 0.35, dt);
+      root.rotation.x = rock.x * 0.05;
+      if (rig) {
+        rig.plunger.position.y = rig.py + lift.x;
+        if (rig.reel && active && progress > 0.15 && progress < 0.74) rig.reel.rotation.x -= dt * 1.6;
+      }
+      // the fuse spark races down the wire, the lamp flashes
+      const burning = wire && progress >= 0.8 && progress < 0.99 && !boomed;
+      spark.visible = burning;
+      if (burning) {
+        const k = clamp01((progress - 0.8) / 0.18);
+        if (k < 0.45) spark.position.lerpVectors(TERM, mid, k / 0.45); else spark.position.lerpVectors(mid, cpos, (k - 0.45) / 0.55);
+        spark.scale.setScalar(0.8 + 0.5 * Math.sin(t * 60));
+        I.light(spark.position, '#ffb347', 3);
+        if (Math.random() < dt * 30) I.fx('spark', spark.position, { color: '#ffd27a', count: 2, speed: 1.5, size: 0.02, life: 0.3 });
+      }
+      lampT = burning ? lampT + dt : 0;
+      const lamp = burning ? (Math.sin(lampT * 26) > 0 ? 3.5 : 0.4) : 0.6 + 0.2 * Math.sin(t * 2);
+      if (rig) for (const m of rig.warn) m.emissiveIntensity = lamp;
+    },
+    strike() {
+      if (cpos.x > 100) return;
+      boomed = true; chargeS.x = 0; chargeS.v = 0;
+      fxv.copy(cpos);
+      I.fx('puff', fxv, { color: '#bfae96', count: 24, speed: 3.6, size: 0.22, life: 1.5 });
+      I.fx('glint', fxv, { color: '#ffb347', count: 10, speed: 2.2, size: 0.3, life: 0.35 });
+      I.fx('spark', fxv, { color: '#ffb347', count: 36, speed: 7, size: 0.045, life: 0.8, dir: new THREE.Vector3(0, 0.3, -1) });
+      I.fx('chip', fxv, { color: '#6e6258', count: 14, speed: 5, size: 0.07, life: 1.0, dir: new THREE.Vector3(0, 0.5, -1) });
+      I.flash(fxv, '#ffb070', 60, 0.3);
+      I.shake?.(0.05, 0.5);
+      I.accentPulse(1);
+      rock.v -= 2.2;
+      I.sound?.('boom', fxv);
+    },
+    echo() {
+      if (cpos.x > 100) return;
+      fxv.copy(cpos).add(new THREE.Vector3(0.25, 0.2, 0));
+      I.fx('puff', fxv, { color: '#bfae96', count: 8, speed: 2.4, size: 0.12, life: 1.0 });
+      I.fx('spark', fxv, { color: '#ffd27a', count: 14, speed: 5, size: 0.035, life: 0.5 });
+      I.flash(fxv, '#ffc890', 25, 0.15);
+      I.shake?.(0.025, 0.3);
+      I.sound?.('boom', fxv, { small: true });
+    },
+  };
+}

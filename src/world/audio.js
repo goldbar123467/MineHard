@@ -203,6 +203,15 @@ export function create(ctx) {
     tone(t + d * 0.45, d * 0.7, { type: 'sawtooth', f: 760 * p, f2: 480 * p, gain: 0.045, a: 0.02, lp: 1500, dest: c });
     tone(t, d * 1.1, { type: 'triangle', f: 1040 * p, f2: 1380 * p, gain: 0.02, a: 0.03, dest: c });
   };
+  // Blast Rig: a deep thump + rumbling crack + falling grit (smaller for the Chain Charge echo)
+  S.boom = ({ pos, small = false } = {}) => {
+    const t = ac.currentTime, sp = spatial(pos, 0.07), k = small ? 0.55 : 1;
+    const c = chan({ gain: 1.0 * sp.gain * k, pan: sp.pan, rev: 0.35, echo: 0.3 });
+    tone(t, 0.9 * k, { f: 70, f2: 28, gain: 0.95, a: 0.003, dest: c });
+    noise(t, 0.08, { gain: 0.45, filters: [{ type: 'lowpass', f: 2200 }], dest: c });
+    noise(t, 1.4 * k, { gain: 0.6, a: 0.01, brown: true, filters: [{ type: 'lowpass', f: 900, f2: 120, q: 0.6 }], dest: c });
+    noise(t + 0.25, 1.2 * k, { gain: 0.08, a: 0.2, filters: [{ type: 'highpass', f: 2600 }], dest: c });
+  };
   // rich seam: a glassy two-note chime when it opens, a bright cascade when you strike it
   S.seam = ({ pos } = {}) => {
     const t = ac.currentTime, sp = spatial(pos, 0.06);
