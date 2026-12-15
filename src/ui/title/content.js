@@ -18,7 +18,7 @@ export const WHATS_NEW = [
     ['F', 'Auto-swing', 'Keeps swinging while you aim at the rock — no need to hold the mouse.'],
     ['V', 'Inspect your pickaxe', 'Five new forged pickaxes, rebuilt in Blender. Turn them over and admire them.'],
     ['✦', 'Rich seams', 'A glowing gold crack opens on the rock now and then — hit it fast.'],
-    ['🐈', 'Biscuit, the mine cat', 'Naps by the Forge. Pet her for a purr and +10% shards.'],
+    ['🐈', 'Biscuit, the mine cat', 'Naps by the Forge. Pet her for a purr and +10% shards — and buy her a little hat.'],
     ['⇡', 'Mine Lift elevator', 'Watch your machines’ ore ride up in buckets.'],
     ['🌀', 'Mine Services', 'Ventilation fans clear the dust; festoon lights find more shards.'],
     ['✧', 'Cave life', 'Glowworm colonies on the ceiling, bats, and a winter tree with a daily gift.'],

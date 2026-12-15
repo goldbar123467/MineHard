@@ -36,6 +36,12 @@ export const LAYOUT = {
 
 /** Biscuit, the mine cat (src/world/cat.js): walks a ring of radius `ring` m around the rock at `speed` m/s; a pet
  *  after the cooldown starts a purr that adds `shardMult` to ore shards for `duration` s. */
+/** Biscuit's wardrobe (Sell Counter → Decor): tiny Blender hats that sit on her head. */
+export const CAT_HATS = [
+  { id: 'helmet', name: 'Miner’s Hard Hat', glyph: '⛑', cost: 300, model: 'cat_helmet', at: [0, 0.135, 0.045], scale: 0.9, blurb: 'A tiny yellow hard hat with a glowing headlamp. Safety first!' },
+  { id: 'flowers', name: 'Flower Crown', glyph: '🌼', cost: 600, model: 'cat_flowers', at: [0, 0.118, 0.05], scale: 1.0, blurb: 'Daisies and buttercups from the Undertown flower boxes.' },
+  { id: 'crown', name: 'Little Gold Crown', glyph: '👑', cost: 2500, model: 'cat_crown', at: [0, 0.122, 0.048], scale: 0.95, blurb: 'She runs the place. Everyone knows it.' },
+];
 export const CAT = { name: 'Biscuit', scale: 1.3, ring: 10.3, speed: 0.75, purr: { shardMult: 0.1, duration: 90, cooldown: 180 } };
 
 /** Mine Decor (src/world/decor.js, Sell Counter → Decor): cozy pieces at fixed spots on the cave's outer ring

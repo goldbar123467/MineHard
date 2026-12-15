@@ -11,7 +11,7 @@
 // Petting: hearts + a purr; the first pet after the cooldown starts the purr buff (CAT.purr). Events: cat:pet { buff }.
 
 import * as THREE from 'three';
-import { LAYOUT, CAT } from '../core/data.js';
+import { LAYOUT, CAT, CAT_HATS } from '../core/data.js';
 import { collapseJoints } from '../gems/bake.js';
 import { el, injectStyle } from '../ui/dom.js';
 import { clamp, damp, lerp } from '../player/noise.js';
@@ -66,6 +66,20 @@ export function create(ctx) {
   function bind() {
     for (const n of JOINTS) J[n] = model.getObjectByName(n) || null;
     root.traverse((o) => { if (o.isMesh) { o.castShadow = shadows; o.receiveShadow = true; } });
+    wearHat();
+  }
+  // ---- her wardrobe: one hat at a time, parented to the head joint (re-attached whenever the model is re-bound)
+  let hatObj = null, hatId = null;
+  function wearHat() {
+    const want = state.cat?.hats?.worn || null;
+    const def = CAT_HATS.find((h) => h.id === want);
+    if (hatObj && (hatId !== want || hatObj.parent !== J.head)) { hatObj.removeFromParent(); hatObj = null; hatId = null; }
+    if (!def || !J.head || hatObj) return;
+    hatId = want;
+    const holder = new THREE.Group(); holder.name = `cat-hat-${def.id}`;
+    holder.position.set(...def.at); holder.scale.setScalar(def.scale || 1);
+    J.head.add(holder); hatObj = holder;
+    ctx.assets?.model?.(def.model)?.then?.((m) => { if (m && hatObj === holder) { holder.add(m); m.traverse((o) => { if (o.isMesh) o.castShadow = false; }); } })?.catch?.(() => {});
   }
   try { collapseJoints(model, JOINTS, { dispose: true }); } catch { /* stand-in stays as is */ }
   bind();
@@ -315,5 +329,7 @@ export function create(ctx) {
     }
   }
 
-  return { start, update, pet, shardMult, state: () => ({ mode, x: pos.x, z: pos.z, purr: P().purr, cd: P().cd }), object3D: root };
+  events.on('cat:wardrobe', wearHat);
+  events.on('save:loaded', wearHat);
+  return { start, update, pet, shardMult, wearHat, state: () => ({ mode, x: pos.x, z: pos.z, purr: P().purr, cd: P().cd }), object3D: root };
 }

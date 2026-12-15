@@ -11,7 +11,7 @@
 // stand-ins; the bunting is procedural. State: state.decor { owned: { id: true } }.
 
 import * as THREE from 'three';
-import { DECOR, DECOR_COZY, DECOR_REST, DECOR_WISH, GEMS, depthOf } from '../core/data.js';
+import { DECOR, DECOR_COZY, DECOR_REST, DECOR_WISH, GEMS, CAT, CAT_HATS, depthOf } from '../core/data.js';
 import { el, injectStyle } from '../ui/dom.js';
 import { makeBunting } from './rooms/models.js';
 
@@ -145,7 +145,22 @@ export function create(ctx) {
 .bvd-card.own { border-color: rgba(255,210,122,0.5); background: rgba(255,210,122,0.08); }
 .bvd-card .g { font-size: 26px; line-height: 1; } .bvd-card h3 { margin: 0; font-size: 15px; } .bvd-card .bl { font-size: 12px; color: var(--bv-muted); line-height: 1.4; flex: 1; }
 .bvd-card .ok { color: #ffd27a; font-size: 12.5px; font-weight: 700; }`);
+  // ---- Biscuit's wardrobe
+  const H = () => { const c = state.cat || (state.cat = { purr: 0, cd: 0, pets: 0 }); return c.hats || (c.hats = { owned: {}, worn: null }); };
+  function hatAction(h, onChange) {
+    const w = H();
+    if (!w.owned[h.id]) {
+      if (state.gold < h.cost) { ctx.ui.toast(`Need ${h.cost.toLocaleString('en-US')} gold`, 'bad'); return; }
+      state.gold -= h.cost; events.emit('gold:changed', { gold: state.gold, delta: -h.cost, source: 'decor' });
+      w.owned[h.id] = true; w.worn = h.id;
+      ctx.ui.toast(`${CAT.name} is wearing her ${h.name}!`, 'good', 2600);
+    } else w.worn = w.worn === h.id ? null : h.id;
+    events.emit('cat:wardrobe', { worn: w.worn });
+    ctx.save?.save?.();
+    onChange?.();
+  }
   function render(onChange) {
+    const w = H();
     return el('div.bvd',
       el('div.bvd-sum', 'Make the mine a cozier place. Every piece adds ', el('b', `+${(DECOR_COZY * 100).toFixed(1)}% ore shards`), ` from everything · you have ${count()} of ${DECOR.length} (`, el('b', `+${((shardMult() - 1) * 100).toFixed(1)}%`), ')'),
       el('div.bvd-grid', ...DECOR.map((d) => {
@@ -158,6 +173,14 @@ export function create(ctx) {
             ctx.ui.toast(`${d.name} added to the mine — a little cozier now`, 'good', 2600);
             onChange?.();
           } }, `Buy — ${d.cost.toLocaleString('en-US')}g`));
+      })),
+      el('div.bvd-sum', el('b', `${CAT.name}’s wardrobe`), ' — little hats for the mine cat (just for looks).'),
+      el('div.bvd-grid', ...CAT_HATS.map((h) => {
+        const own = !!w.owned[h.id], worn = w.worn === h.id;
+        return el(`div.bvd-card${worn ? '.own' : ''}`, { dataset: { test: `cathat-${h.id}` } },
+          el('div.g', h.glyph), el('h3', h.name), el('div.bl', h.blurb),
+          el('button.bv-btn.good', { disabled: !own && state.gold < h.cost, dataset: { test: `cathat-btn-${h.id}` }, onclick: () => hatAction(h, onChange) },
+            !own ? `Buy — ${h.cost.toLocaleString('en-US')}g` : worn ? 'Take it off' : 'Put it on'));
       })));
   }
 

@@ -84,6 +84,9 @@ SPEC = {
     'gem_display':      dict(pivot='floor', box=((-0.60, 0.0, -0.30), (0.60, 1.10, 0.30))),
     # ==== round 3: Undertown ====
     # ---- characters (articulated like the NPCs: body, head, arm_l, arm_r; floor origin; front +Z)
+    'cat_helmet':       dict(pivot='floor', box=((-0.09, -0.01, -0.08), (0.09, 0.07, 0.09))),
+    'cat_flowers':      dict(pivot='floor', box=((-0.09, -0.01, -0.09), (0.09, 0.03, 0.09))),
+    'cat_crown':        dict(pivot='floor', box=((-0.07, 0.0, -0.07), (0.07, 0.08, 0.07))),
     'npc_cat':          dict(pivot='floor', box=((-0.12, 0.0, -0.36), (0.12, 0.50, 0.36))),
     'npc_pip':          dict(pivot='floor', box=((-0.40, 0.0, -0.30), (0.40, 1.25, 0.30))),
     'crew_miner':       dict(pivot='floor', box=((-0.42, 0.0, -0.30), (0.42, 1.75, 0.30))),
