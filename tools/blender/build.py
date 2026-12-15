@@ -45,8 +45,10 @@ for name in names:
         warn = []
         if st['tris'] > tri_budget(name):
             warn.append('over triangle budget')
-        if st['bytes'] > (720 if name.startswith('building_') else 480 if name.endswith('_base') else 300) * 1024:
-            warn.append('file > 300 KB')
+        from spec import STATIONS
+        cap = 720 if name.startswith('building_') else 480 if name.endswith('_base') or name in STATIONS else 300
+        if st['bytes'] > cap * 1024:
+            warn.append('file > %d KB' % cap)
         for i, ax in enumerate('xyz'):
             span = exp[1][i] - exp[0][i]
             tol = max(0.06, span * 0.08) + SPEC[name].get('slack', {}).get(ax, 0.0)

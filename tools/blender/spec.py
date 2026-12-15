@@ -29,6 +29,7 @@ SPEC = {
     'sifter_base':     dict(pivot='floor', box=((-0.60, 0.0, -0.66), (0.60, 1.25, 0.66))),
     'sifter_head':     dict(pivot='back',  box=((-0.36, -0.22, 0.0), (0.36, 0.06, 0.30))),
     'resonator_base':  dict(pivot='floor', box=((-0.56, 0.0, -0.46), (0.56, 1.90, 0.80))),
+    'workshop_bench':  dict(pivot='floor', box=((-1.10, 0.0, -0.55), (1.10, 2.90, 0.50))),
     'vent_fan':        dict(pivot='center', box=((-0.58, -0.58, -0.16), (0.58, 0.58, 0.18))),
     'lantern':         dict(pivot='top',   box=((-0.125, -0.45, -0.125), (0.125, 0.0, 0.125))),
     'crate':           dict(pivot='floor', box=((-0.45, 0.0, -0.45), (0.45, 0.90, 0.45))),
@@ -125,6 +126,7 @@ SPEC = {
 
 ORDER = list(SPEC.keys())
 TRI_BUDGET = 5000   # buildings may use up to 9000
+STATIONS = ('workshop_bench',)   # walk-up stations with a 512² bake
 MACHINE_BASES = ('piston_base', 'drill_base', 'laser_base', 'crusher_base', 'sifter_base', 'resonator_base')   # hero assets: ~4 hidden level groups each
 
 
@@ -133,4 +135,6 @@ def tri_budget(name):
     upgraded), everything else TRI_BUDGET."""
     if name.startswith('building_'):
         return 9000
+    if name in STATIONS:
+        return 6500
     return 8000 if name in MACHINE_BASES else TRI_BUDGET

@@ -27,7 +27,7 @@ import {
   cardText, cardUpgradeCost, machineStats, machineUnlockText, LEVEL_VALUE_MULT, layerDef, FUSE_COUNT, FUSE_NEXT,
   PICKAXES, WEAPONS, GEMS, MONSTERS, ARENA, DEATH_PENALTY, POLISH, MARKET,
   TOWN, ORES, ROCK_ORE, ROCK_TYPES, ORE_ECON, ORE_MARKET, RAILS, DAY, REPUTATION, CLIENTS, CONTRACTS, CREW_ROLES, CREW_RARITY,
-  CREW_MAX_STARS, GACHA, MENTOR,
+  CREW_MAX_STARS, GACHA, MENTOR, MAX_MACHINE_LEVEL, SKILL_BRANCHES, GEM_POINTS, MINE_SERVICES, IDLE, LAYOUT,
 } from '../core/data.js';
 import { cardElement } from '../cards/cardArt.js';
 import { kbd } from './ui.js';
@@ -263,10 +263,27 @@ export function createTutorial(ctx) {
         el('p.lead', 'Buy auto-miners at the Sell Counter, then walk to a glowing pad around the rock and press E to place one. They keep working while you mine — and while you shop.'),
         el('div.bv-guide-fig', ...MACHINE_ORDER.map((t) => { const m = MACHINES[t]; const s = machineStats(t, 1); return stat(m.name, `${m.cost}g`, `${s.dps.toFixed(1)} damage/sec · ${machineUnlockText(t)}`); })),
         el('ul',
-          el('li', 'Press ', kbd('E'), ' on a placed machine to ', el('b', 'upgrade'), ' it (3 levels; you see the numbers first).'),
+          el('li', 'Press ', kbd('E'), ' on a placed machine to ', el('b', 'upgrade'), ` it (${MAX_MACHINE_LEVEL} levels; you see the numbers first).`),
+          el('li', 'More pads: ', el('b', 'build sites'), ' (stakes and rope around the rock) become new pads once you dig deep enough — press ', kbd('E'), ' on one.'),
+          el('li', 'Machines keep earning while you’re away — about half speed, for up to ', el('b', `${IDLE.capHours} hours`), '. A card tells you what they made when you come back.'),
           el('li', el('b', 'Overclock'), ' makes machines cycle faster, ', el('b', 'Foreman'), ' makes them hit harder.'),
           el('li', 'Every hit also knocks loose ', el('b', 'ore'), ' — it rides up the Mine Lift to Undertown.'),
           el('li', 'When a machine breaks the rock, the chest waits for you.')),
+      ],
+    },
+    {
+      key: 'workshop', label: 'Workshop & Services',
+      render: () => [
+        el('h3', 'Skill trees for your machines'),
+        el('p.lead', 'The Machine Workshop is the tinker’s bench between the start and the Sell Counter (or press ', kbd('K'), '). Every machine type has its own skill tree, paid with gems — and a skill works on every machine of that type.'),
+        el('div.bv-guide-fig', ...SKILL_BRANCHES.map((b) => tile(`${b.glyph} ${b.name}`, { power: 'Harder hits — more damage per strike.', tempo: 'Faster cycles — more strikes a minute.', yield: 'More shards, more ore and lucky gem finds.' }[b.id] || '', b.color))),
+        el('ul',
+          el('li', 'A raw gem is worth ', el('b', `${GEM_POINTS.raw} point`), ', a polished one ', el('b', `${GEM_POINTS.polished}`), ' — polishing pays off here too. Common gems buy the first tier, rare the second, epic the third.'),
+          el('li', 'Own two third-tier skills of a machine to unlock its ', el('b', 'Mastery'), ' (a legendary gem) — each machine type gets its own special trick.'),
+          el('li', 'The blueprint on the bench glows when you can afford a skill.')),
+        el('h3', 'Mine Services'),
+        el('p', 'Sold at the Sell Counter. ', el('b', MINE_SERVICES.vent.name || 'Ventilation'), ' fans clear the dust your rock-breaking raises (thick dust slows machines down); ',
+          el('b', MINE_SERVICES.light.name || 'Lighting'), ' strings warm bulbs across the cave and every hit finds a few more shards.'),
       ],
     },
     {
@@ -650,6 +667,7 @@ export function createTutorial(ctx) {
     cards: { icon: '🂠', title: 'Cards change how you mine', text: 'New cards jump straight into empty slots. Press Tab any time to swap them — or hit ⚡ Equip best.' },
     forge: { icon: '⚒', title: 'The Forge', text: 'Spend ore shards to raise a card one level. The exact upgrade is shown before you pay.' },
     fuser: { icon: '✦', title: 'The Card Fuser', text: `Put in ${FUSE_COUNT} cards of the same rarity and get 1 card of the next rarity. Auto-fill uses your spares first.` },
+    workshop: { icon: '✦', title: 'The Machine Workshop', text: 'Spend gems on skills for each machine type — every machine of that type gets them. Polished gems count triple.' },
     shop: { icon: '◎', title: 'The Sell Counter', text: 'See what each card is worth, sell spares and duplicates, and spend gold on auto-miners.' },
     machine: { icon: '⚙', title: 'Place your machine', text: 'Walk to a glowing pad around the rock and press E. It mines while you do — even while you shop.' },
     weak: { icon: '✦', title: 'Weak spots', text: 'Fault Finder shows glowing gold spots on the rock. Hit them for big bonus damage.' },
@@ -718,7 +736,7 @@ export function createTutorial(ctx) {
 
   const ev = ctx.events;
   // a panel opened: keep only a tip about that panel (moved low); any other tip would just cover the panel
-  const TIP_PANEL = { cards: 'chest', gear: 'chest', gems: 'chest', forge: 'forge', shop: 'shop', fuser: 'fuser', shed: 'shed', depot: 'depot', office: 'office', hall: 'hall', bunkhouse: 'bunkhouse' };
+  const TIP_PANEL = { cards: 'chest', gear: 'chest', gems: 'chest', forge: 'forge', shop: 'shop', fuser: 'fuser', workshop: 'workshop', shed: 'shed', depot: 'depot', office: 'office', hall: 'hall', bunkhouse: 'bunkhouse' };
   ev.on('ui:panelOpen', ({ id }) => {
     box.classList.add('low'); box.classList.toggle('away', id === 'guide');
     if (showing && box.classList.contains('show') && TIP_PANEL[showing] !== id) setTimeout(() => { if (TIP_PANEL[showing] !== id) hide(); }, 0);
@@ -731,7 +749,7 @@ export function createTutorial(ctx) {
   });
   ev.on('ui:panelClose', ({ id }) => { if (id === 'chest' && state.stats.layersBroken >= 2 && (ctx.zones?.current ?? 'mine') === 'mine') setTimeout(() => tip('tunnels'), 600); });
   ev.on('zone:enter', ({ id }) => { if (id === 'arena' || id === 'factory' || id === 'market' || id === 'undertown') setTimeout(() => tip(id), 900); });
-  const PANEL_TIPS = { forge: 'forge', shop: 'shop', fuser: 'fuser', shed: 'shed', depot: 'depot', office: 'office', hall: 'hall', bunkhouse: 'bunkhouse' };
+  const PANEL_TIPS = { forge: 'forge', shop: 'shop', fuser: 'fuser', workshop: 'workshop', shed: 'shed', depot: 'depot', office: 'office', hall: 'hall', bunkhouse: 'bunkhouse' };
   ev.on('ui:panelOpen', ({ id }) => { if (PANEL_TIPS[id]) tip(PANEL_TIPS[id]); });
   ev.on('machine:bought', () => tip('machine'));
   ev.on('card:equipped', ({ uid }) => { if (state.cards.find((c) => c.uid === uid)?.id === 'fault_finder') tip('weak'); });

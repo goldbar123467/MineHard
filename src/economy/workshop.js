@@ -4,9 +4,14 @@
 // SKILL_MASTERY). Paid with GEM POINTS of a rarity: a raw gem = 1 point, a polished gem = 3 (so polishing pays off).
 // Skills apply to every machine of that type. Opened from a machine's pad panel ("Workshop") or ctx.workshop.open(type).
 //   ctx.workshop.open(type?)   panel; tabs for every machine type
+//   ctx.workshop.ready()        how many skills you could learn right now (machine types you own)
+// In the mine: a Blender tinker's bench (workshop_bench) at LAYOUT.workshop — E opens the panel; its blueprint's
+// gem nodes glow brighter while a skill is affordable and the amber mastery star pulses when a mastery is.
 // Events: skill:learned { type, id, paid } (actions.buySkill).
+import * as THREE from 'three';
 import { el, injectStyle } from '../ui/dom.js';
-import { MACHINES, MACHINE_ORDER, SKILL_BRANCHES, SKILL_NODES, SKILL_MASTERY, RARITIES, GEMS, skillOwned, skillAvailable, skillCost, machineUnlocked } from '../core/data.js';
+import { MACHINES, MACHINE_ORDER, SKILL_BRANCHES, SKILL_NODES, SKILL_MASTERY, RARITIES, GEMS, LAYOUT, skillOwned, skillAvailable, skillCost, machineUnlocked } from '../core/data.js';
+import { signTextures } from '../world/tex.js';
 import { machineArt, machineColor } from './econ.js';
 
 const RARITY_ORDER = ['common', 'rare', 'epic', 'legendary'];
@@ -116,5 +121,92 @@ export function create(ctx) {
   }
   // the gem list in a skill's cost tooltip names real gems so it reads concretely
   void GEMS;
-  return { open };
+
+  // ------------------------------------------------------------------ the bench in the mine
+  const W = LAYOUT.workshop;
+  const group = new THREE.Group();
+  group.name = 'machine-workshop';
+  group.position.set(W.x, 0, W.z);
+  group.rotation.y = W.facing;
+  const body = new THREE.Group(); // procedural stand-in until the Blender bench loads
+  {
+    const wood = new THREE.MeshStandardMaterial({ color: '#7a5232', roughness: 0.8 });
+    const top = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.09, 0.85), wood); top.position.y = 0.86;
+    const board = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.36, 0.04), wood); board.position.set(0, 1.66, -0.44);
+    const bp = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 1.08), new THREE.MeshStandardMaterial({ color: '#1d5cb0', roughness: 0.8 }));
+    bp.position.set(-0.44, 1.62, -0.415);
+    body.add(top, board, bp);
+    for (const x of [-0.92, 0.92]) for (const z of [-0.32, 0.32]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.82, 0.1), wood); l.position.set(x, 0.41, z); body.add(l); }
+  }
+  group.add(body);
+  // painted sign standing on the gantry crossbar
+  const st = signTextures('MACHINE WORKSHOP', { sub: 'skill trees · paid with gems', color: '#ffb52e', glyph: '✦' });
+  const signW = 1.5, signH = signW / st.aspect;
+  const signMat = new THREE.MeshStandardMaterial({ name: 'Sign', map: st.map, emissiveMap: st.emissiveMap, emissive: '#ffffff', emissiveIntensity: 0.85, roughness: 0.8 });
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(signW, signH, 0.05), [signMat.clone(), signMat.clone(), signMat.clone(), signMat.clone(), signMat, signMat.clone()]);
+  for (let i = 0; i < 6; i++) if (i !== 4) { sign.material[i].map = null; sign.material[i].emissiveMap = null; sign.material[i].color.set('#3a2213'); sign.material[i].emissiveIntensity = 0; }
+  sign.position.set(0, 2.79 + signH / 2, -0.48);
+  group.add(sign);
+  group.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  sign.castShadow = false;
+  ctx.scene.add(group);
+  ctx.addCollider?.({ x: W.x + Math.sin(W.facing) * -0.05, z: W.z + Math.cos(W.facing) * -0.05, r: 1.05 });
+  // the blueprint's gems: own copies of their glow materials so nothing else that shares them pulses too
+  const glow = { nodes: [], star: [] };
+  ctx.assets?.swapIn?.('workshop_bench', body)?.then?.((ok) => {
+    if (!ok) return;
+    const seen = new Map();
+    body.traverse((o) => {
+      if (!o.isMesh) return;
+      const mats = [].concat(o.material);
+      const next = mats.map((m) => {
+        const n = m?.name || '';
+        if (!/^Emissive_(Ruby|Sapphire|Emerald|Amber)/.test(n)) return m;
+        if (!seen.has(m)) {
+          const c = m.clone();
+          c.userData.baseEI = c.emissiveIntensity ?? 1;
+          seen.set(m, c);
+          (n.startsWith('Emissive_Amber') ? glow.star : glow.nodes).push(c);
+        }
+        return seen.get(m);
+      });
+      o.material = Array.isArray(o.material) ? next : next[0];
+    });
+  })?.catch?.(() => {});
+
+  /** Skills you could buy right now, over the machine types you own (mastery counted separately). */
+  function readiness() {
+    const types = [...new Set(state.machines.map((m) => m.type))];
+    let nodes = 0, mastery = 0;
+    for (const t of types) {
+      for (const id of Object.keys(SKILL_NODES)) if (ctx.actions.canBuySkill(t, id)?.ok) nodes++;
+      if (ctx.actions.canBuySkill(t, 'mastery')?.ok) mastery++;
+    }
+    return { nodes, mastery, any: nodes + mastery };
+  }
+  let ready = { nodes: 0, mastery: 0, any: 0 };
+  let readyT = 0, t = 0;
+
+  function start() {
+    ctx.interact.register({
+      id: 'workshop',
+      position: new THREE.Vector3(W.x, 1.0, W.z),
+      radius: 3.0,
+      prompt: () => (ready.any ? `Machine Workshop — ${ready.any} skill${ready.any > 1 ? 's' : ''} ready to learn` : 'Machine Workshop — skill trees for your machines'),
+      onInteract: () => open(),
+    });
+  }
+
+  function update(dt) {
+    t += dt;
+    readyT -= dt;
+    if (readyT <= 0) { readyT = 0.5; try { ready = readiness(); } catch { /* actions not ready */ } }
+    if ((ctx.zones?.current ?? 'mine') !== 'mine') return;
+    const k = ready.nodes ? 0.5 + 0.5 * Math.sin(t * 3.0) : 0;
+    for (const m of glow.nodes) m.emissiveIntensity = m.userData.baseEI * (0.75 + 0.9 * k);
+    const ks = ready.mastery ? 0.5 + 0.5 * Math.sin(t * 4.2) : 0.25 + 0.1 * Math.sin(t * 1.3);
+    for (const m of glow.star) m.emissiveIntensity = m.userData.baseEI * (0.6 + 1.6 * ks);
+  }
+
+  return { open, start, update, ready: () => ready.any, object3D: group };
 }

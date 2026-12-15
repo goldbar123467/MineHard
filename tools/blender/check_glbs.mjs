@@ -83,10 +83,11 @@ for (const f of files) {
     if (e && !m.name.startsWith('Emissive_')) issues.push(`glowing material "${m.name}" not named Emissive_*`);
   }
   const machine = /^(piston|drill|laser|crusher|sifter|resonator)_base$/.test(name); // hero assets with hidden lv2..lv5 groups
-  const budget = name.startsWith('building_') ? 9000 : machine ? 8000 : 5000;
+  const station = /^(workshop_bench)$/.test(name); // walk-up stations: one 512² baked lighting texture
+  const budget = name.startsWith('building_') ? 9000 : machine ? 8000 : station ? 6500 : 5000;
   if (tris > budget) issues.push(`${Math.round(tris)} triangles > ${budget}`);
   const draws = json.nodes.reduce((a, n) => a + (n.mesh !== undefined ? json.meshes[n.mesh].primitives.length : 0), 0);
-  const kb = name.startsWith('building_') ? 720 : machine ? 480 : 300; // baked: 1024² (buildings) / 512² (machines) lighting texture
+  const kb = name.startsWith('building_') ? 720 : machine || station ? 480 : 300; // baked: 1024² (buildings) / 512² (machines) lighting texture
   if (bytes > kb * 1024) issues.push(`${(bytes / 1024).toFixed(0)} KB > ${kb} KB`);
   const spec = SPEC[name];
   if (spec) {

@@ -259,7 +259,7 @@ for (const [name] of MODULES) {
 }
 
 // update order matters a little: input → combat → machines → visuals → HUD
-const ORDER = ['player', 'pickaxe', 'interact', 'combat', 'machines', 'rock', 'chest', 'world', 'mineAir', 'machineModels', 'fx', 'floaters', 'audio', 'cards', 'forge', 'fuser', 'shop', 'drops', 'rooms', 'arena', 'gems', 'gear', 'undertown', 'business', 'rails', 'gacha', 'logistics', 'hud', 'objectives', 'tutorial', 'title', 'ui'];
+const ORDER = ['player', 'pickaxe', 'interact', 'combat', 'machines', 'rock', 'chest', 'world', 'mineAir', 'machineModels', 'fx', 'floaters', 'audio', 'cards', 'forge', 'fuser', 'workshop', 'shop', 'drops', 'rooms', 'arena', 'gems', 'gear', 'undertown', 'business', 'rails', 'gacha', 'logistics', 'hud', 'objectives', 'tutorial', 'title', 'ui'];
 for (const name of ORDER) {
   const m = ctx[name];
   if (m && typeof m.update === 'function') updaters.push([name, m]);
