@@ -118,6 +118,13 @@ export function create(ctx) {
     if (endPoint) path.push(new THREE.Vector3(endPoint.x, 0, endPoint.z));
   }
   function chooseNext() {
+    // with the Ore Railway running, now and then she waits by the track for a cart to hop into
+    if ((ctx.oreRail?.level?.() || 0) > 0 && Math.random() < 0.3) {
+      const a = Math.atan2(pos.x, pos.z) + (Math.random() - 0.5) * 0.6;
+      path = [new THREE.Vector3(Math.sin(a) * 9.55, 0, Math.cos(a) * 9.55)];
+      mode = 'walk'; walkGoal = 'wait';
+      return;
+    }
     if (napNext <= 0) {
       napNext = 1 + Math.floor(Math.random() * 3);
       planTo(Math.atan2(NAP.x, NAP.z), NAP);
@@ -129,7 +136,7 @@ export function create(ctx) {
     planTo(a0 + (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.9));
     mode = 'walk'; walkGoal = 'sit';
   }
-  let walkGoal = 'sit';
+  let walkGoal = 'sit', rideI = 0;
 
   // ------------------------------------------------------------------ purr buff + petting
   const P = () => state.cat || (state.cat = { purr: 0, cd: 0, pets: 0 });
@@ -222,7 +229,7 @@ export function create(ctx) {
     modeT -= dt;
     if (mode === 'walk') {
       const wp = path[0];
-      if (!wp) { mode = walkGoal; modeT = walkGoal === 'nap' ? 40 + Math.random() * 40 : 8 + Math.random() * 12; }
+      if (!wp) { mode = walkGoal; modeT = walkGoal === 'nap' ? 40 + Math.random() * 40 : walkGoal === 'wait' ? 40 : 8 + Math.random() * 12; }
       else {
         const dx = wp.x - pos.x, dz = wp.z - pos.z, d = Math.hypot(dx, dz);
         // someone in the way: stop and look up at them
@@ -250,19 +257,35 @@ export function create(ctx) {
         const dh = Math.atan2(Math.sin(want - heading), Math.cos(want - heading));
         if (Math.abs(dh) > 1.1) heading += clamp(dh, -dt * 1.5, dt * 1.5);
       }
+    } else if (mode === 'wait') {
+      // sitting by the track, watching for a cart; hop in when one rolls past
+      const cs = ctx.oreRail?.carts?.() || [];
+      for (let i = 0; i < cs.length; i++) {
+        if (Math.hypot(cs[i].x - pos.x, cs[i].z - pos.z) < 1.15) { mode = 'ride'; rideI = i; modeT = 28 + Math.random() * 20; hop.v += 2.2; break; }
+      }
+      if (modeT <= 0 || !cs.length) { mode = 'sit'; modeT = 2; }
+    } else if (mode === 'ride') {
+      const c = (ctx.oreRail?.carts?.() || [])[rideI];
+      if (!c || modeT <= 0) {
+        // hop out beside the track
+        const a = Math.atan2(pos.x, pos.z);
+        pos.set(Math.sin(a) * 9.55, 0, Math.cos(a) * 9.55);
+        hop.v += 1.8; mode = 'sit'; modeT = 3;
+      } else { pos.set(c.x, 0, c.z); heading = c.yaw; }
     } else if (mode === 'nap') {
       const dh = Math.atan2(Math.sin(NAP_FACE - heading), Math.cos(NAP_FACE - heading));
       heading += clamp(dh, -dt * 1.2, dt * 1.2);
       if (modeT <= 0) { mode = 'sit'; modeT = 2; }
     }
     root.position.copy(pos);
+    if (mode === 'ride') { const c = (ctx.oreRail?.carts?.() || [])[rideI]; root.position.y = (c?.y || 0.13) + 0.5; }
     root.rotation.y = heading;
     hit.set(pos.x, 0, pos.z);
 
     // ---- pose targets
     const walking = mode === 'walk' && path.length > 0;
     const napping = mode === 'nap';
-    const sitting = mode === 'sit';
+    const sitting = mode === 'sit' || mode === 'wait' || mode === 'ride';
     tgt.pitch = sitting ? -0.48 : 0;
     tgt.y = sitting ? -0.02 : napping ? -0.105 : 0;
     tgt.lf = sitting ? 0.48 : napping ? 1.45 : 0;

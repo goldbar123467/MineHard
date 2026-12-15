@@ -7,7 +7,7 @@
 // with a tumble of chunks at the conveyor. The number of carts = the service level (Sell Counter → Mine Services);
 // every level also adds MINE_SERVICES.rail.ore to the ore every machine sends up the lift (business.js).
 // Built when the first level is bought; only drawn in the mine. No colliders on the track (you walk over it).
-//   ctx.oreRail.level() · ctx.oreRail.oreMult()
+//   ctx.oreRail.level() · ctx.oreRail.oreMult() · ctx.oreRail.carts() → [{ x, y, z, yaw }] (the carts right now; Biscuit rides)
 
 import * as THREE from 'three';
 import { MINE_SERVICES, ORES, ROCK_ORE, layerDef } from '../core/data.js';
@@ -75,6 +75,8 @@ export function create(ctx) {
   const oreCol = new THREE.Color();
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), sc = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
   const prevA = new Float32Array(N).fill(-1);
+  const cartPos = Array.from({ length: N }, () => ({ x: 0, y: 0, z: 0, yaw: 0 }));
+  let nActive = 0;
   function update(dt) {
     const lv = level();
     if (lv > 0 && !built) build();
@@ -87,6 +89,7 @@ export function create(ctx) {
     const id = ROCK_ORE[layerDef(state.rock.tier, state.rock.layer)?.typeKey] || 'copper';
     if (id !== lastOre) { lastOre = id; oreCol.set(ORES[id]?.color || '#c9773a'); for (let i = 0; i < N; i++) heaps.setColorAt(i, oreCol); if (heaps.instanceColor) heaps.instanceColor.needsUpdate = true; }
     const w = SPEED / R;
+    nActive = lv;
     for (let i = 0; i < N; i++) {
       if (i >= lv) { m4.makeScale(0, 0, 0); carts.setMatrixAt(i, m4); heaps.setMatrixAt(i, m4); continue; }
       const a = (t * w + (i / lv) * Math.PI * 2) % (Math.PI * 2);
@@ -95,6 +98,7 @@ export function create(ctx) {
       e.set(0, yaw, rock, 'YXZ'); q.setFromEuler(e);
       p.set(Math.sin(a) * R, 0.13 + Math.abs(Math.sin(t * 7 + i * 2)) * 0.006, Math.cos(a) * R);
       m4.compose(p, q, one); carts.setMatrixAt(i, m4);
+      const cp = cartPos[i]; cp.x = p.x; cp.y = p.y; cp.z = p.z; cp.yaw = yaw;
       // the heap: fills over the lap since the last unload, empties at the conveyor
       const since = ((a - UNLOAD) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
       const fill = (flowing ? 1 : 0.4) * Math.min(1, since / (Math.PI * 1.7));
@@ -110,5 +114,5 @@ export function create(ctx) {
     carts.instanceMatrix.needsUpdate = true; heaps.instanceMatrix.needsUpdate = true;
   }
   events.on('services:bought', ({ kind }) => { if (kind === 'rail') build(); });
-  return { update, level, oreMult, object3D: root };
+  return { update, level, oreMult, carts: () => (root.visible ? cartPos.slice(0, nActive) : []), object3D: root };
 }
