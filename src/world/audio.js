@@ -203,6 +203,19 @@ export function create(ctx) {
     tone(t + d * 0.45, d * 0.7, { type: 'sawtooth', f: 760 * p, f2: 480 * p, gain: 0.045, a: 0.02, lp: 1500, dest: c });
     tone(t, d * 1.1, { type: 'triangle', f: 1040 * p, f2: 1380 * p, gain: 0.02, a: 0.03, dest: c });
   };
+  // rich seam: a glassy two-note chime when it opens, a bright cascade when you strike it
+  S.seam = ({ pos } = {}) => {
+    const t = ac.currentTime, sp = spatial(pos, 0.06);
+    const c = chan({ gain: 0.8 * sp.gain, pan: sp.pan, rev: 0.35, echo: 0.25 });
+    bell(t, 1320, { ratios: [1, 2.01, 3.0], gains: [1, 0.4, 0.2], decay: 1.3, gain: 0.07, dest: c });
+    bell(t + 0.16, 1760, { ratios: [1, 2.01], gains: [1, 0.35], decay: 1.5, gain: 0.06, dest: c });
+  };
+  S.seamStruck = ({ pos } = {}) => {
+    const t = ac.currentTime, sp = spatial(pos, 0.06);
+    const c = chan({ gain: 0.9 * sp.gain, pan: sp.pan, rev: 0.3, echo: 0.2 });
+    [1046, 1318, 1568, 2093].forEach((f, i) => bell(t + i * 0.07, f, { ratios: [1, 2.0, 3.01], gains: [1, 0.35, 0.18], decay: 1.1, gain: 0.07, dest: c }));
+    noise(t, 0.5, { gain: 0.08, a: 0.01, filters: [{ type: 'highpass', f: 4000 }], dest: c });
+  };
   // idle twirl: a quick whoosh round the hand and a leathery catch
   S.twirl = () => {
     const t = ac.currentTime, p = rand(0.92, 1.08);

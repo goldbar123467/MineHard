@@ -27,7 +27,7 @@ import {
   cardText, cardUpgradeCost, machineStats, machineUnlockText, LEVEL_VALUE_MULT, layerDef, FUSE_COUNT, FUSE_NEXT,
   PICKAXES, WEAPONS, GEMS, MONSTERS, ARENA, DEATH_PENALTY, POLISH, MARKET,
   TOWN, ORES, ROCK_ORE, ROCK_TYPES, ORE_ECON, ORE_MARKET, RAILS, DAY, REPUTATION, CLIENTS, CONTRACTS, CREW_ROLES, CREW_RARITY,
-  CREW_MAX_STARS, GACHA, MENTOR, TUNEUP, CAT, MAX_MACHINE_LEVEL, SKILL_BRANCHES, GEM_POINTS, MINE_SERVICES, IDLE, LAYOUT,
+  CREW_MAX_STARS, GACHA, MENTOR, TUNEUP, CAT, SEAM, MAX_MACHINE_LEVEL, SKILL_BRANCHES, GEM_POINTS, MINE_SERVICES, IDLE, LAYOUT,
 } from '../core/data.js';
 import { cardElement } from '../cards/cardArt.js';
 import { kbd } from './ui.js';
@@ -146,6 +146,7 @@ export function createTutorial(ctx) {
         )),
         el('ul',
           el('li', el('b', MENTOR.name), ' shows you around. He stands by the path from the spawn to the rock — walk up and press ', kbd('E'), ' to chat.'),
+          el('li', 'Now and then a ', el('b', 'rich seam'), ` — a glowing gold crack — opens on the rock. Hit it within ${SEAM.life} s for a burst of shards and a raw gem.`),
           el('li', el('b', CAT.name), ', the mine cat, wanders around the rock and naps by the Forge. Pet her (', kbd('E'), ') and she purrs: ', el('b', `+${Math.round(CAT.purr.shardMult * 100)}% ore shards for ${CAT.purr.duration} s`), '.'),
           el('li', 'The ', el('b', 'quest box'), ' (top right) always tells you the next step, and a ', el('b', 'glowing marker'), ' shows where to go.'),
           el('li', 'Your progress ', el('b', 'saves automatically'), ' in this browser.')),

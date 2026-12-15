@@ -38,6 +38,11 @@ export const LAYOUT = {
  *  after the cooldown starts a purr that adds `shardMult` to ore shards for `duration` s. */
 export const CAT = { name: 'Biscuit', scale: 1.3, ring: 10.3, speed: 0.75, purr: { shardMult: 0.1, duration: 90, cooldown: 180 } };
 
+/** Rich seams (src/rock/richSeam.js): every `every` s of mining (first after `first` s) a gold seam opens on the rock for
+ *  `life` s; a pickaxe hit within `radius` m of it pays shards worth `minutes` of the machines' output (at least
+ *  `minShards` × (depth + 1)) and a guaranteed raw gem. */
+export const SEAM = { first: 70, every: 190, life: 25, radius: 0.55, minutes: 1.5, minShards: 60 };
+
 /** Percussive maintenance: whack a working machine with your pickaxe → it runs faster for a while (per machine). */
 export const TUNEUP = { speed: 0.5, duration: 12, cooldown: 40 };
 
