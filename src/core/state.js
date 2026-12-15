@@ -61,6 +61,7 @@ export function freshState() {
     lastSeen: 0,           // ms timestamp of the last save write (offline earnings)
     padsBuilt: [],         // build-site pads bought (indices into LAYOUT.pads with a cost)
     skills: {},            // Machine Workshop: machine type → [skill node ids] (bought with gem points)
+    mine: { vent: 0, light: 0, dust: 0 },   // Mine Services: ventilation + lighting levels, dust in the air 0..1
     idle: { awaySec: 0, shards: 0, gold: 0, ore: 0, reports: 0 },
   };
 }

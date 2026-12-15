@@ -13,7 +13,8 @@ import {
 export function machineMods(ctx) {
   let m = null;
   try { m = ctx.cards?.getModifiers?.(); } catch { m = null; }
-  const speed = Number.isFinite(m?.machineSpeed) && m.machineSpeed > 0 ? m.machineSpeed : 1;
+  const air = ctx.mineAir?.machineSpeedMult?.() ?? 1;   // Mine Services: dusty air clogs machines, fresh air helps
+  const speed = (Number.isFinite(m?.machineSpeed) && m.machineSpeed > 0 ? m.machineSpeed : 1) * air;
   const damage = Number.isFinite(m?.machineDamage) && m.machineDamage > 0 ? m.machineDamage : 1;
   return { speed, damage };
 }

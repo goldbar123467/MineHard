@@ -695,6 +695,16 @@ export const RAILS = {
 // ---------------------------------------------------------------- day cycle, reputation, contracts
 /** One in-game day = DAY.length seconds of play (in every zone). The clock shows startHour → endHour. */
 export const DAY = { length: 300, startHour: 6, endHour: 22 };
+/** Mine Services (Sell Counter → Mine Services): rock dust, ventilation fans and festoon lighting.
+ *  Dust in the air: every point of damage adds `perDamage`, the air clears a share of it each second (`clear` + the
+ *  fans' `vent.clear[level]`). Above `slowFrom` machines slow down (up to `maxSlow` at full dust). */
+export const DUST = { perDamage: 0.00012, clear: 0.05, slowFrom: 0.35, maxSlow: 0.25 };
+export const MINE_SERVICES = {
+  vent: { name: 'Ventilation', glyph: '🌀', maxLevel: 4, costs: [300, 900, 2400, 6000], clear: [0, 0.04, 0.08, 0.13, 0.2], fresh: 0.02,
+    blurb: 'Wall fans pull the rock dust out of the cave — dusty air slows your machines. Fresh air even speeds them up a little.' },
+  light: { name: 'Lighting', glyph: '💡', maxLevel: 5, costs: [250, 700, 1800, 4500, 10000], shards: 0.04, boost: 0.06,
+    blurb: 'Strings of warm lamps across the cave. Miners see the seams better: more ore shards from every hit.' },
+};
 /** Machines keep working while you're away (page closed or tab hidden): their output for the time away is credited
  *  at `efficiency` up to `capHours`; ore that doesn't fit in the Mine Lift is sold at `overflowRate` × base price. */
 export const IDLE = { efficiency: 0.5, capHours: 8, minAwaySec: 60, overflowRate: 0.6, maxGems: 40 };

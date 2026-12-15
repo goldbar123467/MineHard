@@ -21,7 +21,7 @@ import {
   createGoldCounter, coinBurst, spendFloat, coinIcon, machineColor,
 } from './econ.js';
 
-const TABS = ['sell', 'gear', 'buy', 'upgrades'];
+const TABS = ['sell', 'gear', 'buy', 'upgrades', 'services'];
 const RARITY_ORDER = { legendary: 0, epic: 1, rare: 2, common: 3 };
 
 const CSS = `
@@ -182,6 +182,7 @@ export function create(ctx) {
     if (tab === 'sell') body.appendChild(renderSell());
     else if (tab === 'gear') body.appendChild(renderGear());
     else if (tab === 'buy') body.appendChild(renderBuy());
+    else if (tab === 'services') body.appendChild(ctx.mineAir?.renderServices?.(() => ctx.ui.currentPanel?.()?.rerender?.()) || el('div', 'Mine Services are unavailable'));
     else body.appendChild(renderUpgrades());
     updateLive(true);
     const c = body.querySelector('.bvs-confirm, .bvg-confirm');
@@ -199,7 +200,8 @@ export function create(ctx) {
       tb('sell', 'Sell cards', state.cards.length, d > 0),
       tb('gear', 'Sell gear', gearCount() || null, gearSpares().length > 0),
       tb('buy', 'Auto-miners', affordable ? '!' : null, affordable),
-      tb('upgrades', 'Upgrades', machines || null, upgradable));
+      tb('upgrades', 'Upgrades', machines || null, upgradable),
+      tb('services', 'Mine Services', (ctx.mineAir?.dust ?? 0) > 0.35 ? '!' : null, (ctx.mineAir?.dust ?? 0) > 0.35));
   }
 
   // ----- top strip: gold · next goal · rig

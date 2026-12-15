@@ -429,6 +429,7 @@ export function create(ctx) {
     if (post) { post.bloom.strength = R.bloom ?? 0.8; post.grade.uniforms.uTint.value.set(R.tint ?? '#ffffff'); }
   }
 
+  let lightBoost = 1;          // Mine Services lighting level (mineAir.js) — scales the hemisphere + fill, no new lights
   // only the current zone's meshes cast into the key spot's shadow map (see shadowZones.js)
   const shadowZones = createShadowZones(scene);
 
@@ -449,7 +450,8 @@ export function create(ctx) {
     if (scene.fog?.isFogExp2) { scene.fog.color.copy(mood.fog); scene.fog.density = mood.density; }
     scene.background?.copy?.(mood.fog).multiplyScalar(0.5);
     hemi.color.copy(mood.sky); hemi.groundColor.copy(mood.ground);
-    hemi.intensity = (2.4 * mood.hemi + surge * 0.8) * hemiBoost;
+    hemi.intensity = (2.4 * mood.hemi + surge * 0.8) * hemiBoost * lightBoost;
+    if (fill.parent) fill.intensity = 170 * lightBoost;          // Mine Services lighting brightens the work floor
     rim.color.copy(mood.rim);
     rim.intensity = 1.6 + surge * 1.2;
     ambient.setShaftColor(mood.shaft);
@@ -568,7 +570,8 @@ export function create(ctx) {
   };
 
   return {
-    update, render, resize, anchors, mood,
+    update, render, resize, anchors, mood, ambient,
+    setLightBoost(k) { lightBoost = Math.max(0.5, Math.min(2, k || 1)); },
     flash: (color, k) => (post ? post.flash(color, k) : domFlash(color, k)),
     lights: { key, fill, rim, hemi, veinGlow, accents },
     get post() { return post; },

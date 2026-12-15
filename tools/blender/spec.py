@@ -29,6 +29,7 @@ SPEC = {
     'sifter_base':     dict(pivot='floor', box=((-0.60, 0.0, -0.66), (0.60, 1.25, 0.66))),
     'sifter_head':     dict(pivot='back',  box=((-0.36, -0.22, 0.0), (0.36, 0.06, 0.30))),
     'resonator_base':  dict(pivot='floor', box=((-0.56, 0.0, -0.46), (0.56, 1.90, 0.80))),
+    'vent_fan':        dict(pivot='center', box=((-0.58, -0.58, -0.16), (0.58, 0.58, 0.18))),
     'lantern':         dict(pivot='top',   box=((-0.125, -0.45, -0.125), (0.125, 0.0, 0.125))),
     'crate':           dict(pivot='floor', box=((-0.45, 0.0, -0.45), (0.45, 0.90, 0.45))),
     'barrel':          dict(pivot='floor', box=((-0.30, 0.0, -0.30), (0.30, 0.90, 0.30))),
