@@ -692,10 +692,10 @@ export function create(ctx) {
         next && machinePerk(m.type, m.level + 1) !== machinePerk(m.type, m.level) ? el('span.nx', ` · level ${m.level + 1}: ${machinePerk(m.type, m.level + 1)}`) : '') : null,
       statTable(now, next),
       el('div', { style: { marginTop: '8px' } }, bonusLine(ctx)),
-      el('div', { style: { marginTop: '10px' } }, el('button.bv-btn', {
+      el('div', { style: { marginTop: '10px', display: 'flex', gap: '8px', flexWrap: 'wrap' } }, el('button.bv-btn', {
         dataset: { test: `machine-workshop-${m.uid}` },
         onclick: () => ctx.workshop?.open?.(m.type),
-      }, `✦ Workshop — ${def.name} skill tree (gems)`)),
+      }, `✦ Workshop — ${def.name} skill tree (gems)`), el('button.bv-btn', { onclick: () => ctx.fleet?.open?.() }, '⚙ All machines (M)')),
     );
     if (next) {
       const short = cost - state.gold;

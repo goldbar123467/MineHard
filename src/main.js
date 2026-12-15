@@ -50,6 +50,7 @@ import { create as createChest } from './rock/chest.js';
 import { create as createShop } from './economy/shop.js';
 import { create as createIdle } from './economy/idle.js';
 import { create as createWorkshop } from './economy/workshop.js';
+import { create as createFleet } from './economy/fleet.js';
 import { create as createMineAir } from './world/mineAir.js';
 import { create as createCat } from './world/cat.js';
 import { create as createOreLift } from './world/oreLift.js';
@@ -230,6 +231,7 @@ const MODULES = [
   ['shop', createShop],
   ['idle', createIdle],
   ['workshop', createWorkshop],
+  ['fleet', createFleet],
   ['mineAir', createMineAir],
   ['cat', createCat],
   ['oreLift', createOreLift],

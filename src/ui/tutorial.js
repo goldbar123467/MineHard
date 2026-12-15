@@ -135,6 +135,7 @@ export function createTutorial(ctx) {
           el('span.k', kbd('F')), el('span', 'Auto-swing on/off — keeps swinging while you aim at the rock'),
           el('span.k', kbd('V')), el('span', 'Inspect your pickaxe — turn it over and admire it'),
           el('span.k', kbd('K')), el('span', 'Machine Workshop — skill trees for your machines, paid with gems'),
+          el('span.k', kbd('M')), el('span', 'Machine Fleet — every pad at a glance, upgrade all affordable'),
           el('span.k', kbd('E')), el('span', 'Use things: the chest, the Forge, the Sell Counter, machine pads, tunnels, Foreman Larry'),
           el('span.k', kbd('Tab')), el('span', 'Your cards and the two equip slots'),
           el('span.k', kbd('G')), el('span', 'Your gear: pickaxes, weapons and gems'),
