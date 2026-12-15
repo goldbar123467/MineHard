@@ -19,6 +19,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { el, injectStyle } from '../ui/dom.js';
 import {
   LAYOUT, MACHINES, MACHINE_ORDER, machineStats, machineUpgradeCost, machineUnlocked, machineUnlockText, layerDef,
+  padBuilt, padBuildable,
 } from '../core/data.js';
 import {
   injectEconStyle, effectiveStats, machineMods, statTable, bonusLine, machineArt, padMap, padName, levelPips, num,
@@ -295,6 +296,8 @@ export function create(ctx) {
     try { focusId = ctx.interact?.current?.()?.id ?? null; } catch { focusId = null; }
     const pulse = 0.5 + 0.5 * Math.sin(clock * 4);
     beacons.forEach((b, i) => {
+      if (!padBuilt(i, state)) { b.group && (b.group.visible = false); return; }
+      if (b.group) b.group.visible = true;
       const occupied = state.machines.some((m) => m.pad === i);
       const focus = focusId === `pad-${i}`;
       let want;
@@ -417,6 +420,11 @@ export function create(ctx) {
   }
 
   function padPrompt(i) {
+    if (!padBuilt(i, state)) {
+      const chk = padBuildable(i, state);
+      const cost = LAYOUT.pads[i].cost.toLocaleString('en-US');
+      return chk.ok ? `Build a machine pad here — ${cost}g` : /^Need/.test(chk.reason) ? `Build a machine pad here — ${cost}g (you have ${Math.floor(state.gold).toLocaleString('en-US')}g)` : `Build site · ${chk.reason}`;
+    }
     const m = ctx.actions.machineOnPad(i);
     if (m && !valid(m)) return 'Machine pad (blocked)';
     if (m) {
@@ -430,6 +438,16 @@ export function create(ctx) {
   }
 
   function onPadInteract(i) {
+    if (!padBuilt(i, state)) {
+      const r = ctx.actions.buildPad(i);
+      if (!r.ok) { ctx.ui.toast(r.reason, 'bad'); return; }
+      ctx.ui.toast(`New machine pad built on ${padName(i)} — room for one more machine!`, 'good', 3200);
+      const p = LAYOUT.pads[i];
+      try { ctx.fx?.burst?.({ position: new THREE.Vector3(p.x, 0.3, p.z), normal: new THREE.Vector3(0, 1, 0), color: '#d8c8a8', count: 26, speed: 2.4, size: 0.12, gravity: -0.3, life: 1.3, kind: 'puff' }); } catch { /* fx optional */ }
+      try { ctx.fx?.flashLight?.(new THREE.Vector3(p.x, 1.4, p.z), '#7fd4ff', 16, 0.5); } catch { /* optional */ }
+      if (beacons[i]) beacons[i].flash = 1;
+      return;
+    }
     const m = ctx.actions.machineOnPad(i);
     const types = stockTypes();
     // one kind of machine waiting in stock → no menu, just drop it in

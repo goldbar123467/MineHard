@@ -290,7 +290,7 @@ function simulate(D, P, S, seed) {
   function nearestPad() {
     const used = new Set(st.machines.map((m) => m.pad));
     const here = PTS[where];
-    return D.LAYOUT.pads.map((p, i) => ({ i, d: Math.hypot(PTS[`pad${i}`].x - here.x, PTS[`pad${i}`].z - here.z) })).filter((p) => !used.has(p.i)).sort((a, b) => a.d - b.d)[0]?.i ?? null;
+    return D.LAYOUT.pads.map((p, i) => ({ i, cost: p.cost, d: Math.hypot(PTS[`pad${i}`].x - here.x, PTS[`pad${i}`].z - here.z) })).filter((p) => !p.cost && !used.has(p.i)).sort((a, b) => a.d - b.d)[0]?.i ?? null;
   }
   function placeStock(pad) {
     const type = st.stock.shift();
@@ -304,7 +304,7 @@ function simulate(D, P, S, seed) {
     if (!S.machines) return backToRock();
     const dupes = duplicateCards(st.cards, st.equipped);
     const used = new Set(st.machines.map((m) => m.pad));
-    const best = planMachine(D, { machines: st.machines, tier: st.tier, layer: st.layer, mods, freePads: D.LAYOUT.pads.length - used.size });
+    const best = planMachine(D, { machines: st.machines, tier: st.tier, layer: st.layer, mods, freePads: D.LAYOUT.pads.filter((p) => !p.cost).length - used.size });
     const spareValue = spares().reduce((a, c) => a + cardSellValue(D, c), 0);
     const needGold = best && best.cost > st.gold && best.cost <= st.gold + spareValue;
     if (dupes.length || needGold) {
@@ -319,7 +319,7 @@ function simulate(D, P, S, seed) {
   }
   function machineLoop() {
     const used = new Set(st.machines.map((m) => m.pad));
-    const plan = planMachine(D, { machines: st.machines, tier: st.tier, layer: st.layer, mods, freePads: D.LAYOUT.pads.length - used.size, maxCost: st.gold });
+    const plan = planMachine(D, { machines: st.machines, tier: st.tier, layer: st.layer, mods, freePads: D.LAYOUT.pads.filter((p) => !p.cost).length - used.size, maxCost: st.gold });
     if (!plan) return void sched(0, () => { equipBestStep(); backToRock(); });
     if (plan.kind === 'buy') {
       const pad = nearestPad();
@@ -368,7 +368,7 @@ function simulate(D, P, S, seed) {
       if (st.hp > st.maxHp * 0.25) {
         const up = S.upgrades && planUpgrade(D, st.cards, st.machines, st.shards, P, st.maxHp);
         const used = new Set(st.machines.map((m) => m.pad));
-        const mach = S.machines && st.machines.length + st.stock.length > 0 && planMachine(D, { machines: st.machines, tier: st.tier, layer: st.layer, mods, freePads: D.LAYOUT.pads.length - used.size, maxCost: st.gold });
+        const mach = S.machines && st.machines.length + st.stock.length > 0 && planMachine(D, { machines: st.machines, tier: st.tier, layer: st.layer, mods, freePads: D.LAYOUT.pads.filter((p) => !p.cost).length - used.size, maxCost: st.gold });
         if (up || mach) {
           M.midTrips = (M.midTrips || 0) + 1;
           if (up) { forgeStep(); sched(0, () => equipBestStep()); }

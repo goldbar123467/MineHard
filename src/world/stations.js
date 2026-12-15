@@ -233,6 +233,42 @@ function buildPad(index) {
   return { group: g, glow, glowMat, beaconMat, beacon, shadow: sh, index };
 }
 
+// ------------------------------------------------------------------------------------------------ pad build sites
+/** A pad you still have to buy (LAYOUT.pads[i].cost): surveyor's stakes, a rope ring, a chalk circle, a crate of
+ *  bolts, a stack of tread plates and a little sign with the price. The real pad appears when it's built. */
+function buildSite(i) {
+  const p = LAYOUT.pads[i], R = LAYOUT.padRadius;
+  const g = new THREE.Group(); g.name = `pad-site-${i}`;
+  const rope = new THREE.MeshStandardMaterial({ name: 'Rope', color: '#b89a6a', roughness: 1 });
+  const chalk = new THREE.MeshStandardMaterial({ name: 'Chalk', color: '#e8dfc8', roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 });
+  const parts = [];
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2 + 0.3;
+    const st = new THREE.BoxGeometry(0.07, 0.56, 0.07);
+    parts.push([st, T(Math.cos(a) * (R + 0.08), 0.26, Math.sin(a) * (R + 0.08), Math.sin(a) * 0.08, 0, -Math.cos(a) * 0.08)]);
+    const tip = new THREE.BoxGeometry(0.09, 0.05, 0.09);
+    parts.push([tip, T(Math.cos(a) * (R + 0.08), 0.56, Math.sin(a) * (R + 0.08))]);
+  }
+  g.add(mesh(merge(parts), M.timber(), true, true));
+  const ring = new THREE.TorusGeometry(R + 0.08, 0.013, 4, 48); ring.rotateX(Math.PI / 2); ring.translate(0, 0.44, 0);
+  g.add(mesh(ring, rope, false, false));
+  const circle = ringGeometryPolar(R * 0.86, R * 0.92, 64, 1); circle.translate(0, 0.012, 0);
+  g.add(mesh(circle, chalk, false, true));
+  const cross = merge([[new THREE.BoxGeometry(R * 0.9, 0.004, 0.035), T(0, 0.012, 0, 0, Math.PI / 4)], [new THREE.BoxGeometry(R * 0.9, 0.004, 0.035), T(0, 0.012, 0, 0, -Math.PI / 4)]]);
+  g.add(mesh(cross, chalk, false, true));
+  // supplies: a crate and a stack of tread plates waiting to be laid
+  const crate = mesh(new THREE.BoxGeometry(0.38, 0.32, 0.38), M.plank(), true, true); crate.position.set(-R * 0.35, 0.16, -R * 0.4); crate.rotation.y = 0.4;
+  const plates = mesh(merge([0, 1, 2, 3].map((k) => [new THREE.BoxGeometry(0.62, 0.035, 0.44), T(R * 0.35, 0.02 + k * 0.038, -R * 0.3, 0, 0.2 + k * 0.08)])), M.steel(), true, true);
+  g.add(crate, plates);
+  // price sign facing away from the rock (the player walks up from outside the ring)
+  const sign = buildSign('BUILD SITE', { glyph: '⚒', sub: `NEW MACHINE PAD · ${p.cost.toLocaleString('en-US')} GOLD`, color: '#7fd4ff', width: 1.1 });
+  sign.group.children.slice(1).forEach((c) => c.removeFromParent()); // a post sign, not a hanging one
+  const post = mesh(new THREE.BoxGeometry(0.07, 1.1, 0.07), M.timber(), true, true); post.position.set(0, 0.55, R + 0.35);
+  sign.group.position.set(0, 1.0, R + 0.35 + 0.05); sign.group.rotation.y = Math.PI;
+  g.add(post, sign.group);
+  return g;
+}
+
 // ------------------------------------------------------------------------------------------------ signage
 function buildSign(text, opts) {
   const t = signTextures(text, opts);
@@ -332,7 +368,18 @@ export function buildStations(ctx, root, addLight) {
     holder.add(pad.group, pad.glow, pad.beacon, pad.shadow);
     root.add(holder);
     swap('pad', pad.group);
-    out.pads.push({ ...pad, holder, level: 0, focus: 0 });
+    // build sites: the pad stays hidden behind a roped-off site until it's bought (kept out of the static batch)
+    let site = null;
+    if (p.cost) {
+      site = buildSite(i);
+      site.position.copy(holder.position); site.rotation.y = holder.rotation.y;
+      root.add(site);
+      const sync = () => { const built = (ctx.state?.padsBuilt || []).includes(i); holder.visible = built; site.visible = !built; };
+      sync();
+      ctx.events?.on?.('pad:built', sync);
+      ctx.events?.on?.('save:loaded', sync);
+    }
+    out.pads.push({ ...pad, holder, site, buildSite: !!p.cost, level: 0, focus: 0 });
   });
   return out;
 }

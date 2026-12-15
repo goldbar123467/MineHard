@@ -59,6 +59,7 @@ export function freshState() {
     flags: { tutorialDone: false },
     settings: { sensitivity: 1, volume: 0.8, music: 0.6, showFps: false },
     lastSeen: 0,           // ms timestamp of the last save write (offline earnings)
+    padsBuilt: [],         // build-site pads bought (indices into LAYOUT.pads with a cost)
     idle: { awaySec: 0, shards: 0, gold: 0, ore: 0, reports: 0 },
   };
 }

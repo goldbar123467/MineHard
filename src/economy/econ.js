@@ -4,7 +4,7 @@
 
 import { el, injectStyle } from '../ui/dom.js';
 import {
-  CARDS, MACHINES, LAYOUT, MAX_MACHINE_LEVEL, machineStats, layerDef,
+  CARDS, MACHINES, LAYOUT, MAX_MACHINE_LEVEL, machineStats, layerDef, padBuilt,
 } from '../core/data.js';
 
 // ----------------------------------------------------------------------------- numbers
@@ -55,6 +55,7 @@ export const num = {
 export function padName(i) {
   const p = LAYOUT.pads[i];
   if (!p) return `Pad ${i + 1}`;
+  if (Math.abs(p.z) < 1) return `Pad ${i + 1} · ${p.x > 0 ? 'right' : 'left'} side`;
   return `Pad ${i + 1} · ${p.z > 0 ? 'front' : 'back'} ${p.x > 0 ? 'right' : 'left'}`;
 }
 
@@ -239,6 +240,11 @@ export function padMap(ctx, { highlight = -1, size = 150 } = {}) {
   parts.push(`<circle cx="0" cy="0" r="11.6" fill="#141210" stroke="#2d2925" stroke-width="0.25"/>`);
   parts.push(`<circle cx="0" cy="0" r="${rockR}" fill="${intact ? '#3e3933' : 'none'}" stroke="#6b645c" stroke-width="0.3" stroke-dasharray="${intact ? '' : '0.8 0.6'}"/>`);
   LAYOUT.pads.forEach((p, i) => {
+    if (!padBuilt(i, s)) {   // build site: dashed outline + price
+      parts.push(`<circle cx="${p.x}" cy="${p.z}" r="1.25" fill="none" stroke="#5d6b77" stroke-width="0.18" stroke-dasharray="0.5 0.4"/>`);
+      parts.push(`<text x="${p.x}" y="${p.z + 0.45}" font-size="1.2" text-anchor="middle" fill="#7d8b97">+${Math.round(p.cost / 100) / 10}k</text>`);
+      return;
+    }
     const m = s.machines.find((x) => x.pad === i);
     const on = i === highlight;
     const col = m ? machineColor(m.type) : (on ? '#7fd4ff' : '#4b5a66');

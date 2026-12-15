@@ -18,11 +18,14 @@ export const LAYOUT = {
   forge: { x: 10.2, z: 8.6, facing: -2.27 },  // facing = rotation.y so the front faces the rock
   shop: { x: -10.2, z: 8.6, facing: 2.27 },
   fuser: { x: 6.6, z: 10.6, facing: -2.585 },  // Card Fuser, between the spawn point and the forge
-  pads: [                  // 4 machine pads around the rock, radius ~7.2 from its axis
+  pads: [                  // machine pads around the rock, radius ~7.2 from its axis
     { x: 5.5, z: 4.65 },
     { x: 5.5, z: -4.65 },
     { x: -5.5, z: -4.65 },
     { x: -5.5, z: 4.65 },
+    // build sites: bought with gold once you've dug deep enough (padBuilt) — more machines on the rock
+    { x: 7.3, z: 0, cost: 900, unlockDepth: 1 },
+    { x: -7.3, z: 0, cost: 2400, unlockDepth: 2 },
   ],
   padRadius: 1.15,
 };
@@ -353,6 +356,20 @@ export function machineStats(type, level) {
 export function machineUpgradeCost(machine) {
   if (machine.level >= MAX_MACHINE_LEVEL) return null;
   return MACHINES[machine.type].upgradeCost[machine.level - 1];
+}
+/** Is machine pad i usable? The first four always are; build sites (cost > 0) once bought (state.padsBuilt). */
+export function padBuilt(i, state) {
+  const p = LAYOUT.pads[i];
+  return !!p && (!p.cost || (state?.padsBuilt || []).includes(i));
+}
+/** Can build site i be bought now? → { ok, reason } */
+export function padBuildable(i, state) {
+  const p = LAYOUT.pads[i];
+  if (!p || !p.cost) return { ok: false, reason: 'Not a build site' };
+  if (padBuilt(i, state)) return { ok: false, reason: 'Already built' };
+  if (depthOf(state.rock.tier, state.rock.layer) < (p.unlockDepth || 0)) return { ok: false, reason: `Unlocks at layer ${(p.unlockDepth || 0) + 1}` };
+  if (state.gold < p.cost) return { ok: false, reason: `Need ${p.cost} gold (have ${state.gold})` };
+  return { ok: true };
 }
 /** Has the player dug deep enough to buy this machine? */
 export function machineUnlocked(type, state) {

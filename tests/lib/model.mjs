@@ -213,7 +213,7 @@ export function duplicateCards(cards, equipped) {
 export function planMachine(D, { machines, tier, layer, mods, freePads, maxCost = Infinity, lowTierCap = 2 }) {
   const k = mods.machineSpeed * mods.machineDamage;
   const order = D.MACHINE_ORDER;
-  const pads = D.LAYOUT?.pads?.length ?? 4;
+  const pads = (D.LAYOUT?.pads || []).filter((p) => !p.cost).length || 4;   // build-site pads (cost) aren't free
   // 1. a free pad and an affordable machine: buy the strongest one (players buy the shiniest machine they can afford)
   let buy = null;
   if (freePads > 0) {

@@ -294,7 +294,9 @@ export function create(ctx) {
       const swing = (Q.decor ?? 1) >= 1;
       // + the tunnel portals' static decor (rooms.js) — it shares most materials with the cave props
       const extra = ctx.rooms?.mineStatic ? [ctx.rooms.mineStatic] : [];
-      batchStats = batchStatic([...batchRoots, ...extra], root, { exclude: swing ? props.lanterns.map((l) => l.group) : [], bakeColors: !!ctx.quality?.tier?.lambert });
+      // build-site pads toggle between the site and the real pad, so they stay out of the merge
+      const sites = stations.pads.filter((p) => p.buildSite).flatMap((p) => [p.holder, p.site]);
+      batchStats = batchStatic([...batchRoots, ...extra], root, { exclude: [...(swing ? props.lanterns.map((l) => l.group) : []), ...sites], bakeColors: !!ctx.quality?.tier?.lambert });
       if (ctx.params?.has?.('bvprof')) console.log('[cavern] static batch', batchStats);
     } catch (err) { console.warn('[cavern] static batching skipped', err); }
   }).then(() => ctx.rooms?.batched);
@@ -531,6 +533,7 @@ export function create(ctx) {
     // pads: pulse when a machine is waiting in stock and the pad is empty; dim when occupied
     const stock = (state.machineStock || []).length > 0;
     for (const p of stations.pads) {
+      if (p.buildSite && !p.holder.visible) continue;
       const occ = padOccupied(p.index);
       const want = stock && !occ;
       const foc = focusId === `pad-${p.index}` ? 1 : 0;

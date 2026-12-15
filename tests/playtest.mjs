@@ -437,7 +437,7 @@ async function midLayerTrip() {
   const up = planUpgrade(D, s.state.cards, s.state.machines, s.state.shards, STRAT, layerHpOf(s));
   const used = new Set(s.state.machines.map((m) => m.pad));
   const mods = s.mods || computeMods(D, s.state.cards, s.state.equipped);
-  const mach = s.state.machines.length + s.state.machineStock.length > 0 && planMachine(D, { machines: s.state.machines, tier: s.state.rock.tier, layer: s.state.rock.layer, mods, freePads: D.LAYOUT.pads.length - used.size, maxCost: s.state.gold });
+  const mach = s.state.machines.length + s.state.machineStock.length > 0 && planMachine(D, { machines: s.state.machines, tier: s.state.rock.tier, layer: s.state.rock.layer, mods, freePads: D.LAYOUT.pads.filter((p) => !p.cost).length - used.size, maxCost: s.state.gold });
   if (!up && !mach) return false;
   const prev = phaseName;
   phaseName = `${prev}:trip`;
@@ -608,7 +608,7 @@ async function shopVisit({ requireSale = false, buyType = null, forceAfford = fa
 
 function nearestFreePad(s) {
   const used = new Set(s.state.machines.map((m) => m.pad));
-  return D.LAYOUT.pads.map((p, i) => ({ i, d: Math.hypot(p.x - s.pos.x, p.z - s.pos.z) })).filter((p) => !used.has(p.i)).sort((a, b) => a.d - b.d)[0]?.i ?? null;
+  return D.LAYOUT.pads.map((p, i) => ({ i, cost: p.cost, d: Math.hypot(p.x - s.pos.x, p.z - s.pos.z) })).filter((p) => !p.cost && !used.has(p.i)).sort((a, b) => a.d - b.d)[0]?.i ?? null;
 }
 
 /** Place everything in stock on the nearest free pads (E on the pad; pad panel → pad-place-<type>). */
@@ -647,7 +647,7 @@ async function padsVisit(why) {
     await placeStock(why);
     const s = await snap();
     const used = new Set(s.state.machines.map((m) => m.pad));
-    const freePads = D.LAYOUT.pads.length - used.size;
+    const freePads = D.LAYOUT.pads.filter((p) => !p.cost).length - used.size;   // the bot never buys build-site pads
     const plan = planMachine(D, { machines: s.state.machines, tier: s.state.rock.tier, layer: s.state.rock.layer, mods: s.mods || computeMods(D, s.state.cards, s.state.equipped), freePads, maxCost: s.state.gold });
     if (!plan) return;
     if (plan.kind === 'buy') {
@@ -978,7 +978,7 @@ async function manage() {
   const dupes = duplicateCards(s.state.cards, s.state.equipped);
   // would selling spares unlock the best machine plan?
   const used = new Set(s.state.machines.map((m) => m.pad));
-  const best = planMachine(D, { machines: s.state.machines, tier: s.state.rock.tier, layer: s.state.rock.layer, mods: s.mods || computeMods(D, s.state.cards, s.state.equipped), freePads: D.LAYOUT.pads.length - used.size });
+  const best = planMachine(D, { machines: s.state.machines, tier: s.state.rock.tier, layer: s.state.rock.layer, mods: s.mods || computeMods(D, s.state.cards, s.state.equipped), freePads: D.LAYOUT.pads.filter((p) => !p.cost).length - used.size });
   const spareValue = s.state.cards.filter((c) => !s.state.equipped.includes(c.uid)).reduce((a, c) => a + cardSellValue(D, c), 0);
   const needGold = best && best.cost > s.state.gold && best.cost <= s.state.gold + spareValue;
   if (dupes.length || needGold) {

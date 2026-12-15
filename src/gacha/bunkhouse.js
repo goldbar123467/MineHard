@@ -69,6 +69,7 @@ export function jobSlots(ctx) {
   const { state } = ctx;
   const out = [];
   for (let i = 0; i < LAYOUT.pads.length; i++) {
+    if (LAYOUT.pads[i].cost && !(state.padsBuilt || []).includes(i)) continue;   // build site, not a pad yet
     const m = state.machines.find((x) => x.pad === i);
     out.push({ kind: 'pad', slot: i, role: 'miner', title: `Pad ${i + 1}`, sub: m ? `${MACHINES[m.type]?.name || m.type} · Lv ${m.level}` : 'Empty pad — place a machine', machine: m || null });
   }

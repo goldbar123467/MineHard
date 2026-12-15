@@ -6,7 +6,7 @@ import {
   CARDS, MACHINES, EQUIP_SLOTS, MAX_CARD_LEVEL, LAYOUT, FUSE_COUNT, FUSE_NEXT, fusePool,
   PICKAXES, WEAPONS, UNARMED, GEMS, POLISH, DEATH_PENALTY, gearSellValue,
   CREW, CREW_ROLES, CREW_RARITY, CREW_MAX_STARS, crewPerk,
-  cardSellValue, cardUpgradeCost, machineUpgradeCost, machineUnlocked, machineUnlockText,
+  cardSellValue, cardUpgradeCost, machineUpgradeCost, machineUnlocked, machineUnlockText, padBuilt, padBuildable,
 } from './data.js';
 
 export function createActions(ctx) {
@@ -364,7 +364,22 @@ export function createActions(ctx) {
     // ---------------------------------------------------------------- machines
     freePads() {
       const used = new Set(state.machines.map((m) => m.pad));
-      return LAYOUT.pads.map((_, i) => i).filter((i) => !used.has(i));
+      return LAYOUT.pads.map((_, i) => i).filter((i) => !used.has(i) && padBuilt(i, state));
+    },
+    /** Pads that exist right now (built), occupied or not. */
+    builtPads() { return LAYOUT.pads.map((_, i) => i).filter((i) => padBuilt(i, state)); },
+    canBuildPad(pad) { return padBuildable(pad, state); },
+    /** Buy a build site: a new machine pad appears there. */
+    buildPad(pad) {
+      const chk = padBuildable(pad, state);
+      if (!chk.ok) return chk;
+      const cost = LAYOUT.pads[pad].cost;
+      state.gold -= cost;
+      (state.padsBuilt || (state.padsBuilt = [])).push(pad);
+      events.emit('gold:changed', { gold: state.gold, delta: -cost, source: 'machines' });
+      events.emit('pad:built', { pad });
+      save();
+      return { ok: true, cost };
     },
     machineOnPad(pad) { return state.machines.find((m) => m.pad === pad) || null; },
     canBuyMachine(type) {
@@ -391,6 +406,7 @@ export function createActions(ctx) {
       const i = state.machineStock.indexOf(type);
       if (i === -1) return { ok: false, reason: `No ${MACHINES[type]?.name || type} in stock` };
       if (pad < 0 || pad >= LAYOUT.pads.length) return { ok: false, reason: 'Bad pad' };
+      if (!padBuilt(pad, state)) return { ok: false, reason: 'Build this pad first' };
       if (api.machineOnPad(pad)) return { ok: false, reason: 'Pad already occupied' };
       state.machineStock.splice(i, 1);
       const machine = { uid: state.nextUid++, type, level: 1, pad };

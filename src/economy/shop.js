@@ -534,7 +534,7 @@ export function create(ctx) {
     const free = ctx.actions.freePads().length;
     wrap.appendChild(el('div.bvs-info',
       bonusLine(ctx),
-      el('div.pads', 'Pads free: ', el('b', `${free} of ${LAYOUT.pads.length}`),
+      el('div.pads', 'Pads free: ', el('b', `${free} of ${ctx.actions.builtPads?.().length ?? LAYOUT.pads.length}`),
         state.machineStock.length ? ` · ${state.machineStock.length} waiting to be placed` : '')));
     const cat = el('div.bvs-cat');
     for (const type of MACHINE_ORDER) cat.appendChild(machineCard(type));
