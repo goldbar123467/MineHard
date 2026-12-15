@@ -59,6 +59,7 @@ export function padName(i) {
   const p = LAYOUT.pads[i];
   if (!p) return `Pad ${i + 1}`;
   if (Math.abs(p.z) < 1) return `Pad ${i + 1} · ${p.x > 0 ? 'right' : 'left'} side`;
+  if (Math.abs(p.x) < 3.5 && p.z < 0) return `Pad ${i + 1} · behind the rock, ${p.x > 0 ? 'right' : 'left'}`;
   return `Pad ${i + 1} · ${p.z > 0 ? 'front' : 'back'} ${p.x > 0 ? 'right' : 'left'}`;
 }
 

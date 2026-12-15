@@ -26,6 +26,9 @@ export const LAYOUT = {
     // build sites: bought with gold once you've dug deep enough (padBuilt) — more machines on the rock
     { x: 7.3, z: 0, cost: 900, unlockDepth: 1 },
     { x: -7.3, z: 0, cost: 2400, unlockDepth: 2 },
+    // behind the rock, either side of the path to The Deep (r 7.2 like the rest, so every machine still reaches)
+    { x: 2.81, z: -6.63, cost: 5000, unlockDepth: 4 },
+    { x: -2.81, z: -6.63, cost: 12000, unlockDepth: 6 },
   ],
   padRadius: 1.15,
 };
