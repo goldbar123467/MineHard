@@ -132,6 +132,7 @@ body[data-zone="arena"] #bv-tip:not(.low) { top: auto; bottom: 110px; }
 #bv-keys { position: absolute; right: 14px; bottom: 12px; display: flex; gap: 12px; align-items: center; font-size: 11px; color: var(--bv-muted);
   padding: 5px 10px; background: rgba(10,8,7,0.62); border-radius: 3px; text-shadow: 0 1px 2px #000; transition: opacity 1.2s; }
 #bv-keys.quiet { opacity: 0.45; }
+#bv-keys #bv-auto.on { color: #ffd27a; } #bv-keys #bv-auto.on .kc { border-color: #ffb347; background: rgba(255,179,71,0.18); color: #ffd27a; }
 #bv-keys div { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
 #bv-keys .kc { display: inline-flex; justify-content: center; min-width: 16px; padding: 0 5px; border: 1px solid rgba(255,255,255,0.32); border-bottom-width: 2px; border-radius: 3px;
   color: var(--bv-text); background: rgba(255,255,255,0.06); font-size: 10px; font-weight: 700; line-height: 15px; }
@@ -213,7 +214,16 @@ export function create(ctx) {
 
   // ------------------------------------------------------------------ key hints
   const kh = (k, t) => el('div', el('span.kc', k), el('span', t));
-  const keys = el('div', { id: 'bv-keys' }, kh('E', 'Interact'), kh('Tab', 'Cards'), kh('Shift', 'Sprint'), kh('Esc', 'Pause'));
+  const autoHint = kh('F', 'Auto-swing');
+  autoHint.id = 'bv-auto';
+  const keys = el('div', { id: 'bv-keys' }, kh('E', 'Interact'), kh('Tab', 'Cards'), autoHint, kh('Shift', 'Sprint'), kh('Esc', 'Pause'));
+  const syncAuto = () => {
+    const on = !!ctx.state.settings?.autoSwing;
+    autoHint.classList.toggle('on', on);
+    autoHint.lastChild.textContent = on ? 'Auto-swing ON' : 'Auto-swing';
+  };
+  syncAuto();
+  ctx.events.on('settings:changed', syncAuto);
 
   hud.append(rock, res, dock, keys, prompt, hm, xh);
 

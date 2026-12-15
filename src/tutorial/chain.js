@@ -85,7 +85,7 @@ export const CHAPTERS = [
     steps: [
       {
         id: 'mine', text: 'Break the giant rock', icon: '⛏',
-        hint: 'Aim at the rock and click (or hold) to swing. Every hit mines ore shards.',
+        hint: 'Aim at the rock and click (or hold) to swing — or press F for auto-swing. Every hit mines ore shards.',
         target: (ctx) => { const r = ctx.rock?.getRadius?.() ?? 5; return mine(0, Math.min(8.6, r * 1.35 + 1.2), 0, 'The rock'); },
         check: (ctx) => ctx.state.stats.layersBroken >= 1 || ctx.state.rock.phase !== 'intact',
         on: { 'rock:break': true },

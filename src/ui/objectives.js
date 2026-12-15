@@ -126,7 +126,7 @@ export function createObjectives(ctx) {
     if (zone === 'undertown') {
       return { key: 'zone-undertown', t: 'Run the business', h: 'Haul ore to the Depot, sell when prices are high, take contracts at the Office.' };
     }
-    if (st.layersBroken === 0) return { key: 'mine', t: 'Swing at the giant rock', h: 'Click or hold the left mouse button while aiming at the rock.' };
+    if (st.layersBroken === 0) return { key: 'mine', t: 'Swing at the giant rock', h: 'Click or hold the left mouse button while aiming at the rock (or press F: auto-swing).' };
     if (s.rock.phase === 'broken') return { key: 'chest', t: 'Open the vault chest', h: 'Walk up to the chest inside the split rock and press E.' };
     if (st.firstEquipAt == null && s.cards.length) return { key: 'equip', t: 'Equip a card', h: 'Press Tab to open your cards and put one in an equip slot.' };
     if (st.firstUpgradeAt == null) return { key: 'upgrade', t: 'Upgrade a card at the Forge', h: `The forge is on your right. Upgrades cost ore shards — you have ${Math.floor(s.shards)}.` };

@@ -332,6 +332,33 @@ export function create(ctx) {
   window.addEventListener('mouseup', (e) => { if (e.button === 0) holding = false; });
   window.addEventListener('blur', () => { holding = false; });
 
+  // ---- auto-swing (setting, F toggles): keeps swinging while the crosshair is on damageable rock within reach —
+  // hands-free mining, same cadence as holding the button; never swings at thin air while you walk around.
+  const autoOn = () => !!state.settings?.autoSwing;
+  function setAuto(on, { quiet = false } = {}) {
+    state.settings.autoSwing = !!on;
+    ctx.save?.save?.();
+    events.emit('settings:changed', { autoSwing: !!on });
+    if (!quiet) ctx.ui?.toast?.(on ? 'Auto-swing ON — just aim at the rock (F to turn off)' : 'Auto-swing off — click or hold to swing', 'info', 2200);
+  }
+  window.addEventListener('keydown', (e) => {
+    if (e.code !== 'KeyF' || e.repeat || !ctx.ui.inputActive()) return;
+    setAuto(!autoOn());
+  });
+  let aimCheckT = 0, aimOnRock = false;
+  function aimingAtRock(dt) {
+    aimCheckT -= dt;
+    if (aimCheckT > 0) return aimOnRock;
+    aimCheckT = 0.1;                       // ~10 rock raycasts a second at most
+    try {
+      if (!ctx.combat?.canDamage?.()) { aimOnRock = false; return false; }
+      ctx.player.getEyePosition(eye);
+      ctx.player.getLookDirection(dir);
+      aimOnRock = !!ctx.rock?.raycast?.(eye, dir, PLAYER.reach);
+    } catch { aimOnRock = false; }
+    return aimOnRock;
+  }
+
   const mods = () => ctx.cards?.getModifiers?.() || { swingSpeed: 1 };
   function weaponDef() { try { return ctx.actions.equippedWeapon?.() || UNARMED; } catch { return UNARMED; } }
   const inArena = () => (ctx.zones?.current ?? 'mine') === 'arena';
@@ -535,6 +562,7 @@ export function create(ctx) {
     if (!active && !ctx.ui.debug?.forceInput) holding = false;
     if (active && (holding || queued) && cooldown <= 0) swing();
     else if (!active) queued = false;
+    else if (active && autoOn() && cooldown <= 0 && (ctx.zones?.current ?? 'mine') === 'mine' && aimingAtRock(dt)) swing();
 
     swingPose(dt);
 
@@ -621,6 +649,9 @@ export function create(ctx) {
     held: () => ({ key: cur.key, kind: cur.kind, id: cur.id, group: cur.group, style: cur.style, swapped: cur.swapped }),
     setHeld: (key) => applyHeld(key), // debug: force an item into the hand ('pickaxe:cobalt', 'weapon:void_hammer')
     isHolding: () => holding,
+    /** auto-swing setting (F): swings by itself while aiming at the rock */
+    get autoSwing() { return autoOn(); },
+    setAutoSwing: (on) => setAuto(on, { quiet: true }),
     isSwinging: () => sw.active,
     tune: TUNE,
     poses: POSES,

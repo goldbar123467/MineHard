@@ -642,7 +642,7 @@ export function createTutorial(ctx) {
 
   // ------------------------------------------------------------------ one-time tips
   const TIPS = {
-    welcome: { icon: '⛏', title: 'Swing at the giant rock', text: 'Click or hold to swing. Every hit mines ore shards. Press H any time for the full guide.' },
+    welcome: { icon: '⛏', title: 'Swing at the giant rock', text: 'Click or hold to swing — or press F to auto-swing. Every hit mines ore shards. Press H any time for the full guide.' },
     chest: { icon: '◈', title: 'The rock split open!', text: 'Walk into the gap and press E on the vault chest to see your three cards.' },
     cards: { icon: '🂠', title: 'Cards change how you mine', text: 'New cards jump straight into empty slots. Press Tab any time to swap them — or hit ⚡ Equip best.' },
     forge: { icon: '⚒', title: 'The Forge', text: 'Spend ore shards to raise a card one level. The exact upgrade is shown before you pay.' },
