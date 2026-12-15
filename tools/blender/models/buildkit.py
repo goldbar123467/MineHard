@@ -40,6 +40,8 @@ MATS = {
     'Bloom':           ('#e9604c', 0.0, 0.70, None, 0),
     'SignBoard':       ('#4b3120', 0.0, 0.80, None, 0),
     'Emissive_Window': ('#ffd58c', 0.0, 0.45, '#ffa647', 1.6),
+    'Emissive_Water':  ('#4fc9c0', 0.0, 0.08, '#1f9a92', 0.7),
+    'Emissive_Crystal': ('#7fe6ff', 0.0, 0.08, '#3fc8f0', 0.85),
 }
 
 

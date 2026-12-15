@@ -98,10 +98,10 @@ SPEC = {
     'depot_scale':      dict(pivot='floor', box=((-0.60, 0.0, -0.50), (0.60, 1.60, 0.50))),
     'gem_shelf':        dict(pivot='floor', box=((-1.20, 0.0, -0.30), (1.20, 2.20, 0.30))), # 4 shelves × 5 slots for gem jars
     'gem_jar':          dict(pivot='floor', box=((-0.12, 0.0, -0.12), (0.12, 0.32, 0.12))), # glass jar; contents use Emissive_Gem (tinted)
-    'lamp_post':        dict(pivot='floor', box=((-0.25, 0.0, -0.25), (0.25, 3.30, 0.25))),
+    'lamp_post':        dict(pivot='floor', box=((-0.25, 0.0, -0.25), (0.65, 3.30, 0.25))),  # flower basket on +X
     'town_bench':       dict(pivot='floor', box=((-0.90, 0.0, -0.35), (0.90, 0.90, 0.35))),
-    'town_fountain':    dict(pivot='floor', box=((-1.40, 0.0, -1.40), (1.40, 2.00, 1.40))),
-    'town_sign':        dict(pivot='floor', box=((-1.50, 0.0, -0.20), (1.50, 2.60, 0.20))),
+    'town_fountain':    dict(pivot='floor', box=((-1.40, 0.0, -1.40), (1.40, 2.40, 1.40))),
+    'town_sign':        dict(pivot='floor', box=((-1.75, 0.0, -0.50), (1.75, 3.30, 0.50))),
     # ---- buildings (facades with a shallow interior; door + counter at the front centre; blank sign board at the
     #   top of the front for the game's painted name; warm windows use Emissive_Window)
     'building_lift':    dict(pivot='floor', box=((-4.00, 0.0, -3.50), (4.00, 7.50, 3.50))), # headframe over the shaft; child `cage` (moves in Y)

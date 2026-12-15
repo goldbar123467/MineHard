@@ -137,11 +137,8 @@ def render(name):
     sc.cycles.device = 'CPU'
     sc.cycles.samples = samples
     sc.cycles.use_denoising = False  # this Blender build has no OpenImageDenoise
-    try:
-        sc.view_settings.view_transform = 'AgX'
-        sc.view_settings.look = 'AgX - Medium High Contrast'
-    except TypeError:
-        sc.view_settings.view_transform = 'Filmic'
+    # 'Standard' so baked (unlit) textures show exactly as stored — what the game draws (toneMapped: false)
+    sc.view_settings.view_transform = 'Standard'
     sc.render.resolution_x = size
     sc.render.resolution_y = int(size * 0.75)
     sc.render.film_transparent = False

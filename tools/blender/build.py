@@ -24,6 +24,18 @@ for name in names:
         mod = importlib.import_module(name)
         mod.build(L)
         ob = L.finish(name)
+        # opt-in bake for props (buildings bake inside buildkit.finish_building): module-level BAKE = True or a dict
+        bake = getattr(mod, 'BAKE', None)
+        if bake:
+            import bakekit
+            opts = bake if isinstance(bake, dict) else {}
+            bakekit.rich_materials()
+            rig = bakekit.light_rig(ob)
+            try:
+                bakekit.bake_object(ob, name, size=opts.get('size', 512), samples=opts.get('samples', 96),
+                                    keep=tuple(opts.get('keep', ('Emissive',))))
+            finally:
+                bakekit.cleanup_rig(rig)
         st = L.stats(ob)
         path = os.path.join(out_dir, name + '.glb')
         st['bytes'] = L.export_glb(ob, path)

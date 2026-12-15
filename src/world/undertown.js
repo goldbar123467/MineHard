@@ -54,9 +54,33 @@ export function create(ctx) {
   const names = Object.fromEntries(Object.entries(TOWN.buildings).map(([k, b]) => [k, b.name]));
   const M = townMats(names);
 
-  const swap = (name, g, onSwap) => {
-    try { const p = ctx.assets?.swapIn?.(name, g); p?.then?.((ok) => { if (ok && onSwap) onSwap(g); })?.catch?.(() => {}); } catch { /* optional */ }
+  const swap = (name, g, onSwap, keep) => {
+    try { const p = ctx.assets?.swapIn?.(name, g, keep ? { keep } : undefined); p?.then?.((ok) => { if (ok && onSwap) onSwap(g); })?.catch?.(() => {}); } catch { /* optional */ }
   };
+  /** Put a painted name face (atlas plane) onto the GLB's own blank `sign` board, in `space` coordinates. */
+  function fitFaceToSign(face, space, glbRoot, key) {
+    const board = glbRoot.getObjectByName('sign');
+    if (!board) return false;
+    space.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(space.matrixWorld).invert();
+    const box = new THREE.Box3(), mtx = new THREE.Matrix4();
+    board.traverse((o) => {
+      if (!o.isMesh) return;
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      box.union(o.geometry.boundingBox.clone().applyMatrix4(mtx.multiplyMatrices(inv, o.matrixWorld)));
+    });
+    if (box.isEmpty()) return false;
+    const size = box.getSize(new THREE.Vector3());
+    const aspect = M.atlas.uv(key).aspect;
+    let fw = size.x * 0.92, fh = fw / aspect;
+    if (fh > size.y * 0.88) { fh = size.y * 0.88; fw = fh * aspect; }
+    face.geometry.dispose();
+    face.geometry = signFace(M, key, { w: fw, h: fh }).geometry;
+    face.position.set((box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2, box.max.z + 0.012);
+    face.quaternion.identity();
+    face.visible = true;
+    return true;
+  }
   const W = (x, y, z) => new THREE.Vector3(CX + x, y, CZ + z);
 
   // ---------------------------------------------------------------------------------------------- groups
@@ -180,24 +204,7 @@ export function create(ctx) {
     buildings[id] = info;
     // Blender building: keep the painted name, now on the GLB's own `sign` board
     swap(`building_${id}`, r.model, (g) => {
-      g.updateMatrixWorld(true);
-      const board = g.getObjectByName('sign');
-      if (board) {
-        const inv = new THREE.Matrix4().copy(wrap.matrixWorld).invert();
-        const box = new THREE.Box3();
-        board.traverse((o) => {
-          if (!o.isMesh) return;
-          if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-          box.union(o.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)));
-        });
-        const size = box.getSize(new THREE.Vector3());
-        const aspect = M.atlas.uv(id).aspect;
-        let fw = size.x * 0.9, fh = fw / aspect;
-        if (fh > size.y * 0.86) { fh = size.y * 0.86; fw = fh * aspect; }
-        face.geometry.dispose();
-        face.geometry = signFace(M, id, { w: fw, h: fh }).geometry;
-        face.position.set((box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2, box.max.z + 0.012);
-      }
+      fitFaceToSign(face, wrap, g, id);
       // the Blender lift brings its own cage
       const cage = g.getObjectByName('cage');
       if (cage) { wrap.updateMatrixWorld(true); if (info.cage) info.cage.removeFromParent(); dyn.attach(cage); info.cage = cage; info.cageBase = cage.position.y; }
@@ -228,12 +235,12 @@ export function create(ctx) {
     const pl = platform(M);
     pl.group.position.set(px, 0, pz); pl.group.rotation.y = facing;
     layout.add(pl.group);
-    swap('station_platform', pl.group);
     const key = b ? id : 'tunnel';
     const face = signFace(M, key, { w: pl.face.w, h: pl.face.h }, new THREE.Matrix4().makeTranslation(pl.face.x, pl.face.y, pl.face.z));
     pl.group.add(face);
     const back = signFace(M, key, { w: pl.face.w, h: pl.face.h }, new THREE.Matrix4().compose(new THREE.Vector3(pl.face.x, pl.face.y, pl.face.z - 0.07), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI), new THREE.Vector3(1, 1, 1)));
     pl.group.add(back);
+    swap('station_platform', pl.group, (g) => { if (fitFaceToSign(face, pl.group, g, key)) back.visible = false; }, [face, back]);
     pl.group.updateMatrixWorld(true);
     const lamp = pl.group.localToWorld(pl.light.clone());
     colliderAt(lamp.x - CX, lamp.z - CZ, 0.16);
@@ -273,8 +280,9 @@ export function create(ctx) {
     const ts = townSign(M);
     ts.group.position.set(WELCOME.x, 0, WELCOME.z); ts.group.rotation.y = WELCOME.ry;
     layout.add(ts.group);
-    ts.group.add(signFace(M, 'welcome', { w: ts.face.w, h: ts.face.h }, new THREE.Matrix4().makeTranslation(ts.face.x, ts.face.y, ts.face.z)));
-    swap('town_sign', ts.group);
+    const wface = signFace(M, 'welcome', { w: ts.face.w, h: ts.face.h }, new THREE.Matrix4().makeTranslation(ts.face.x, ts.face.y, ts.face.z));
+    ts.group.add(wface);
+    swap('town_sign', ts.group, (g) => fitFaceToSign(wface, ts.group, g, 'welcome'), [wface]);
     boxCollider(WELCOME.x, WELCOME.z, 1.45, 0.2, WELCOME.ry);
     blockRect(WELCOME.x, WELCOME.z, 1.5, 0.3, WELCOME.ry, 0.1);
   }
@@ -319,11 +327,19 @@ export function create(ctx) {
   for (const [x, z, len] of [[-14, 2, 2.2], [14, 2, 2.2], [0, -8, 2.6], [-20, 10, 2.0], [20, 10, 2.0], [0, 14, 2.4]]) {
     hangingLantern(P, M, new THREE.Vector3(x, H - 0.6, z), len, { big: true });
   }
-  // crystals glowing in the upper walls
-  const CRY = [['#7fe6ff', -33, 8, -12], ['#c99bff', 33, 9, 6], ['#5ff0c8', -20, 10, -25.5], ['#ffb45a', 22, 8.5, -25.5], ['#9fefff', 33, 7.5, -18], ['#c99bff', -33, 9.5, 14]];
-  CRY.forEach(([color, x, y, z], i) => {
-    const dir = new THREE.Vector3(-Math.sign(x) * (Math.abs(x) > 30 ? 1 : 0), -0.3, Math.abs(z) > 25 ? 1 : 0).normalize();
-    crystals(P, M, new THREE.Vector3(x, y, z), dir, 40 + i, HDR(color, 1.15), 1.4);
+  // glowing crystal clusters growing at the foot of the cavern walls (Blender 'crystal_cluster'; procedural fallback)
+  const CRYSTAL_SPOTS = [[-32.0, -8, 1.9, '#7fe6ff'], [-32.2, 7.5, 1.4, '#c99bff'], [32.0, 6.5, 2.1, '#5ff0c8'], [32.2, -12.5, 1.5, '#7fe6ff'],
+    [-6.6, -24.9, 1.6, '#c99bff'], [7.4, -24.9, 1.3, '#7fe6ff'], [-13.5, 24.8, 1.5, '#5ff0c8'], [13.8, 24.8, 1.8, '#c99bff']];
+  CRYSTAL_SPOTS.forEach(([x, z, sc, color], i) => {
+    const g = new THREE.Group(); g.name = 'crystal_cluster';
+    const cp = new Parts();
+    crystals(cp, M, new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 1, 0), 60 + i, HDR(color, 1.1), 1.0);
+    cp.build(g, { name: 'crystals' });
+    g.position.set(x, 0, z); g.rotation.y = i * 1.7; g.scale.setScalar(sc);
+    layout.add(g);
+    swap('crystal_cluster', g);
+    colliderAt(x, z, 0.45 * sc);
+    blockCircle(x, z, 0.6 * sc + 0.4);
   });
   P.build(layout, { name: 'undertown-decor' });
 

@@ -5,6 +5,7 @@
 # plus a crate, a potted fern and a little brass bell.
 import math
 import townkit as T
+import buildkit as K
 
 DY = 0.32       # deck top
 
@@ -76,3 +77,4 @@ def build(L):
         a = k / 7 * 360
         L.box((0.06, 0.012, 0.3), at=(0.5 + 0.1 * math.sin(a * L.D2R), DY + 0.34, -0.22 + 0.1 * math.cos(a * L.D2R)),
               rot=(-38, a, 0), mat='Leaf', bevel=0, name='frond')
+    K.finish_building(L, bake=True, bake_size=512)   # sign_face → child `sign`; baked lighting
