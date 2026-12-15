@@ -8,7 +8,7 @@
 // Events: seam:open { point }, seam:struck { shards, gem }, seam:faded.
 
 import * as THREE from 'three';
-import { SEAM, depthOf } from '../core/data.js';
+import { SEAM, depthOf, pickSkillMods } from '../core/data.js';
 import { softSprite } from '../world/tex.js';
 
 export function create(ctx) {
@@ -69,7 +69,7 @@ export function create(ctx) {
     group.visible = false;
     if (kind === 'faded') events.emit('seam:faded', {});
     seam = null;
-    next = SEAM.every * (0.8 + Math.random() * 0.5);
+    next = SEAM.every * (0.8 + Math.random() * 0.5) / (pickSkillMods(state).mastery?.seamRate || 1);   // Seam Sense
   }
 
   events.on('rock:hit', (e) => {
@@ -78,7 +78,7 @@ export function create(ctx) {
     const at = seam.point.clone();
     const depth = depthOf(state.rock.tier, state.rock.layer);
     const perMin = ctx.idle?.rate?.()?.shardsPerMin || 0;
-    const shards = Math.round(Math.max(SEAM.minShards * (1 + depth), perMin * SEAM.minutes));
+    const shards = Math.round(Math.max(SEAM.minShards * (1 + depth), perMin * SEAM.minutes) * (pickSkillMods(state).mastery?.seamPay || 1));
     ctx.actions.addShards(shards);
     let gem = null;
     try { gem = ctx.progression?.rollGem?.('seam', { chance: 1, luck: 0.5, point: at }); } catch { gem = null; }

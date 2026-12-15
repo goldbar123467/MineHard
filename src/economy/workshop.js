@@ -10,11 +10,22 @@
 // Events: skill:learned { type, id, paid } (actions.buySkill).
 import * as THREE from 'three';
 import { el, injectStyle } from '../ui/dom.js';
-import { MACHINES, MACHINE_ORDER, SKILL_BRANCHES, SKILL_NODES, SKILL_MASTERY, RARITIES, GEMS, LAYOUT, skillOwned, skillAvailable, skillCost, machineUnlocked } from '../core/data.js';
+import { MACHINES, MACHINE_ORDER, SKILL_BRANCHES, SKILL_NODES, SKILL_MASTERY, PICK_SKILLS, PICK_MASTERY, RARITIES, GEMS, LAYOUT, skillOwned, skillAvailable, skillCost, machineUnlocked } from '../core/data.js';
 import { signTextures } from '../world/tex.js';
 import { machineArt, machineColor } from './econ.js';
 
 const RARITY_ORDER = ['common', 'rare', 'epic', 'legendary'];
+// the pickaxe's own tree sits in the first tab (pseudo-type 'pickaxe')
+const PICK = { name: 'Your Pickaxe', glyph: '⛏', color: '#ffd27a' };
+const typeName = (t) => (t === 'pickaxe' ? PICK.name : MACHINES[t]?.name || t);
+const typeColor = (t) => (t === 'pickaxe' ? PICK.color : machineColor(t));
+const nodeOf = (t, id) => (t === 'pickaxe' ? { ...SKILL_NODES[id], ...PICK_SKILLS[id] } : SKILL_NODES[id]);
+const masteryOf = (t) => (t === 'pickaxe' ? PICK_MASTERY : SKILL_MASTERY[t]);
+const PICK_ART = `<svg viewBox="0 0 160 88" width="150" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g transform="translate(70 48) rotate(-30)">
+<rect x="-4" y="-8" width="8" height="64" rx="3" fill="#8a5a32"/><rect x="-5" y="34" width="10" height="20" rx="2" fill="#5a3a22"/>
+<path d="M-46 -4 C-24 -20 24 -20 46 -4 L40 2 C20 -10 -20 -10 -40 2 Z" fill="#9aa3ad" stroke="#5c646c" stroke-width="1.5"/>
+<rect x="-7" y="-13" width="14" height="14" rx="2" fill="#6f7780"/><rect x="-9" y="-6" width="18" height="3" fill="#c99a4a"/></g>
+<path d="M128 18 l4 8 8 4 -8 4 -4 8 -4 -8 -8 -4 8 -4 Z" fill="#ffd27a" opacity="0.9"/></svg>`;
 const rarityColor = (r) => RARITIES[r]?.color || '#ccc';
 
 const CSS = `
@@ -77,29 +88,33 @@ export function create(ctx) {
   function learn(type, id, panel) {
     const r = ctx.actions.buySkill(type, id);
     if (!r.ok) { ctx.ui.toast(r.reason, 'bad'); return; }
-    const name = id === 'mastery' ? SKILL_MASTERY[type]?.name : SKILL_NODES[id]?.name;
-    ctx.ui.toast(`${MACHINES[type].name}: learned ${name}!`, 'good', 2600);
+    const name = id === 'mastery' ? masteryOf(type)?.name : nodeOf(type, id)?.name;
+    ctx.ui.toast(`${typeName(type)}: learned ${name}!`, 'good', 2600);
     ctx.audio?.play?.('upgrade');
     panel?.rerender();
   }
 
   function render(body, panel) {
     const type = current;
-    const def = MACHINES[type];
-    const owned = state.machines.filter((m) => m.type === type).length;
-    const tabs = el('div.bvw-tabs', ...MACHINE_ORDER.map((t) => el(`button.bvw-tab${t === type ? '.on' : ''}${machineUnlocked(t, state) ? '' : '.locked'}`, {
-      style: { '--mc': machineColor(t) }, onclick: () => { current = t; panel.rerender(); panel.setSubtitle(subtitle()); },
-    }, `${MACHINES[t].glyph} ${MACHINES[t].name}`)));
+    const pick = type === 'pickaxe';
+    const def = pick ? PICK : MACHINES[type];
+    const owned = pick ? 1 : state.machines.filter((m) => m.type === type).length;
+    const tabs = el('div.bvw-tabs', ...['pickaxe', ...MACHINE_ORDER].map((t) => el(`button.bvw-tab${t === type ? '.on' : ''}${machineUnlocked(t, state) ? '' : '.locked'}`, {
+      style: { '--mc': typeColor(t) }, onclick: () => { current = t; panel.rerender(); panel.setSubtitle(subtitle()); },
+    }, `${t === 'pickaxe' ? PICK.glyph : MACHINES[t].glyph} ${typeName(t)}`)));
     const pts = el('div.bvw-pts', 'Your gem points:',
       ...RARITY_ORDER.map((r) => el('span.bvw-pt', { style: { '--rc': rarityColor(r) } }, RARITIES[r]?.name || r, el('b', String(ctx.actions.gemPoints(r))))),
       el('span.bvw-note', '· raw gem = 1 point, polished = 3'));
-    const head = el('div.bvw-head', machineArt(type, { width: 150 }),
-      el('div.t', el('b', def.name), owned ? ` · ${owned} installed` : ' · none installed yet', el('br'),
-        'Skills you learn here apply to every ', def.name, ' you own — now and later.'));
+    const head = pick
+      ? el('div.bvw-head', el('div', { html: PICK_ART }),
+        el('div.t', el('b', 'Your Pickaxe'), el('br'), 'Skills here make your own swings stronger, faster and luckier — whichever pickaxe you hold.'))
+      : el('div.bvw-head', machineArt(type, { width: 150 }),
+        el('div.t', el('b', def.name), owned ? ` · ${owned} installed` : ' · none installed yet', el('br'),
+          'Skills you learn here apply to every ', def.name, ' you own — now and later.'));
     const grid = el('div.bvw-grid', ...SKILL_BRANCHES.map((b) => el('div.bvw-col', { style: { '--bc': b.color } },
       el('h4', `${b.glyph} ${b.name}`),
-      ...[1, 2, 3].map((tier) => { const id = `${b.id}${tier}`; return nodeCard(type, id, SKILL_NODES[id], b, panel); }))));
-    const M = SKILL_MASTERY[type];
+      ...[1, 2, 3].map((tier) => { const id = `${b.id}${tier}`; return nodeCard(type, id, nodeOf(type, id), b, panel); }))));
+    const M = masteryOf(type);
     const mOwned = skillOwned(state, type, 'mastery');
     const mChk = ctx.actions.canBuySkill(type, 'mastery');
     const mastery = el(`div.bvw-mastery${mOwned ? '.owned' : ''}`, { dataset: { test: `skill-${type}-mastery` } },
@@ -110,9 +125,9 @@ export function create(ctx) {
     body.append(el('div.bvw', tabs, pts, head, grid, mastery, gemsHint));
   }
 
-  const subtitle = () => `${MACHINES[current].name} · gem-paid skills for every ${MACHINES[current].name}`;
+  const subtitle = () => (current === 'pickaxe' ? 'Your Pickaxe · gem-paid skills for your own swings' : `${MACHINES[current].name} · gem-paid skills for every ${MACHINES[current].name}`);
   function open(type) {
-    current = MACHINES[type] ? type : (state.machines[0]?.type || 'piston');
+    current = MACHINES[type] || type === 'pickaxe' ? type : (state.machines[0]?.type || 'pickaxe');
     ctx.ui.openPanel({
       id: 'workshop', title: 'Machine Workshop', subtitle: subtitle(), accent: '#ffb52e', wide: true,
       refreshOn: ['gems:changed', 'skill:learned', 'machine:placed'],
@@ -176,7 +191,7 @@ export function create(ctx) {
 
   /** Skills you could buy right now, over the machine types you own (mastery counted separately). */
   function readiness() {
-    const types = [...new Set(state.machines.map((m) => m.type))];
+    const types = ['pickaxe', ...new Set(state.machines.map((m) => m.type))];
     let nodes = 0, mastery = 0;
     for (const t of types) {
       for (const id of Object.keys(SKILL_NODES)) if (ctx.actions.canBuySkill(t, id)?.ok) nodes++;

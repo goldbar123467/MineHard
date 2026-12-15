@@ -10,7 +10,7 @@
 //
 // combat.js (lead) consumes exactly the keys in DEFAULT_MODS — do not invent new keys without the lead.
 
-import { CARDS, MAX_CARD_LEVEL, ordinal, PICKAXES } from '../core/data.js';
+import { CARDS, MAX_CARD_LEVEL, ordinal, PICKAXES, pickSkillMods } from '../core/data.js';
 
 export const DEFAULT_MODS = Object.freeze({
   damageMult: 1, swingSpeed: 1, critChance: 0, critMult: 2, weakSpots: 0, weakMult: 1, veinShatter: false,
@@ -45,6 +45,9 @@ export function computeModifiers(state) {
       else if (k === 'echoEvery') m.echoEvery = m.echoEvery ? Math.min(m.echoEvery, val) : val;
     }
   }
+  // the pickaxe's Workshop skills (gem-paid)
+  const ps = pickSkillMods(state);
+  m.damageMult *= ps.damageMult; m.swingSpeed *= ps.swingSpeed; m.shardMult *= ps.shardMult; m.critChance += ps.critChance;
   m.critChance = Math.min(0.75, m.critChance);
   return m;
 }

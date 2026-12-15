@@ -428,6 +428,33 @@ export const SKILL_MASTERY = {
   blaster:   { name: 'Chain Charge', text: 'a second charge goes off right after every blast for +60% damage', echo: 0.6 },
 };
 export const MASTERY_COST = { rarity: 'legendary', n: 1 };
+/** The pickaxe's own skill tree in the Workshop (pseudo-type 'pickaxe'): same node ids / costs / tiers as the machine
+ *  trees, its own names and effects (cards/effects.js applies them like an always-on card). */
+export const PICK_SKILLS = {
+  power1: { name: 'Honed Edge', text: '+10% pickaxe damage', damageMult: 1.10 },
+  power2: { name: 'Heavier Head', text: '+15% pickaxe damage', damageMult: 1.15 },
+  power3: { name: 'Mountain Breaker', text: '+25% pickaxe damage', damageMult: 1.25 },
+  tempo1: { name: 'Leather Grip', text: '6% faster swings', swingSpeed: 1.06 },
+  tempo2: { name: 'Balanced Haft', text: '8% faster swings', swingSpeed: 1.08 },
+  tempo3: { name: 'Second Wind', text: '12% faster swings', swingSpeed: 1.12 },
+  yield1: { name: 'Keen Eye', text: '+15% ore shards from your swings', shardMult: 1.15 },
+  yield2: { name: 'Lucky Swing', text: '+5% critical hit chance', critChance: 0.05 },
+  yield3: { name: 'Gem Sense', text: 'your hits sometimes knock loose a raw gem (1%)', gemChance: 0.01 },
+};
+export const PICK_MASTERY = { name: 'Seam Sense', text: 'rich seams open 40% more often and pay double', seamRate: 1 / 0.6, seamPay: 2 };
+export const SKILL_TYPES = ['pickaxe', ...['piston', 'drill', 'laser', 'crusher', 'sifter', 'resonator', 'magnet', 'blaster']];
+/** Pickaxe skills learned → { damageMult, swingSpeed, shardMult, critChance, gemChance, mastery } */
+export function pickSkillMods(state) {
+  const out = { damageMult: 1, swingSpeed: 1, shardMult: 1, critChance: 0, gemChance: 0, mastery: null };
+  for (const id of state?.skills?.pickaxe || []) {
+    if (id === 'mastery') { out.mastery = PICK_MASTERY; continue; }
+    const n = PICK_SKILLS[id];
+    if (!n) continue;
+    out.damageMult *= n.damageMult || 1; out.swingSpeed *= n.swingSpeed || 1; out.shardMult *= n.shardMult || 1;
+    out.critChance += n.critChance || 0; out.gemChance += n.gemChance || 0;
+  }
+  return out;
+}
 /** Is a skill node unlocked / available? (state.skills[type] = [nodeIds]) */
 export function skillOwned(state, type, id) { return !!state?.skills?.[type]?.includes(id); }
 export function skillAvailable(state, type, id) {
@@ -488,6 +515,7 @@ export function padBuildable(i, state) {
 }
 /** Has the player dug deep enough to buy this machine? */
 export function machineUnlocked(type, state) {
+  if (type === 'pickaxe') return true;
   return depthOf(state.rock.tier, state.rock.layer) >= MACHINES[type].unlockDepth;
 }
 export function machineUnlockText(type) {

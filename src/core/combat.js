@@ -8,7 +8,7 @@
 //   ctx.combat.canDamage()  → is there an intact, damageable rock right now?
 
 import * as THREE from 'three';
-import { PLAYER, VEINS_PER_LAYER, VEIN_SHATTER_THRESHOLD, layerDef, machineSkillMods } from './data.js';
+import { PLAYER, VEINS_PER_LAYER, VEIN_SHATTER_THRESHOLD, layerDef, machineSkillMods, pickSkillMods } from './data.js';
 
 export function createCombat(ctx) {
   const { state, events } = ctx;
@@ -106,6 +106,9 @@ export function createCombat(ctx) {
       }
     }
     if (weak && state.rock.phase === 'intact') ctx.rock.relocateWeakSpot?.(hit.weakSpot);
+    // Workshop pickaxe skill Gem Sense: a hit sometimes knocks loose a raw gem
+    const gc = pickSkillMods(state).gemChance;
+    if (gc > 0 && Math.random() < gc) { try { ctx.progression?.rollGem?.('pickaxe', { chance: 1, point }); } catch { /* optional */ } }
     if (echo) pending.push({ t: 0.14, amount: dmg * m.echoMult, point, normal });
 
     events.emit('player:impact', { hit: true, weak, crit, echo, veinShatter: shattered });

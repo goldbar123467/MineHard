@@ -117,6 +117,7 @@ export function create(ctx) {
 
   const markAllSeen = () => { for (const c of ctx.state.cards) seen.add(c.uid); seenInit = true; };
   ctx.events.on('cards:changed', () => { cache = null; });
+  ctx.events.on('skill:learned', ({ type }) => { if (type === 'pickaxe') cache = null; });
   ctx.events.on('save:loaded', () => { cache = null; seen.clear(); markAllSeen(); });
   ctx.events.on('card:equipped', ({ slot }) => { flash = { slot, t: performance.now() }; });
 

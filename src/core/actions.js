@@ -260,7 +260,7 @@ export function createActions(ctx) {
       return need <= 0 ? take : null;
     },
     canBuySkill(type, id) {
-      if (!MACHINES[type]) return { ok: false, reason: 'Unknown machine' };
+      if (!MACHINES[type] && type !== 'pickaxe') return { ok: false, reason: 'Unknown machine' };
       if (skillOwned(state, type, id)) return { ok: false, reason: 'Already learned' };
       if (!skillAvailable(state, type, id)) return { ok: false, reason: id === 'mastery' ? 'Needs two tier-3 skills first' : 'Learn the skill above it first' };
       const cost = skillCost(id);
