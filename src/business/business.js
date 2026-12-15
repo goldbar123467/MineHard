@@ -117,10 +117,12 @@ export function create(ctx) {
     if (spill > 0) { spilledBatch += spill; state.business.today.spilled += spill; }
   }
 
+  events.on('idle:credited', (r) => { const T = state.business.today; T.machineShards = (T.machineShards || 0) + (r.shards || 0); T.made += r.toLift || 0; });
   events.on('rock:hit', (e) => {
     const amount = e.amount;
     if (!(amount > 0)) return;
     const by = e.source === 'machine' ? 'machine' : 'player';
+    if (by === 'machine' && e.shards > 0) state.business.today.machineShards = (state.business.today.machineShards || 0) + e.shards;
     const id = oreOf(e.tier ?? state.rock.tier, e.layerIndex ?? state.rock.layer);
     const a = acc[id] + amount * (by === 'machine' ? ORE_ECON.perMachineDamage : ORE_ECON.perPlayerDamage);
     if (a < 1) { acc[id] = a; return; }

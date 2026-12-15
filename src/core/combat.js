@@ -50,6 +50,7 @@ export function createCombat(ctx) {
       amount: dealt, point, normal,
       source: info.source || 'player', weak: !!info.weak, crit: !!info.crit, veinShatter: !!info.veinShatter,
       hpFrac: rock.hp / rock.maxHp, layerIndex: rock.layer, tier: rock.tier, machine: info.machine || null,
+      shards: shardGain,
     });
     events.emit('shards:changed', { shards: state.shards, delta: shardGain });
 

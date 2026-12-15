@@ -58,6 +58,8 @@ export function freshState() {
     },
     flags: { tutorialDone: false },
     settings: { sensitivity: 1, volume: 0.8, music: 0.6, showFps: false },
+    lastSeen: 0,           // ms timestamp of the last save write (offline earnings)
+    idle: { awaySec: 0, shards: 0, gold: 0, ore: 0, reports: 0 },
   };
 }
 
@@ -96,6 +98,7 @@ export function createSaveSystem(state, events) {
   function writeNow() {
     if (disabled) return;
     try {
+      state.lastSeen = Date.now();
       localStorage.setItem(SAVE_KEY, JSON.stringify(state));
       dirty = false;
     } catch (err) {

@@ -13,6 +13,7 @@ const KEEP_DAYS = 30;
 /** Every gold source the game uses → label, colour, chart group. */
 export const SOURCES = {
   ore:       { label: 'Ore sales',        color: '#e0893a', group: 'ore' },
+  idle:      { label: 'While you were away', color: '#ffc46b', group: 'ore' },
   contracts: { label: 'Contracts',        color: '#ffd25e', group: 'contracts' },
   chests:    { label: 'Vault chests',     color: '#c9a0ff', group: 'mining' },
   cards:     { label: 'Card sales',       color: '#8fb8ff', group: 'mining' },
@@ -57,7 +58,7 @@ const EXP_IDS = new Set(EXPENSE_GROUPS.map((g) => g.id));
 export function incomeGroup(src) { const g = sourceInfo(src).group; return INC_IDS.has(g) ? g : 'other'; }
 export function expenseGroup(src) { const g = sourceInfo(src).group; return EXP_IDS.has(g) ? g : 'other'; }
 
-export function blankDay() { return { income: {}, expense: {}, rep: 0, sold: {}, soldN: {}, made: 0, spilled: 0 }; }
+export function blankDay() { return { income: {}, expense: {}, rep: 0, sold: {}, soldN: {}, made: 0, spilled: 0, machineShards: 0 }; }
 export const sum = (o) => { let s = 0; for (const k in o) s += o[k] || 0; return s; };
 
 export function createLedger(ctx) {

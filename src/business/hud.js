@@ -185,6 +185,7 @@ export function createHud(ctx, sys) {
     const notes = [];
     const best = Object.entries(entry.sold || {}).sort((a, b) => b[1] - a[1])[0];
     if (best && ORES[best[0]]) notes.push(el('div.nt', 'Best seller: ', el('b', ORES[best[0]].name), ` — ${Math.round(best[1]).toLocaleString('en-US')}g (${entry.soldN?.[best[0]] || 0} units)`));
+    if (entry.machineShards >= 1) notes.push(el('div.nt', 'Your machines mined ', el('b', `${Math.round(entry.machineShards).toLocaleString('en-US')} ◆ ore shards`), ' while the clock ran'));
     if (entry.made > 0) notes.push(el('div.nt', `Your mine dug `, el('b', `${entry.made} ore`), entry.spilled ? ` · ${entry.spilled} spilled (the Mine Lift was full)` : ''));
     if (entry.rep) notes.push(el('div.nt', `Reputation ${entry.rep > 0 ? '+' : '−'}${Math.abs(entry.rep)}`));
     const b = entry.bills || {};

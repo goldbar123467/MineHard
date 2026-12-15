@@ -96,6 +96,7 @@ body[data-zone="arena"] #bv-tip:not(.low) { top: auto; bottom: 110px; }
 #bv-dock { position: absolute; left: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 7px; align-items: flex-start; }
 #bv-mach { display: none; align-items: center; gap: 8px; padding: 5px 12px 5px 8px; font-size: 13px; background: rgba(12,10,9,0.72); border-left: 2px solid #7fd4ff; text-shadow: 0 1px 3px #000; }
 #bv-mach.on { display: flex; }
+#bv-mach b.inc { color: #ffd27a; }
 #bv-mach svg { width: 18px; height: 18px; flex: none; }
 #bv-mach svg.spin { animation: bv-spin 3s linear infinite; }
 #bv-mach b { color: #bfe9ff; font-weight: 700; }
@@ -373,13 +374,16 @@ export function create(ctx) {
     const n = state.machines?.length || 0, stock = state.machineStock?.length || 0;
     const dps = n ? totalDps() : 0;
     const working = ctx.combat?.canDamage?.() ?? true;
-    const key = `${n}|${stock}|${dps.toFixed(1)}|${working}`;
+    const spm = n && ctx.idle?.rate ? ctx.idle.rate().shardsPerMin : 0;   // income: ore shards per minute
+    const key = `${n}|${stock}|${dps.toFixed(1)}|${working}|${Math.round(spm)}`;
     if (key === machKey) return;
     machKey = key;
     mach.classList.toggle('on', n + stock > 0);
     mach.firstChild.classList.toggle('spin', n > 0 && working);
     machTxt.innerHTML = '';
-    if (n) machTxt.append(el('b', `${n} auto-miner${n > 1 ? 's' : ''}`), el('span.m', ' · '), el('b', `${fmt.num(dps, 1)} dmg/s`), working ? '' : el('span.m', ' · idle'));
+    if (n) machTxt.append(el('b', `${n} auto-miner${n > 1 ? 's' : ''}`), el('span.m', ' · '), el('b', `${fmt.num(dps, 1)} dmg/s`),
+      spm > 0 ? el('span.m', ' · ') : '', spm > 0 ? el('b.inc', { title: 'Ore shards your machines mine per minute — they keep earning (at half speed) while you are away' }, `+${fmt.num(spm, 0)}◆/min`) : '',
+      working ? '' : el('span.m', ' · idle'));
     if (stock) machTxt.append(n ? el('span.m', ' · ') : '', el('span.stock', `${stock} to place — E on a pad`));
   }
 
