@@ -94,6 +94,15 @@ export function createPost(ctx) {
   const bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.75, 0.55, 0.82);
   const bloomScale = Q.bloomScale ?? 1;   // mip chain at a fraction of the frame (it blurs anyway)
   const sizeBloom = (w, h) => bloom.setSize(Math.max(64, Math.round(w * bloomScale)), Math.max(64, Math.round(h * bloomScale)));
+  // one NaN / Inf pixel (a degenerate normal somewhere, a divide by zero in a shader) would be blurred across the whole
+  // mip chain and black out the frame: the bright pass drops non-finite texels and clamps the rest
+  {
+    const hp = bloom.materialHighPassFilter;
+    hp.fragmentShader = hp.fragmentShader.replace(
+      'vec4 texel = texture2D( tDiffuse, vUv );',
+      'vec4 texel = texture2D( tDiffuse, vUv );\n\t\t\tif ( any( isnan( texel ) ) || any( isinf( texel ) ) ) texel = vec4( 0.0 );\n\t\t\ttexel = clamp( texel, 0.0, 64.0 );');
+    hp.needsUpdate = true;
+  }
   sizeBloom(sceneRT.width, sceneRT.height);
   const clearColor = new THREE.Color();
   function renderBloom(input) {
