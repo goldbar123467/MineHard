@@ -643,7 +643,7 @@ export const RAILS = {
 export const DAY = { length: 300, startHour: 6, endHour: 22 };
 /** Machines keep working while you're away (page closed or tab hidden): their output for the time away is credited
  *  at `efficiency` up to `capHours`; ore that doesn't fit in the Mine Lift is sold at `overflowRate` × base price. */
-export const IDLE = { efficiency: 0.5, capHours: 8, minAwaySec: 60, overflowRate: 0.6 };
+export const IDLE = { efficiency: 0.5, capHours: 8, minAwaySec: 60, overflowRate: 0.6, maxGems: 40 };
 export const REPUTATION = {
   levels: [0, 40, 120, 250, 450, 700, 1000, 1400, 1900, 2500], // rep needed for level 1..10
   titles: ['Nobody', 'Prospector', 'Foreman', 'Pit Boss', 'Mine Owner', 'Ore Baron', 'Rail Tycoon', 'Guild Master', 'Magnate', 'Legend of the Deep'],

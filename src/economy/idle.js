@@ -8,7 +8,7 @@
 //   ctx.idle.preview(seconds) → { credited, shards, ore, oreId, toLift, over, gold, dps } | null (no machines / too short)
 //   ctx.idle.rate()           → { shardsPerMin, orePerMin } at full (online) speed — for the HUD
 // Events: idle:credited { …report }.
-import { IDLE, ORES, ROCK_ORE, ORE_ECON, layerDef } from '../core/data.js';
+import { IDLE, ORES, ROCK_ORE, ORE_ECON, MACHINES, GEMS, layerDef } from '../core/data.js';
 
 export function create(ctx) {
   const { state, events } = ctx;
@@ -21,23 +21,36 @@ export function create(ctx) {
     const d = dps();
     if (!(d > 0) || !(seconds >= IDLE.minAwaySec)) return null;
     const credited = Math.min(seconds, IDLE.capHours * 3600);
-    const dmg = d * credited * IDLE.efficiency;
+    const work = credited * IDLE.efficiency;
+    const dmg = d * work;
+    // per machine: Rock Crushers knock loose ×3 ore, Gem Sifters keep finding gems
+    let oreDmg = 0, gemsExpected = 0;
+    let list = [];
+    try { list = ctx.machines?.list?.() || []; } catch { list = []; }
+    for (const m of list) {
+      oreDmg += m.dps * work * (m.type === 'crusher' ? (MACHINES.crusher?.oreMult || 1) : 1);
+      if (m.type === 'sifter' && m.gem > 0) gemsExpected += (work / m.cycle) * m.gem;
+    }
+    if (!list.length) oreDmg = dmg;
     const L = layerDef(state.rock.tier, state.rock.layer);
     const shards = Math.floor(dmg * L.shardsPerHp * shardMult());
     const oreId = ROCK_ORE[L.typeKey] || 'copper';
-    const ore = Math.floor(dmg * ORE_ECON.perMachineDamage);
+    const ore = Math.floor(oreDmg * ORE_ECON.perMachineDamage);
+    const gems = Math.min(IDLE.maxGems || 40, Math.floor(gemsExpected + Math.random()));
     const B = ctx.business;
     const room = B?.liftCap ? Math.max(0, B.liftCap() - B.liftTotal()) : 0;
     const toLift = Math.min(ore, room);
     const over = ore - toLift;
     const gold = Math.floor(over * (ORES[oreId]?.base || 2) * IDLE.overflowRate);
-    return { away: seconds, credited, capped: seconds > credited, dps: d, shards, oreId, ore, toLift, over, gold };
+    return { away: seconds, credited, capped: seconds > credited, dps: d, shards, oreId, ore, toLift, over, gold, gems };
   }
 
   function apply(r) {
     if (r.shards) ctx.actions.addShards(r.shards);
     if (r.toLift) ctx.business?.liftPut?.({ [r.oreId]: r.toLift });
     if (r.gold) ctx.actions.addGold(r.gold, 'idle');
+    r.found = [];
+    for (let i = 0; i < (r.gems || 0); i++) { const id = ctx.progression?.rollGem?.('sifter', { chance: 1 }); if (id) r.found.push(id); }
     const I = state.idle || (state.idle = { awaySec: 0, shards: 0, gold: 0, ore: 0, reports: 0 });
     I.awaySec += r.credited; I.shards += r.shards; I.gold += r.gold; I.ore += r.ore; I.reports++;
     events.emit('idle:credited', r);
@@ -69,7 +82,8 @@ export function create(ctx) {
           body.append(lead,
             row('◆', 'Ore shards', `+${fmt(r.shards)}`),
             r.toLift ? row('⛏', `${oreName} up the Mine Lift`, `+${fmt(r.toLift)}`, 'sell it at the Depot in Undertown') : document.createTextNode(''),
-            r.over ? row('●', `${fmt(r.over)} ${oreName} sold (the lift was full)`, `+${fmt(r.gold)}g`, 'upgrade the Mine Lift to keep more') : document.createTextNode(''));
+            r.over ? row('●', `${fmt(r.over)} ${oreName} sold (the lift was full)`, `+${fmt(r.gold)}g`, 'upgrade the Mine Lift to keep more') : document.createTextNode(''),
+            r.found?.length ? row('◈', 'Raw gems from your Gem Sifter', `+${r.found.length}`, [...new Set(r.found.map((id) => GEMS[id]?.name || id))].slice(0, 4).join(' · ')) : document.createTextNode(''));
           const btn = document.createElement('button'); btn.className = 'bv-btn bv-idle-go'; btn.textContent = 'Back to the mine';
           btn.dataset.test = 'idle-close';
           btn.onclick = () => ctx.ui.closePanel();
