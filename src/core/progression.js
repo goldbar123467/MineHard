@@ -91,9 +91,9 @@ export function createProgression(ctx) {
   // Emits gem:found { id, rarity, source: 'vein' | 'break', by: 'player' | 'machine', point } (logistics animates it).
   let lastHit = { point: null, source: 'player' };
   ctx.events.on('rock:hit', (e) => { if (e.point) lastHit = { point: e.point.clone ? e.point.clone() : e.point, source: e.source === 'machine' ? 'machine' : 'player' }; });
-  function rollVeinGem(source, { chance = null, point = null } = {}) {
+  function rollVeinGem(source, { chance = null, point = null, luck: extraLuck = 0 } = {}) {
     let L = null; try { L = layerDef(state.rock.tier, state.rock.layer); } catch { /* keep defaults */ }
-    const luck = ROCK_RARITY[L?.rockRarity]?.luck || 0;
+    const luck = (ROCK_RARITY[L?.rockRarity]?.luck || 0) + extraLuck;
     if (Math.random() > (chance ?? VEIN_GEMS.chance) + luck * VEIN_GEMS.rockLuckBonus) return null;
     const w = { ...VEIN_GEMS.rarity };
     if (luck) { w.rare += 6 * luck; w.epic += 2 * luck; w.legendary += 0.5 * luck; }
@@ -104,7 +104,7 @@ export function createProgression(ctx) {
     const id = pool[Math.floor(Math.random() * pool.length)];
     if (!id || !GEMS[id]) return null;
     ctx.actions.grantGems(id, 1);
-    ctx.events.emit('gem:found', { id, rarity, source, by: source === 'sifter' ? 'machine' : lastHit.source, point: point || lastHit.point });
+    ctx.events.emit('gem:found', { id, rarity, source, by: source === 'sifter' || source === 'seams' ? 'machine' : lastHit.source, point: point || lastHit.point });
     return id;
   }
   ctx.events.on('rock:vein', () => rollVeinGem('vein'));

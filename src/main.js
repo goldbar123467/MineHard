@@ -49,6 +49,7 @@ import { create as createRock } from './rock/rock.js';
 import { create as createChest } from './rock/chest.js';
 import { create as createShop } from './economy/shop.js';
 import { create as createIdle } from './economy/idle.js';
+import { create as createWorkshop } from './economy/workshop.js';
 import { create as createMachines } from './economy/machines.js';
 
 const params = new URLSearchParams(location.search);
@@ -224,6 +225,7 @@ const MODULES = [
   ['chest', createChest],
   ['shop', createShop],
   ['idle', createIdle],
+  ['workshop', createWorkshop],
   ['rooms', createRooms],
   ['arena', createArena],
   ['gems', createGems],

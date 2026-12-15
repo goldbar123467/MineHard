@@ -22,7 +22,7 @@
 //   contract:offered|accepted|completed|failed (+ contract:progress, contract:ready, ore:stored, ore:spilled).
 
 import * as THREE from 'three';
-import { ORES, ROCK_ORE, ORE_ECON, DAY, REPUTATION, RAILS, GACHA, TOWN, ZONES, GEMS, MACHINES, repLevel as repLevelOf, layerDef } from '../core/data.js';
+import { ORES, ROCK_ORE, ORE_ECON, DAY, REPUTATION, RAILS, GACHA, TOWN, ZONES, GEMS, MACHINES, machineSkillMods, repLevel as repLevelOf, layerDef } from '../core/data.js';
 import { createMarket, ORE_IDS } from './market.js';
 import { createLedger, blankDay, sum } from './ledger.js';
 import { createContracts } from './contracts.js';
@@ -124,7 +124,8 @@ export function create(ctx) {
     const by = e.source === 'machine' ? 'machine' : 'player';
     if (by === 'machine' && e.shards > 0) state.business.today.machineShards = (state.business.today.machineShards || 0) + e.shards;
     const id = oreOf(e.tier ?? state.rock.tier, e.layerIndex ?? state.rock.layer);
-    const crush = e.machine?.type === 'crusher' ? (MACHINES.crusher?.oreMult || 1) : 1;   // Rock Crusher: ×3 ore
+    const sk = e.machine ? machineSkillMods(state, e.machine.type) : null;               // Workshop: Ore Scoop / Rock Grinder
+    const crush = (e.machine?.type === 'crusher' ? (sk?.mastery?.oreMult || MACHINES.crusher?.oreMult || 1) : 1) * (1 + (sk?.ore || 0));
     const a = acc[id] + amount * crush * (by === 'machine' ? ORE_ECON.perMachineDamage : ORE_ECON.perPlayerDamage);
     if (a < 1) { acc[id] = a; return; }
     const n = Math.floor(a);

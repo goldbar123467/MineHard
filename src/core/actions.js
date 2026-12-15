@@ -7,6 +7,7 @@ import {
   PICKAXES, WEAPONS, UNARMED, GEMS, POLISH, DEATH_PENALTY, gearSellValue,
   CREW, CREW_ROLES, CREW_RARITY, CREW_MAX_STARS, crewPerk,
   cardSellValue, cardUpgradeCost, machineUpgradeCost, machineUnlocked, machineUnlockText, padBuilt, padBuildable,
+  GEM_POINTS, gemsOfRarity, skillOwned, skillAvailable, skillCost,
 } from './data.js';
 
 export function createActions(ctx) {
@@ -235,6 +236,51 @@ export function createActions(ctx) {
       save();
       return { ok: true };
     },
+    // ------------------------------------------------------------------ Machine Workshop (gem-paid skill trees)
+    /** Gem points you hold of one rarity: raw gems count GEM_POINTS.raw, polished GEM_POINTS.polished. */
+    gemPoints(rarity) {
+      let p = 0;
+      for (const id of gemsOfRarity(rarity)) p += (state.gems.raw[id] || 0) * GEM_POINTS.raw + (state.gems.polished[id] || 0) * GEM_POINTS.polished;
+      return p;
+    },
+    /** Which gems paying `cost` would use: raw first (cheapest), then polished. → [{ id, n, polished }] or null */
+    gemPayment(cost) {
+      let need = cost.n;
+      const take = [];
+      for (const polished of [false, true]) {
+        const per = polished ? GEM_POINTS.polished : GEM_POINTS.raw;
+        const ids = gemsOfRarity(cost.rarity).sort((a, b) => (state.gems[polished ? 'polished' : 'raw'][b] || 0) - (state.gems[polished ? 'polished' : 'raw'][a] || 0));
+        for (const id of ids) {
+          if (need <= 0) break;
+          const have = state.gems[polished ? 'polished' : 'raw'][id] || 0;
+          const n = Math.min(have, Math.ceil(need / per));
+          if (n > 0) { take.push({ id, n, polished }); need -= n * per; }
+        }
+      }
+      return need <= 0 ? take : null;
+    },
+    canBuySkill(type, id) {
+      if (!MACHINES[type]) return { ok: false, reason: 'Unknown machine' };
+      if (skillOwned(state, type, id)) return { ok: false, reason: 'Already learned' };
+      if (!skillAvailable(state, type, id)) return { ok: false, reason: id === 'mastery' ? 'Needs two tier-3 skills first' : 'Learn the skill above it first' };
+      const cost = skillCost(id);
+      if (api.gemPoints(cost.rarity) < cost.n) return { ok: false, reason: `Needs ${cost.n} ${cost.rarity} gem point${cost.n > 1 ? 's' : ''} (have ${api.gemPoints(cost.rarity)})` };
+      return { ok: true, cost };
+    },
+    /** Learn a workshop skill for every machine of `type`, paying gem points. */
+    buySkill(type, id) {
+      const chk = api.canBuySkill(type, id);
+      if (!chk.ok) return chk;
+      const pay = api.gemPayment(chk.cost);
+      if (!pay) return { ok: false, reason: 'Not enough gems' };
+      const r = api.takeGems(pay);
+      if (!r.ok) return r;
+      (state.skills[type] || (state.skills[type] = [])).push(id);
+      events.emit('skill:learned', { type, id, paid: pay });
+      save();
+      return { ok: true, paid: pay };
+    },
+
     /** Sell gems for an agreed price (the market module computes prices / combos). */
     sellGems(list, gold, npc) {
       const r = api.takeGems(list);

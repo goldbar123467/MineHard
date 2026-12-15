@@ -367,6 +367,60 @@ export const MACHINES = {
   },
 };
 export const MACHINE_ORDER = ['piston', 'drill', 'laser', 'crusher', 'sifter', 'resonator'];
+// ---------------------------------------------------------------------------
+// Machine Workshop: a skill tree per machine type, paid with GEM POINTS of a rarity (a raw gem = 1 point, a polished
+// gem = 3). Three branches of three tiers (a tier needs the one above it) + a Mastery capstone (any two tier-3s).
+// ---------------------------------------------------------------------------
+export const GEM_POINTS = { raw: 1, polished: 3 };
+export const SKILL_BRANCHES = [
+  { id: 'power', name: 'Power', glyph: '⚡', color: '#ff9a5a' },
+  { id: 'tempo', name: 'Tempo', glyph: '⏱', color: '#7fd4ff' },
+  { id: 'yield', name: 'Yield', glyph: '◆', color: '#ffd25e' },
+];
+export const SKILL_NODES = {
+  power1: { branch: 'power', tier: 1, name: 'Tempered Parts', text: '+10% damage', cost: { rarity: 'common', n: 4 }, damage: 0.10 },
+  power2: { branch: 'power', tier: 2, name: 'Heavy Hitter', text: '+15% damage', cost: { rarity: 'rare', n: 3 }, damage: 0.15 },
+  power3: { branch: 'power', tier: 3, name: 'Masterwork', text: '+25% damage', cost: { rarity: 'epic', n: 2 }, damage: 0.25 },
+  tempo1: { branch: 'tempo', tier: 1, name: 'Oiled Gears', text: '6% faster cycles', cost: { rarity: 'common', n: 4 }, speed: 0.06 },
+  tempo2: { branch: 'tempo', tier: 2, name: 'Light Frame', text: '8% faster cycles', cost: { rarity: 'rare', n: 3 }, speed: 0.08 },
+  tempo3: { branch: 'tempo', tier: 3, name: 'Clockwork Heart', text: '12% faster cycles', cost: { rarity: 'epic', n: 2 }, speed: 0.12 },
+  yield1: { branch: 'yield', tier: 1, name: 'Shard Catcher', text: '+15% ore shards from its hits', cost: { rarity: 'common', n: 4 }, shards: 0.15 },
+  yield2: { branch: 'yield', tier: 2, name: 'Ore Scoop', text: '+25% ore for the Mine Lift', cost: { rarity: 'rare', n: 3 }, ore: 0.25 },
+  yield3: { branch: 'yield', tier: 3, name: 'Lucky Seams', text: 'strikes can shake loose raw gems', cost: { rarity: 'epic', n: 2 }, gemsPerSec: 0.012 },
+};
+/** Mastery: one capstone per machine type (legendary). */
+export const SKILL_MASTERY = {
+  piston:    { name: 'Aftershock', text: 'every blow echoes for +40% damage a moment later', echo: 0.4 },
+  drill:     { name: 'Hot Bit', text: '+1.5% damage per second of steady cutting (up to +45%)', heat: 0.015, heatMax: 0.45 },
+  laser:     { name: 'Focused Lens', text: '+30% damage', damage: 0.3 },
+  crusher:   { name: 'Rock Grinder', text: 'ore ×4 instead of ×3, +15% damage', oreMult: 4, damage: 0.15 },
+  sifter:    { name: 'Gemologist', text: 'finds gems 50% more often, and rarer ones', gemMult: 1.5, luck: 1 },
+  resonator: { name: 'Perfect Pitch', text: 'its hum is 50% stronger', auraMult: 1.5 },
+};
+export const MASTERY_COST = { rarity: 'legendary', n: 1 };
+/** Is a skill node unlocked / available? (state.skills[type] = [nodeIds]) */
+export function skillOwned(state, type, id) { return !!state?.skills?.[type]?.includes(id); }
+export function skillAvailable(state, type, id) {
+  if (skillOwned(state, type, id)) return false;
+  if (id === 'mastery') return ['power3', 'tempo3', 'yield3'].filter((n) => skillOwned(state, type, n)).length >= 2;
+  const node = SKILL_NODES[id];
+  if (!node) return false;
+  return node.tier === 1 || skillOwned(state, type, `${node.branch}${node.tier - 1}`);
+}
+export function skillCost(id) { return id === 'mastery' ? MASTERY_COST : SKILL_NODES[id]?.cost; }
+/** Summed workshop bonuses for one machine type → { damage, speed, shards, ore, gemsPerSec, mastery } (all additive). */
+export function machineSkillMods(state, type) {
+  const out = { damage: 0, speed: 0, shards: 0, ore: 0, gemsPerSec: 0, mastery: null };
+  for (const id of state?.skills?.[type] || []) {
+    if (id === 'mastery') { out.mastery = SKILL_MASTERY[type] || null; continue; }
+    const n = SKILL_NODES[id];
+    if (!n) continue;
+    out.damage += n.damage || 0; out.speed += n.speed || 0; out.shards += n.shards || 0; out.ore += n.ore || 0; out.gemsPerSec += n.gemsPerSec || 0;
+  }
+  if (out.mastery?.damage) out.damage += out.mastery.damage;
+  return out;
+}
+
 /** What a machine does besides damage at this level → short text or '' (shop / pad panel / HUD). */
 export function machinePerk(type, level = 1) {
   const l = MACHINES[type]?.levels[Math.max(0, Math.min(MACHINES[type].levels.length, level) - 1)];

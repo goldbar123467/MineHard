@@ -4,7 +4,7 @@
 
 import { el, injectStyle } from '../ui/dom.js';
 import {
-  CARDS, MACHINES, LAYOUT, MAX_MACHINE_LEVEL, machineStats, layerDef, padBuilt,
+  CARDS, MACHINES, LAYOUT, MAX_MACHINE_LEVEL, machineStats, layerDef, padBuilt, machineSkillMods,
 } from '../core/data.js';
 
 // ----------------------------------------------------------------------------- numbers
@@ -21,9 +21,11 @@ export function machineMods(ctx) {
 /** Stats for a machine type/level with the equipped Overclock / Foreman (etc.) applied. */
 export function effectiveStats(ctx, type, level, mods = machineMods(ctx)) {
   const base = machineStats(type, level);
-  const damage = base.damage * mods.damage;
-  const cycle = base.cycle / mods.speed;
-  return { base, damage, cycle, dps: damage / cycle, speed: mods.speed, dmgMult: mods.damage };
+  const sk = machineSkillMods(ctx.state, type);       // Machine Workshop (gem skill tree)
+  const dmgMult = mods.damage * (1 + sk.damage), speed = mods.speed * (1 + sk.speed);
+  const damage = base.damage * dmgMult;
+  const cycle = base.cycle / speed;
+  return { base, damage, cycle, dps: damage / cycle, speed, dmgMult, skills: sk };
 }
 
 /** Equipped cards that change auto-miners: [{ card, name, glyph, speed, damage }]. */

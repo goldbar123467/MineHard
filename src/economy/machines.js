@@ -19,7 +19,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { el, injectStyle } from '../ui/dom.js';
 import {
   LAYOUT, MACHINES, MACHINE_ORDER, machineStats, machineUpgradeCost, machineUnlocked, machineUnlockText, layerDef,
-  padBuilt, padBuildable, machinePerk,
+  padBuilt, padBuildable, machinePerk, machineSkillMods,
 } from '../core/data.js';
 import {
   injectEconStyle, effectiveStats, machineMods, statTable, bonusLine, machineArt, padMap, padName, levelPips, num,
@@ -340,7 +340,23 @@ export function create(ctx) {
       const deploying = rec.deploy >= 0;
       const active = canHit && !deploying;
       const st = machineStats(m.type, m.level);
-      const cycle = st.cycle / mods.speed;
+      const sk = machineSkillMods(state, m.type);          // Machine Workshop skills for this type
+      const cycle = st.cycle / mods.speed / (1 + sk.speed);
+      // Mastery: Hot Bit (drill) — damage climbs while it cuts without a break
+      if (sk.mastery?.heat) rec.heat = active ? Math.min(sk.mastery.heatMax, (rec.heat || 0) + sk.mastery.heat * dt) : 0;
+      // Mastery: Aftershock (piston) — the echo of the last blow lands a moment later
+      if (rec.echoT > 0) {
+        rec.echoT -= dt;
+        if (rec.echoT <= 0 && rec.echoDmg > 0 && ctx.combat.canDamage()) {
+          try { ctx.combat.machineHit(m, rec.echoDmg, rec.target.clone(), rec.normal.clone()); rec.model.echo?.(); } catch { /* best effort */ }
+          rec.echoDmg = 0;
+        }
+      }
+      // Yield 3: Lucky Seams — a working machine now and then shakes a raw gem loose
+      if (sk.gemsPerSec > 0 && active) {
+        rec.gemAcc = (rec.gemAcc || 0) + dt * sk.gemsPerSec;
+        if (rec.gemAcc >= 1) { rec.gemAcc -= 1; if (ctx.progression?.rollGem?.('seams', { chance: 1, point: rec.target.clone() })) rec.model.gemFound?.(); }
+      }
       rec.aimT -= dt;
       if (rec.aimT <= 0 || (active && !rec.active)) { aim(rec); rec.aimT = AIM_REFRESH * (0.8 + Math.random() * 0.4); }
       if (active) {
@@ -354,9 +370,14 @@ export function create(ctx) {
             // a Miner assigned to this pad (Bunkhouse) adds their bonus
             const crew = 1 + (ctx.actions.crewBonus?.('pad', m.pad) || 0);
             const hum = m.type === 'resonator' ? 1 : 1 + aura;          // a Resonator's hum boosts the OTHER machines
-            if (ctx.combat.canDamage()) dealt = ctx.combat.machineHit(m, st.damage * hits * crew * hum, rec.target.clone(), rec.normal.clone()) || 0;
-            // Gem Sifter: every sift has its own chance to turn up a raw gem from the rubble
-            if (m.type === 'sifter' && st.gem > 0) for (let k = 0; k < hits; k++) if (ctx.progression?.rollGem?.('sifter', { chance: st.gem, point: rec.target.clone() })) rec.model.gemFound?.();
+            const skill = (1 + sk.damage) * (1 + (rec.heat || 0));
+            if (ctx.combat.canDamage()) dealt = ctx.combat.machineHit(m, st.damage * hits * crew * hum * skill, rec.target.clone(), rec.normal.clone()) || 0;
+            if (dealt > 0 && sk.mastery?.echo) { rec.echoT = 0.28; rec.echoDmg = dealt * sk.mastery.echo; }
+            // Gem Sifter: every sift has its own chance to turn up a raw gem from the rubble (Gemologist: more + rarer)
+            if (m.type === 'sifter' && st.gem > 0) {
+              const ch = st.gem * (sk.mastery?.gemMult || 1);
+              for (let k = 0; k < hits; k++) if (ctx.progression?.rollGem?.('sifter', { chance: ch, luck: sk.mastery?.luck || 0, point: rec.target.clone() })) rec.model.gemFound?.();
+            }
           } catch (err) {
             if (!combatErrorLogged) { combatErrorLogged = true; console.error('[machines] combat.machineHit threw', err); }
           }
@@ -414,7 +435,7 @@ export function create(ctx) {
   function resonatorAura() {
     let a = 0;
     for (const m of state.machines) if (m.type === 'resonator' && valid(m)) a += machineStats(m.type, m.level).aura || 0;
-    return a;
+    return a * (machineSkillMods(state, 'resonator').mastery?.auraMult || 1);   // Perfect Pitch
   }
   const totalDps = () => list().reduce((s, m) => s + m.dps, 0);
   const activeDps = () => list().reduce((s, m) => s + (m.active ? m.dps : 0), 0);
@@ -527,6 +548,10 @@ export function create(ctx) {
         next && machinePerk(m.type, m.level + 1) !== machinePerk(m.type, m.level) ? el('span.nx', ` · level ${m.level + 1}: ${machinePerk(m.type, m.level + 1)}`) : '') : null,
       statTable(now, next),
       el('div', { style: { marginTop: '8px' } }, bonusLine(ctx)),
+      el('div', { style: { marginTop: '10px' } }, el('button.bv-btn', {
+        dataset: { test: `machine-workshop-${m.uid}` },
+        onclick: () => ctx.workshop?.open?.(m.type),
+      }, `✦ Workshop — ${def.name} skill tree (gems)`)),
     );
     if (next) {
       const short = cost - state.gold;

@@ -8,7 +8,7 @@
 //   ctx.combat.canDamage()  → is there an intact, damageable rock right now?
 
 import * as THREE from 'three';
-import { PLAYER, VEINS_PER_LAYER, VEIN_SHATTER_THRESHOLD, layerDef } from './data.js';
+import { PLAYER, VEINS_PER_LAYER, VEIN_SHATTER_THRESHOLD, layerDef, machineSkillMods } from './data.js';
 
 export function createCombat(ctx) {
   const { state, events } = ctx;
@@ -39,7 +39,9 @@ export function createCombat(ctx) {
     rock.hp = Math.max(0, rock.hp - dealt);
 
     // ore shards from every point of damage
-    const shardGain = dealt * L.shardsPerHp * mods().shardMult;
+    // Machine Workshop: Shard Catcher boosts shards from that machine type's hits
+    const skillShards = info.source === 'machine' && info.machine ? 1 + (machineSkillMods(state, info.machine.type).shards || 0) : 1;
+    const shardGain = dealt * L.shardsPerHp * mods().shardMult * skillShards;
     state.shards += shardGain;
     state.stats.damageDealt += dealt;
     if (info.source === 'machine') state.stats.machineDamage += dealt;
