@@ -56,6 +56,7 @@ import { create as createCat } from './world/cat.js';
 import { create as createOreLift } from './world/oreLift.js';
 import { create as createCritters } from './world/critters.js';
 import { create as createSeam } from './rock/richSeam.js';
+import { create as createHoliday } from './world/holiday.js';
 import { create as createMachines } from './economy/machines.js';
 
 const params = new URLSearchParams(location.search);
@@ -238,6 +239,7 @@ const MODULES = [
   ['oreLift', createOreLift],
   ['critters', createCritters],
   ['seam', createSeam],
+  ['holiday', createHoliday],
   ['rooms', createRooms],
   ['arena', createArena],
   ['gems', createGems],
@@ -269,7 +271,7 @@ for (const [name] of MODULES) {
 }
 
 // update order matters a little: input → combat → machines → visuals → HUD
-const ORDER = ['player', 'pickaxe', 'interact', 'combat', 'machines', 'rock', 'chest', 'world', 'mineAir', 'cat', 'oreLift', 'critters', 'seam', 'machineModels', 'fx', 'floaters', 'audio', 'cards', 'forge', 'fuser', 'workshop', 'shop', 'drops', 'rooms', 'arena', 'gems', 'gear', 'undertown', 'business', 'rails', 'gacha', 'logistics', 'hud', 'objectives', 'tutorial', 'title', 'ui'];
+const ORDER = ['player', 'pickaxe', 'interact', 'combat', 'machines', 'rock', 'chest', 'world', 'mineAir', 'cat', 'oreLift', 'critters', 'seam', 'holiday', 'machineModels', 'fx', 'floaters', 'audio', 'cards', 'forge', 'fuser', 'workshop', 'shop', 'drops', 'rooms', 'arena', 'gems', 'gear', 'undertown', 'business', 'rails', 'gacha', 'logistics', 'hud', 'objectives', 'tutorial', 'title', 'ui'];
 for (const name of ORDER) {
   const m = ctx[name];
   if (m && typeof m.update === 'function') updaters.push([name, m]);
