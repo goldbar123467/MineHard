@@ -32,7 +32,7 @@ export function create(ctx) {
       if (m.type === 'sifter' && m.gem > 0) gemsExpected += (work / m.cycle) * m.gem;
     }
     if (!list.length) oreDmg = dmg;
-    oreDmg *= 1 + (ctx.machines?.magnetAura?.() || 0);   // Lodestone Cranes
+    oreDmg *= (1 + (ctx.machines?.magnetAura?.() || 0)) * (ctx.oreRail?.oreMult?.() || 1);   // Lodestone Cranes + Ore Railway
     const L = layerDef(state.rock.tier, state.rock.layer);
     const shards = Math.floor(dmg * L.shardsPerHp * shardMult());
     const oreId = ROCK_ORE[L.typeKey] || 'copper';

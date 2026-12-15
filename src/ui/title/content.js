@@ -20,7 +20,7 @@ export const WHATS_NEW = [
     ['✦', 'Rich seams', 'A glowing gold crack opens on the rock now and then — hit it fast.'],
     ['🐈', 'Biscuit, the mine cat', 'Naps by the Forge. Pet her for a purr and +10% shards — and buy her a little hat.'],
     ['⇡', 'Mine Lift elevator', 'Watch your machines’ ore ride up in buckets.'],
-    ['🌀', 'Mine Services', 'Ventilation fans clear the dust; festoon lights find more shards.'],
+    ['🌀', 'Mine Services', 'Ventilation fans clear the dust; festoon lights find more shards; an Ore Railway of little carts round the rock.'],
     ['✧', 'Cave life', 'Glowworm colonies on the ceiling, bats, and a winter tree with a daily gift.'],
     ['⛲', 'Mine Decor', 'Bunting, a bench, glowshrooms, lamp posts, crystals and a fountain — each adds a little coziness.'],
   ]],

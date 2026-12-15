@@ -15,7 +15,7 @@ const JOINTS = ['body', 'head', 'arm_l', 'arm_r'];
 
 /** Where Larry stands. Mine: left of the walk from the spawn to the rock, facing the spawn. Undertown: by the entrance. */
 export const PIP_SPOTS = {
-  mine: { x: -2.7, z: 8.7, face: { x: 0, z: 11.5 } },
+  mine: { x: -2.15, z: 7.15, face: { x: 0, z: 11.5 } },   // inside the Ore Railway's ring (r 8.6), by the spawn path
   undertown: { x: ZONES.undertown.center.x - 3.2, z: ZONES.undertown.center.z + 17.2, face: { x: ZONES.undertown.entry.x, z: ZONES.undertown.entry.z } },
 };
 

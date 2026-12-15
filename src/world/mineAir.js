@@ -178,6 +178,7 @@ export function create(ctx) {
   }
   function effectText(kind, lv) {
     if (kind === 'vent') return lv ? `Fans clear dust ${Math.round((1 + MINE_SERVICES.vent.clear[lv] / DUST.clear) * 100) / 100}× as fast · fresh air +${Math.round(MINE_SERVICES.vent.fresh * lv * 100)}% machine speed` : 'No fans yet — the dust only settles slowly';
+    if (kind === 'rail') return lv ? `${lv} cart${lv > 1 ? 's' : ''} on the ring · +${Math.round(MINE_SERVICES.rail.ore[lv] * 100)}% ore up the lift from every machine` : 'No railway yet — ore goes up the lift as it is';
     return lv ? `+${Math.round(MINE_SERVICES.light.shards * lv * 100)}% ore shards · ${lv} string${lv > 1 ? 's' : ''} of lamps` : 'Just the old lanterns';
   }
   function renderServices(onChange) {
@@ -200,7 +201,7 @@ export function create(ctx) {
     return el('div.bvms',
       el('div.bvms-dust', '🌫 Dust in the air', el('span.bar', el('i', { style: { width: `${Math.round(d * 100)}%` } })), `${Math.round(d * 100)}%`,
         machineSpeedMult() < 1 ? ` · machines ${Math.round((1 - machineSpeedMult()) * 100)}% slower` : ''),
-      card('vent'), card('light'));
+      card('vent'), card('light'), card('rail'));
   }
 
   return { update, buy, level, machineSpeedMult, shardMult, renderServices, get dust() { return M().dust || 0; }, debug: { setDust: (v) => { M().dust = v; } } };

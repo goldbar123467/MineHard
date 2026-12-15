@@ -792,6 +792,8 @@ export const MINE_SERVICES = {
     blurb: 'Wall fans pull the rock dust out of the cave — dusty air slows your machines. Fresh air even speeds them up a little.' },
   light: { name: 'Lighting', glyph: '💡', maxLevel: 5, costs: [250, 700, 1800, 4500, 10000], shards: 0.04, boost: 0.06,
     blurb: 'Strings of warm lamps across the cave. Miners see the seams better: more ore shards from every hit.' },
+  rail: { name: 'Ore Railway', glyph: '🛤', maxLevel: 3, costs: [1500, 4000, 9000], ore: [0, 0.06, 0.12, 0.18], unlockDepth: 2,
+    blurb: 'A ring of track round the rock: little carts collect the machines’ ore and tip it onto a conveyor up to the Mine Lift. Each level adds a cart.' },
 };
 /** Machines keep working while you're away (page closed or tab hidden): their output for the time away is credited
  *  at `efficiency` up to `capHours`; ore that doesn't fit in the Mine Lift is sold at `overflowRate` × base price. */
