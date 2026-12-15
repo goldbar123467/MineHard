@@ -19,6 +19,7 @@ export const LAYOUT = {
   shop: { x: -10.2, z: 8.6, facing: 2.27 },
   fuser: { x: 6.6, z: 10.6, facing: -2.585 },  // Card Fuser, between the spawn point and the forge
   workshop: { x: -6.6, z: 10.6, facing: 2.585 }, // Machine Workshop bench, between the spawn point and the Sell Counter
+  pond: { x: -12.8, z: 0, facing: Math.PI / 2 },    // Glimmer Pond (src/world/fishing.js): west wall, opposite the Ore Lift; the jetty faces the rock
   pads: [                  // machine pads around the rock, radius ~7.2 from its axis
     { x: 5.5, z: 4.65 },
     { x: 5.5, z: -4.65 },
@@ -37,6 +38,19 @@ export const LAYOUT = {
 /** Biscuit, the mine cat (src/world/cat.js): walks a ring of radius `ring` m around the rock at `speed` m/s; a pet
  *  after the cooldown starts a purr that adds `shardMult` to ore shards for `duration` s. */
 /** Biscuit's wardrobe (Sell Counter → Decor): tiny Blender hats that sit on her head. */
+/** Glimmer Pond (src/world/fishing.js): what bites. weight = how often (lanternjaw bites more at night), value = gold
+ *  at layer 1 (×(1 + 0.25 per layer dug)), size = cm range (bigger pays more), pull = how hard it fights (0..1),
+ *  dash = how often it bolts. Model: cave_fish.glb (joint = id). */
+export const FISH = {
+  glowfin:    { name: 'Glowfin Minnow', rarity: 'common',    weight: 38, value: 30,  size: [9, 15],  pull: 0.25, dash: 0.05, color: '#7ff4ff', blurb: 'Its fins glow so it can find its friends.' },
+  pebble:     { name: 'Pebble Carp',    rarity: 'common',    weight: 28, value: 55,  size: [24, 42], pull: 0.45, dash: 0.12, color: '#b9ab96', blurb: 'Eats pebbles. Nobody knows why.' },
+  boot:       { name: 'Old Boot',       rarity: 'junk',      weight: 10, value: 6,   size: [26, 31], pull: 0.12, dash: 0.0,  color: '#9a7a5a', blurb: 'Somebody\'s been looking for this.' },
+  lanternjaw: { name: 'Lanternjaw',     rarity: 'rare',      weight: 9,  value: 160, size: [18, 34], pull: 0.7,  dash: 0.3,  color: '#ffd25a', blurb: 'Lures little fish with its lamp. Lured you too.', night: 2.2 },
+  crystal:    { name: 'Crystal Trout',  rarity: 'rare',      weight: 8,  value: 210, size: [28, 46], pull: 0.65, dash: 0.25, color: '#d8a8ff', blurb: 'Grows gems in its scales, slowly.' },
+  koi:        { name: 'Golden Koi',     rarity: 'epic',      weight: 2.5, value: 750, size: [36, 58], pull: 0.9,  dash: 0.4,  color: '#ffc23a', blurb: 'The old miners say it brings a rich seam.' },
+};
+export const FISH_ORDER = ['glowfin', 'pebble', 'boot', 'lanternjaw', 'crystal', 'koi'];
+
 /** Undertown townsfolk (src/world/townsfolk.js). Mabel sells warm buns (Well Fed: more swing damage for a while);
  *  the mine kids share a lucky pebble now and then when you join their game of tag. */
 export const TOWNSFOLK = {

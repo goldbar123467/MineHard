@@ -5,6 +5,7 @@ export const VERSION = 'v0.4 · Master Mechanic';
 /** The title's "What's New" page: [section, [[key-or-glyph, title, line]]] */
 export const WHATS_NEW = [
   ['Take it with you', [
+    ['🎣', 'Glimmer Pond', 'A glowing fishing hole by the west wall: cast, wait for the plunge, reel carefully. Six catches to collect.'],
     ['💾', 'Save File', 'Download your vault, email it to yourself or copy a save code — then load it on another computer (school Chromebooks too).'],
     ['☺', 'Undertown townsfolk', 'Mabel the baker sells warm buns, Old Tobias lights the lamps, and two kids play tag round the fountain.'],
     ['✦', 'Pickaxe charms', 'Five little trinkets that swing under your pick head, each with a small perk. Workshop → Your Pickaxe.'],

@@ -87,7 +87,7 @@ const TUNE = {
 };
 
 // Squeeze clip-space depth into the front of the range so the viewmodel draws over the world.
-function depthHack(material) {
+export function depthHack(material) {
   if (material.userData.bvViewmodel) return;
   material.userData.bvViewmodel = true;
   const prev = material.onBeforeCompile;
@@ -493,6 +493,7 @@ export function create(ctx) {
   function swing() {
     const zz = ctx.zones?.current ?? 'mine';
     if (zz !== 'mine' && zz !== 'arena') return false; // no swinging in the factory / market
+    if (ctx.fishing?.active?.()) return false;          // the rod is out at Glimmer Pond
     if (cooldown > 0) return false;
     stopInspect();
     idleT = 0;
@@ -763,7 +764,7 @@ export function create(ctx) {
 
     // ---- holster while a panel/overlay is up (or while swapping what's in the hand), draw on start
     // holstered while a panel is up, while swapping, while sitting on a bench, and in photo mode
-    const wantDraw = started && !ctx.ui.isPanelOpen?.() && !pendingKey && !ctx.player?.seated?.() && !ctx.photo?.active?.() ? 0 : 1;
+    const wantDraw = started && !ctx.ui.isPanelOpen?.() && !pendingKey && !ctx.player?.seated?.() && !ctx.photo?.active?.() && !ctx.fishing?.active?.() ? 0 : 1;
     draw += (wantDraw - draw) * damp(wantDraw ? (pendingKey ? 14 : 9) : 7, dt);
     if (pendingKey && draw > 0.9) applyHeld(pendingKey);
 

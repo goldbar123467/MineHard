@@ -225,6 +225,48 @@ export function create(ctx) {
       tone(tt, 0.08, { type: 'triangle', f: f * 2.1, f2: f * 1.8, gain: 0.014, a: 0.01, dest: c });
     }
   };
+  // Glimmer Pond: the cast (rod whoosh + line zipping off the reel), the bobber's plop, nibbles, the bite's splash,
+  // the reel's ratchet, a snapped line, and a landed fish (splash + a happy little chime)
+  S.cast = () => {
+    const t = ac.currentTime;
+    const c = chan({ gain: 0.7, pan: 0.15, rev: 0.06 });
+    noise(t + 0.18, 0.28, { gain: 0.14, a: 0.05, filters: [{ type: 'bandpass', f: 600, f2: 2400, q: 1.4 }], dest: c });
+    noise(t + 0.3, 0.55, { gain: 0.05, a: 0.02, filters: [{ type: 'bandpass', f: 3800, f2: 2600, q: 6 }], dest: c });
+  };
+  S.plop = ({ pos } = {}) => {
+    const t = ac.currentTime, sp = spatial(pos, 0.12);
+    const c = chan({ gain: 0.8 * sp.gain, pan: sp.pan, rev: 0.25 });
+    tone(t, 0.12, { type: 'sine', f: 260, f2: 820, gain: 0.12, a: 0.002, dest: c });
+    noise(t, 0.18, { gain: 0.08, filters: [{ type: 'bandpass', f: 1400, q: 1.2 }], dest: c });
+  };
+  S.nibble = ({ pos } = {}) => {
+    const t = ac.currentTime, sp = spatial(pos, 0.12);
+    const c = chan({ gain: 0.5 * sp.gain, pan: sp.pan, rev: 0.2 });
+    tone(t, 0.06, { type: 'sine', f: 420, f2: 900, gain: 0.05, a: 0.002, dest: c });
+  };
+  S.bite = ({ pos } = {}) => {
+    const t = ac.currentTime, sp = spatial(pos, 0.1);
+    const c = chan({ gain: 1.0 * sp.gain, pan: sp.pan, rev: 0.3 });
+    tone(t, 0.16, { type: 'sine', f: 180, f2: 640, gain: 0.18, a: 0.002, dest: c });
+    noise(t, 0.4, { gain: 0.16, a: 0.005, filters: [{ type: 'bandpass', f: 1100, f2: 500, q: 0.9 }], dest: c });
+  };
+  S.reelTick = () => {
+    const t = ac.currentTime;
+    const c = chan({ gain: 0.35, pan: 0.2, rev: 0.02 });
+    noise(t, 0.018, { gain: 0.12, filters: [{ type: 'bandpass', f: 3200 * rand(0.92, 1.08), q: 3 }], dest: c });
+  };
+  S.snap = () => {
+    const t = ac.currentTime;
+    const c = chan({ gain: 0.8, pan: 0.1, rev: 0.15 });
+    tone(t, 0.35, { type: 'triangle', f: 1300, f2: 300, gain: 0.08, a: 0.001, dest: c });
+    noise(t, 0.05, { gain: 0.2, filters: [{ type: 'highpass', f: 2500 }], dest: c });
+  };
+  S.catchFish = () => {
+    const t = ac.currentTime;
+    const c = chan({ gain: 0.8, pan: 0, rev: 0.25 });
+    noise(t, 0.5, { gain: 0.14, a: 0.005, filters: [{ type: 'bandpass', f: 900, f2: 400, q: 0.8 }], dest: c });
+    [784, 988, 1175].forEach((f, i) => bell(t + 0.12 + i * 0.09, f, { ratios: [1, 2.0], gains: [1, 0.3], decay: 0.6, gain: 0.05, dest: c }));
+  };
   // Blast Rig: a deep thump + rumbling crack + falling grit (smaller for the Chain Charge echo)
   S.boom = ({ pos, small = false } = {}) => {
     const t = ac.currentTime, sp = spatial(pos, 0.07), k = small ? 0.55 : 1;

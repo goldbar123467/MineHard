@@ -99,6 +99,8 @@ SPEC = {
     'townsfolk_kid':    dict(pivot='floor', box=((-0.31, 0.0, -0.25), (0.29, 1.18, 0.26))),
     'pickaxe_charms':   dict(pivot='top', box=((-0.02, -0.068, -0.014), (0.02, 0.003, 0.014))),
     'cave_fish':        dict(pivot='center', box=((-0.12, -0.12, -0.26), (0.12, 0.2, 0.22))),
+    'fishing_rod':      dict(pivot='grip', box=((-0.05, -0.44, -0.11), (0.03, 1.23, 0.04))),
+    'fishing_pond':     dict(pivot='floor', box=((-2.55, -0.05, -1.85), (2.55, 1.5, 2.42))),
     # ---- rails: one 2 m grid cell each, floor origin at the CELL CENTER, track gauge 1.0 m, rail tops at y ≈ 0.12
     #   straight: runs along Z (enters at z=-1, leaves at z=+1) · curve: quarter arc from the +Z edge midpoint (0,+1)
     #   to the +X edge midpoint (+1,0), centred on the cell corner (+1,+1), radius 1 · tee: straight along Z plus a
@@ -141,7 +143,7 @@ SPEC = {
 
 ORDER = list(SPEC.keys())
 TRI_BUDGET = 5000   # buildings may use up to 9000
-STATIONS = ('workshop_bench', 'grand_tumbler', 'ore_elevator', 'holiday_tree')   # walk-up stations with a 512² bake
+STATIONS = ('workshop_bench', 'grand_tumbler', 'ore_elevator', 'holiday_tree', 'fishing_pond')   # walk-up stations with a 512² bake
 MACHINE_BASES = ('piston_base', 'drill_base', 'laser_base', 'crusher_base', 'sifter_base', 'resonator_base', 'blaster_base', 'magnet_base')   # hero assets: ~4 hidden level groups each
 
 

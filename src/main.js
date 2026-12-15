@@ -63,6 +63,7 @@ import { create as createDecor } from './world/decor.js';
 import { create as createOreRail } from './world/oreRail.js';
 import { create as createTownsfolk } from './world/townsfolk.js';
 import { create as createSaveTransfer } from './ui/saveTransfer.js';
+import { create as createFishing } from './world/fishing.js';
 import { create as createMachines } from './economy/machines.js';
 
 const params = new URLSearchParams(location.search);
@@ -250,6 +251,7 @@ const MODULES = [
   ['holiday', createHoliday],
   ['decor', createDecor],
   ['oreRail', createOreRail],
+  ['fishing', createFishing],
   ['rooms', createRooms],
   ['arena', createArena],
   ['gems', createGems],
@@ -283,7 +285,7 @@ for (const [name] of MODULES) {
 }
 
 // update order matters a little: input → combat → machines → visuals → HUD
-const ORDER = ['player', 'pickaxe', 'interact', 'combat', 'machines', 'rock', 'chest', 'world', 'mineAir', 'cat', 'oreLift', 'critters', 'seam', 'holiday', 'decor', 'oreRail', 'machineModels', 'fx', 'floaters', 'audio', 'cards', 'forge', 'fuser', 'workshop', 'shop', 'drops', 'rooms', 'arena', 'gems', 'gear', 'undertown', 'townsfolk', 'business', 'rails', 'gacha', 'logistics', 'hud', 'objectives', 'journal', 'tutorial', 'title', 'ui', 'photo'];
+const ORDER = ['player', 'pickaxe', 'interact', 'combat', 'machines', 'rock', 'chest', 'world', 'mineAir', 'cat', 'oreLift', 'critters', 'seam', 'holiday', 'decor', 'oreRail', 'fishing', 'machineModels', 'fx', 'floaters', 'audio', 'cards', 'forge', 'fuser', 'workshop', 'shop', 'drops', 'rooms', 'arena', 'gems', 'gear', 'undertown', 'townsfolk', 'business', 'rails', 'gacha', 'logistics', 'hud', 'objectives', 'journal', 'tutorial', 'title', 'ui', 'photo'];
 for (const name of ORDER) {
   const m = ctx[name];
   if (m && typeof m.update === 'function') updaters.push([name, m]);

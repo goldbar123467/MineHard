@@ -55,6 +55,10 @@ const ENTRIES = [
   { id: 'bun_1', ch: 'town', name: 'Fresh from the oven', text: 'Buy a warm bun from Mabel the baker in Undertown.', need: 1, read: (c) => J(c).counts.buns, reward: { gold: 150 } },
   { id: 'pebble_3', ch: 'town', name: 'You\u2019re it!', text: 'Play tag with the Undertown kids and get 3 lucky pebbles.', need: 3, read: (c) => J(c).counts.pebbles, reward: { gem: 'rare' } },
   { id: 'charm_1', ch: 'cozy', name: 'Lucky charm', text: 'Tie a charm onto your pickaxe (Machine Workshop → Your Pickaxe).', need: 1, read: (c) => J(c).counts.charms, reward: { gold: 250 } },
+  { id: 'fish_1', ch: 'cozy', name: 'Gone fishing', text: 'Catch something at Glimmer Pond (west wall of the mine).', need: 1, read: (c) => c.state.fishing?.total || 0, reward: { gold: 150 } },
+  { id: 'fish_25', ch: 'cozy', name: 'Angler', text: 'Land 25 catches at Glimmer Pond.', need: 25, read: (c) => c.state.fishing?.total || 0, reward: { gem: 'rare' } },
+  { id: 'fish_all', ch: 'cozy', name: 'Full creel', text: 'Catch every kind of fish in the pond (yes, the boot counts).', need: 6, read: (c) => Object.keys(c.state.fishing?.caught || {}).length, reward: { gem: 'epic' } },
+  { id: 'fish_koi', ch: 'cozy', name: 'Golden scales', text: 'Land a Golden Koi.', need: 1, read: (c) => c.state.fishing?.caught?.koi || 0, reward: { gold: 1200 } },
   { id: 'away_1', ch: 'cozy', name: 'Nice to be back', text: 'Come back to what your machines earned while you were away.', need: 1, read: (c) => c.state.idle?.reports || 0, reward: { gold: 200 } },
 ];
 const BY_ID = Object.fromEntries(ENTRIES.map((e) => [e.id, e]));
@@ -109,6 +113,7 @@ export function create(ctx) {
   events.on('townsfolk:pebble', () => bump('pebbles'));
   events.on('charm:bought', () => bump('charms'));
   events.on('decor:bought', () => check());
+  events.on('fishing:caught', () => check());
   events.on('cat:wardrobe', () => check());
   events.on('services:bought', () => check());
   events.on('contract:completed', () => bump('contracts'));
