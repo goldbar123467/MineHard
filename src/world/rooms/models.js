@@ -5,6 +5,7 @@
 // OWNER: rooms agent.
 
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { merge } from '../props.js';
 import { M } from '../mats.js';
 import { rng, softSprite } from '../tex.js';
@@ -495,6 +496,45 @@ export function makeLightString(a, b, { sag = 0.6, count = 14, color = '#ffcf7a'
 }
 
 /** Rug on the floor (w × d), patterned. */
+/** A Blender prop's many little glowing gems (one primitive per Emissive_<gem> material) → ONE unlit, vertex-coloured
+ *  mesh per parent node: 7 draw calls become 1. Colour = the material's glow (emissive × intensity, a little base). */
+const GEM_GLOW = /^Emissive_(Ruby|Sapphire|Emerald|Amethyst|Amber|Aqua|Topaz|Gem)/;
+let gemGlowMat = null;
+export function mergeGemGlow(root) {
+  root.updateMatrixWorld(true);
+  const byParent = new Map();
+  root.traverse((o) => {
+    if (!o.isMesh || Array.isArray(o.material) || !GEM_GLOW.test(o.material?.name || '') || o.userData.noBatch) return;
+    if (!byParent.has(o.parent)) byParent.set(o.parent, []);
+    byParent.get(o.parent).push(o);
+  });
+  gemGlowMat ||= new THREE.MeshBasicMaterial({ name: 'GemGlowMerged', vertexColors: true, toneMapped: false });
+  const inv = new THREE.Matrix4(), m4 = new THREE.Matrix4(), c = new THREE.Color();
+  for (const [parent, list] of byParent) {
+    if (list.length < 2) continue;
+    inv.copy(parent.matrixWorld).invert();
+    const geos = [];
+    for (const o of list) {
+      const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone());
+      for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+      g.applyMatrix4(m4.multiplyMatrices(inv, o.matrixWorld));
+      const mat = o.material;
+      c.copy(mat.emissive || mat.color).multiplyScalar(Math.min(2.4, 0.6 + (mat.emissiveIntensity ?? 1))).add(mat.color.clone().multiplyScalar(0.25));
+      const n = g.attributes.position.count, col = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      geos.push(g);
+      o.removeFromParent();
+    }
+    const merged = mergeGeometries(geos, false);
+    geos.forEach((g) => g.dispose());
+    if (!merged) continue;
+    const mesh = new THREE.Mesh(merged, gemGlowMat);
+    mesh.name = 'gem_glow';
+    parent.add(mesh);
+  }
+}
+
 export function makeRug(w = 3, d = 4.5, palette) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mc(`rug-${palette}`, () => new THREE.MeshStandardMaterial({ name: 'Rug', map: rugTexture(palette), roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 })));
   m.rotation.x = -Math.PI / 2; m.receiveShadow = true; m.name = 'rug'; m.userData.y = 0.03;

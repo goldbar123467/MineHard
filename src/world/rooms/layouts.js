@@ -11,7 +11,7 @@ import { rng, softSprite } from '../tex.js';
 import {
   T, mesh, lumpGeo, gemMat, GEM_COLORS, makeBrazier, makeSpawnHole, makeArenaPillar, makeBarricade, makeWorkbench,
   makeGemCrate, makeLampHood, makeConveyor, makePipeRun, makeBoiler, makeMarketStall, makeGemDisplay, makeBunting,
-  makeLightString, makeRug, makeDrape, makeBanner, makeChain, makeBones, burrowMat,
+  makeLightString, makeRug, makeDrape, makeBanner, makeChain, makeBones, burrowMat, mergeGemGlow,
 } from './models.js';
 import { bayNumberTexture } from './textures.js';
 import { merge } from '../props.js';
@@ -243,6 +243,47 @@ export function buildFactory(ctx, Z, group, live, anim, bays) {
     for (let i = 0; i < 6; i++) jars.push([new THREE.CylinderGeometry(0.07, 0.08, 0.2, 8), T(0, 1.83 + (i % 2) * 0.6, -0.9 + i * 0.36 + r() * 0.05)]);
     const jm = mesh(merge(jars), M.brass(), false); jm.position.copy(W(-10.3, 0, 0.7)); group.add(jm);
   }
+
+  // ---- centrepiece: the Grand Tumbler (Blender, baked) in the empty front-left of the hall; its drum and the steam
+  // engine's flywheel turn (anim.wheels). Procedural stand-in: a drum on two trestles.
+  {
+    const g = new THREE.Group(); g.name = 'grand_tumbler';
+    const drum = new THREE.Group(); drum.name = 'drum'; drum.position.set(0, 1.35, 0);
+    const barrel = mesh(new THREE.CylinderGeometry(0.64, 0.64, 1.6, 8), M.darkWood(), true); barrel.rotation.z = Math.PI / 2; drum.add(barrel);
+    for (const x of [-0.55, 0, 0.55]) { const h = mesh(new THREE.CylinderGeometry(0.665, 0.665, 0.07, 8), M.brass(), false); h.rotation.z = Math.PI / 2; h.position.x = x; drum.add(h); }
+    const fly = new THREE.Group(); fly.name = 'flywheel'; fly.position.set(1.62, 0.62, 0.5);
+    const rim = mesh(new THREE.TorusGeometry(0.34, 0.035, 5, 20), M.darkIron(), false); rim.rotation.y = Math.PI / 2; fly.add(rim);
+    const legs = mesh(merge([[new THREE.BoxGeometry(0.12, 1.3, 1.2), T(-1, 0.65, 0)], [new THREE.BoxGeometry(0.12, 1.3, 1.2), T(1, 0.65, 0)]]), M.darkIron(), true);
+    g.add(drum, fly, legs);
+    const TX = -4.4, TZ = 1.3, TRY = 0.42;
+    place(g, TX, TZ, TRY);
+    // the frame, engine and trough join the room's static batch; only the drum and the flywheel stay their own meshes
+    const bind = () => {
+      const d = g.getObjectByName('drum'), f = g.getObjectByName('flywheel');
+      for (const o of [d, f]) o?.traverse((m) => { m.userData.noBatch = true; });
+      mergeGemGlow(g);
+      anim.wheels = (anim.wheels || []).filter((w) => w.root !== g);
+      if (d) anim.wheels.push({ root: g, obj: d, axis: 'x', speed: 0.55 });
+      if (f) anim.wheels.push({ root: g, obj: f, axis: 'x', speed: 2.9 });
+    };
+    bind();
+    swap('grand_tumbler', g, bind);
+    // colliders along its footprint (local x −1.25..2.1) and the trough in front
+    for (const [lx, lz, r] of [[-0.75, 0, 0.75], [0.45, 0, 0.75], [1.62, 0.05, 0.62], [0, 1.0, 0.5], [-0.6, 1.0, 0.45], [0.6, 1.0, 0.45]]) {
+      const c = Math.cos(TRY), s = Math.sin(TRY);
+      collide(TX + lx * c + lz * s, TZ - lx * s + lz * c, r);
+    }
+    keepClear.push({ x: TX + 0.4, z: TZ + 0.2, r: 2.4 });
+    K.glowSprite(W(TX + 0.15, 0.55, TZ + 1.0), '#ffd0a0', 1.4, 0.28);
+    K.glowSprite(W(TX + 1.55 * Math.cos(TRY) - 0.05, 0.4, TZ - 1.55 * Math.sin(TRY) - 0.05), '#ff6a20', 0.9, 0.35);
+  }
+  // ---- two gem display cases on the right, a long runner rug from the entrance down to the bays
+  [[6.6, 2.4, -Math.PI / 2 - 0.35], [6.9, -0.4, -Math.PI / 2 + 0.1]].forEach(([x, z, ry], i) => {
+    if (i && !K.keep(5)) return;
+    const d = makeGemDisplay(i + 7); place(d, x, z, ry); swap('gem_display', d);
+    collide(x, z, 0.62); keepClear.push({ x, z, r: 1.1 });
+  });
+  place(makeRug(1.6, 8.6, ['#5a2a1a', '#d9a441', '#2f4a3a', '#e8d6b0']), 0, 0.9, 0);
 
   const C = (x, y, z) => W(x, y, z);
   return {
