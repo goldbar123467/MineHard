@@ -1,7 +1,36 @@
 // BEDROCK VAULT — title screen content: save summary, tips, Undertown Gazette news lines, small inline icons.
 // OWNER: title agent. Everything reads ctx.state / ctx.data defensively (other modules may not exist yet).
 
-export const VERSION = 'v0.3 · Undertown';
+export const VERSION = 'v0.4 · Master Mechanic';
+/** The title's "What's New" page: [section, [[key-or-glyph, title, line]]] */
+export const WHATS_NEW = [
+  ['Machines', [
+    ['⊍', 'Lodestone Crane', 'A slewing electromagnet crane: every machine sends more ore up the lift.'],
+    ['✸', 'Blast Rig', 'A cart of dynamite with a plunger detonator — one huge BOOM every few seconds.'],
+    ['⚒', 'Rock Crusher · Gem Sifter · Sonic Resonator', 'Triple ore, raw gems from the rubble, a hum that boosts the others.'],
+    ['K', 'Machine Workshop', 'Gem-paid skill trees for every machine — and for your pickaxe. Golden masteries.'],
+    ['M', 'Machine Fleet', 'Every pad at a glance, name your machines, upgrade all at once.'],
+    ['⬡', 'Build sites', 'Four more pads around the rock (8 in all) as you dig deeper.'],
+    ['🔧', 'Percussive maintenance', 'Whack a working machine with your pickaxe: +50% speed for a while.'],
+    ['⏱', 'Earnings while away', 'Machines keep working (at half speed) while you’re gone — up to 8 hours.'],
+  ]],
+  ['The mine', [
+    ['F', 'Auto-swing', 'Keeps swinging while you aim at the rock — no need to hold the mouse.'],
+    ['V', 'Inspect your pickaxe', 'Five new forged pickaxes, rebuilt in Blender. Turn them over and admire them.'],
+    ['✦', 'Rich seams', 'A glowing gold crack opens on the rock now and then — hit it fast.'],
+    ['🐈', 'Biscuit, the mine cat', 'Naps by the Forge. Pet her for a purr and +10% shards.'],
+    ['⇡', 'Mine Lift elevator', 'Watch your machines’ ore ride up in buckets.'],
+    ['🌀', 'Mine Services', 'Ventilation fans clear the dust; festoon lights find more shards.'],
+    ['✧', 'Cave life', 'Glowworm colonies on the ceiling, bats, and a winter tree with a daily gift.'],
+  ]],
+  ['Everything else', [
+    ['L', 'Mining Journal', '26 milestones that each pay a little reward.'],
+    ['P', 'Photo mode', 'Hide the HUD and your pickaxe for screenshots.'],
+    ['☀', 'Undertown’s day', 'Dawn, noon, golden hour, dusk and a lamp-lit night shift.'],
+    ['⚙', 'Polishing Works', 'A grand gem tumbler, a runner rug and displays.'],
+    ['📖', 'Chapter 6', 'Foreman Larry’s Master Mechanic chapter walks you through it all.'],
+  ]],
+];
 
 export const TIPS = [
   'Polished gems sell for about 3.5× more than raw ones.',

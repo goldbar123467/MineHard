@@ -161,6 +161,14 @@ html.bv-title-on #bv-fps { top: 10px; }
 .bvt-note { padding: 0 10px 6px; font-size: 12px; color: var(--bv-muted); }
 .bvt-hint { margin: 10px 2px 0; font-size: 12px; color: var(--bv-muted); }
 .bvt-credits { font-size: 14px; line-height: 1.5; color: var(--bv-text); max-height: calc(300px); overflow: auto; }
+.bvt-news-card { font-size: 13px; line-height: 1.4; color: var(--bv-text); max-height: max(220px, calc(100vh - 420px)); overflow: auto; padding-right: 6px; }
+.bvt-news-card h4 { margin: 10px 0 6px; font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: #ffd27a; }
+.bvt-news-card h4:first-child { margin-top: 0; }
+.bvt-nl { display: flex; flex-direction: column; gap: 7px; }
+.bvt-ni { display: grid; grid-template-columns: 30px 1fr; gap: 10px; align-items: start; }
+.bvt-ni .k { display: inline-flex; align-items: center; justify-content: center; height: 24px; min-width: 24px; border-radius: 6px;
+  background: rgba(255,210,122,0.12); border: 1px solid rgba(255,210,122,0.35); color: #ffe2a8; font-weight: 800; font-size: 12px; }
+.bvt-ni b { display: block; font-size: 13.5px; } .bvt-ni span { color: var(--bv-muted); font-size: 12.5px; }
 .bvt-credits p { margin: 0 0 8px; }
 .bvt-credits .lead { font: italic 16px/1.4 var(--serif); color: #e9d6b8; }
 .bvt-credits ul { margin: 0 0 10px; padding-left: 18px; }

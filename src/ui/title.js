@@ -21,7 +21,7 @@ import { TITLE_CSS } from './title/style.js';
 import { drawLogo } from './title/logo.js';
 import { createTitleCamera } from './title/camera.js';
 import { createMotes } from './title/motes.js';
-import { TIPS, VERSION, ICONS, saveSummary, newsLines, hasProgress, fmtTime } from './title/content.js';
+import { TIPS, VERSION, ICONS, WHATS_NEW, saveSummary, newsLines, hasProgress, fmtTime } from './title/content.js';
 
 const AUTOSTART_KEY = 'bv-title-autostart';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -210,6 +210,7 @@ export function create(ctx) {
     const list = el('div.bvt-list');
     if (hasSave) list.append(menuItem('main', { test: 'title-new', ic: 'spark', label: 'New Game', sub: 'Start a fresh vault', act: () => { blip(); renderConfirm(); openPage('confirm', 0); } }));
     list.append(
+      menuItem('main', { test: 'title-news', ic: 'spark', label: 'What’s New', sub: VERSION, act: () => { blip(); renderNews(); openPage('news', 0); } }),
       menuItem('main', { test: 'title-guide', ic: 'book', label: 'How to Play', sub: 'The full guide · H', act: openGuide }),
       menuItem('main', { test: 'title-settings', ic: 'gear', label: 'Settings', sub: 'Graphics · sound · mouse', act: () => { blip(); renderSettings(); openPage('settings', 0); } }),
       menuItem('main', { test: 'title-credits', ic: 'heart', label: 'Credits', sub: 'Who made the vault', act: () => { blip(); renderCredits(); openPage('credits', 0); } }),
@@ -266,6 +267,18 @@ export function create(ctx) {
   }
 
   // credits ----------------------------------------------------------
+  function renderNews() {
+    const p = page('news');
+    p.el.append(
+      el('div.bvt-head', el('h3', 'What’s New')),
+      el('div.bvt-card.bvt-news-card',
+        ...WHATS_NEW.flatMap(([sec, items]) => [
+          el('h4', sec),
+          el('div.bvt-nl', ...items.map(([k, t, line]) => el('div.bvt-ni', el('span.k', k), el('div', el('b', t), el('span', line))))),
+        ])),
+      backItem('news'));
+  }
+
   function renderCredits() {
     const p = page('credits');
     p.el.append(
