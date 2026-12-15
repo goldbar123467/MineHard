@@ -129,3 +129,43 @@ function deinterleave(attr) {
   for (let i = 0; i < attr.count; i++) for (let k = 0; k < attr.itemSize; k++) out[i * attr.itemSize + k] = attr.getComponent(i, k);
   return new THREE.BufferAttribute(out, attr.itemSize, attr.normalized);
 }
+
+/**
+ * Shadow proxy: every merged static batch under `target` that casts shadows is folded into ONE position-only mesh that
+ * only matters in the shadow pass (in the main pass its material writes nothing and fails the depth test at once, so it
+ * costs one cheap draw), and the batches themselves stop casting. A cave's 50–60 per-material shadow draws → 1.
+ * Call after batchStatic(); only when the tier renders shadows.
+ */
+export function buildShadowProxy(target, { name = 'shadow-proxy' } = {}) {
+  const src = [];
+  for (const grp of target.children) {
+    if (grp.name !== 'static-batch') continue;
+    for (const o of grp.children) if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && o.visible && (o.userData.castBase ?? o.castShadow)) src.push(o);
+  }
+  if (src.length < 2) return null;
+  target.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(target.matrixWorld).invert();
+  const M = new THREE.Matrix4();
+  const geos = [];
+  for (const o of src) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', o.geometry.attributes.position.clone());
+    if (o.geometry.index) g.setIndex(o.geometry.index.clone());
+    g.applyMatrix4(M.multiplyMatrices(inv, o.matrixWorld));
+    geos.push(g.index ? g : g);
+    o.castShadow = false;
+    o.userData.castBase = false;          // src/world/shadowZones.js must not turn it back on
+  }
+  const anyIndexed = geos.some((g) => g.index);
+  const parts = anyIndexed ? geos.map((g) => (g.index ? g : (() => { const n = g.attributes.position.count; const idx = new Uint32Array(n); for (let i = 0; i < n; i++) idx[i] = i; g.setIndex(new THREE.BufferAttribute(idx, 1)); return g; })())) : geos;
+  const merged = mergeGeometries(parts, false);
+  parts.forEach((g) => g.dispose());
+  if (!merged) return null;
+  merged.computeBoundingSphere();
+  const mat = new THREE.MeshBasicMaterial({ name: 'ShadowProxy', colorWrite: false, depthWrite: false, depthFunc: THREE.NeverDepth });
+  const mesh = new THREE.Mesh(merged, mat);
+  mesh.name = name; mesh.castShadow = true; mesh.receiveShadow = false;
+  mesh.userData.noBatch = true; mesh.userData.castBase = true;
+  target.add(mesh);
+  return mesh;
+}

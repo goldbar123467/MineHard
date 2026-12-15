@@ -22,7 +22,7 @@ import { wallRadiusAt, floorY, ceilingAt } from './terrain.js';
 import { buildStations } from './stations.js';
 import { buildAmbient } from './ambient.js';
 import { createPost } from './post.js';
-import { batchStatic } from './batch.js';
+import { batchStatic, buildShadowProxy } from './batch.js';
 import { createSimplifier } from './simplify.js';
 import { focusRingMaterial } from './shaders.js';
 import { createShadowZones } from './shadowZones.js';
@@ -298,6 +298,7 @@ export function create(ctx) {
       // build-site pads toggle between the site and the real pad, so they stay out of the merge
       const sites = stations.pads.filter((p) => p.buildSite).flatMap((p) => [p.holder, p.site]);
       batchStats = batchStatic([...batchRoots, ...extra], root, { exclude: [...(swing ? props.lanterns.map((l) => l.group) : []), ...sites], bakeColors: !!ctx.quality?.tier?.lambert });
+      if (Q.shadows !== false) buildShadowProxy(root);   // the static batch casts as one mesh (shadow pass: ~56 draws → 1)
       if (ctx.params?.has?.('bvprof')) console.log('[cavern] static batch', batchStats);
     } catch (err) { console.warn('[cavern] static batching skipped', err); }
   }).then(() => ctx.rooms?.batched);

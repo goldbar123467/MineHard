@@ -27,7 +27,7 @@ import { buildRoomShell, roomMaterials } from './rooms/shell.js';
 import { buildDeep, buildFactory, buildMarket, ROOM_STYLE } from './rooms/layouts.js';
 import { makeLantern, makeCrate } from './props.js';
 import { M } from './mats.js';
-import { batchStatic } from './batch.js';
+import { batchStatic, buildShadowProxy } from './batch.js';
 import { flameMaterial } from './shaders.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createSimplifier } from './simplify.js';
@@ -271,6 +271,7 @@ export function create(ctx) {
       try {
         const vis = g.visible; g.visible = true;
         batchStats[id] = batchStatic([...g.children], g, { bakeColors: !!ctx.quality?.tier?.lambert });
+        if (ctx.quality?.tier?.shadows !== false) buildShadowProxy(g);
         g.visible = vis;
       } catch (err) { console.warn(`[rooms] batching ${id} skipped`, err); }
     }

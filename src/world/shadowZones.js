@@ -7,7 +7,8 @@
 // and only the current zone's meshes keep casting. Rescanned on every zone change and every ~1.5 s (new machines,
 // carts that roll between zones). Flipping castShadow changes no shader program, so it costs nothing to toggle.
 //   Also: casters smaller than ~12 cm (bolts, rivets, tiny trims) stop casting — at the shadow map's texel size
-//   their shadows are sub-pixel noise, but each one is a draw call in the shadow pass.
+//   their shadows are sub-pixel noise, but each one is a draw call in the shadow pass. Glowing parts (Emissive_* /
+//   additive / merged gem glows) don't cast either: a lamp, a jar of gems or a blueprint node throws light, not shade.
 import * as THREE from 'three';
 import { ZONES } from '../core/data.js';
 
@@ -23,13 +24,18 @@ export function zoneAt(x, z, pad = 14) {
 
 const sph = new THREE.Sphere();
 const MIN_RADIUS = 0.12;
+function glowOnly(o) {
+  const m = o.material;
+  if (!m || Array.isArray(m)) return false;
+  return /^Emissive_|^GemGlowMerged$/.test(m.name || '') || m.blending === THREE.AdditiveBlending || (o.name || '').endsWith('_glow');
+}
 
 export function createShadowZones(scene) {
   let zone = null, wait = 0, casting = 0;
   function visit(o) {
     if (!o.isMesh) return;                         // Mesh, InstancedMesh, SkinnedMesh
     const ud = o.userData;
-    if (ud.castBase === undefined) ud.castBase = !!o.castShadow;
+    if (ud.castBase === undefined) ud.castBase = !!o.castShadow && !glowOnly(o);
     if (!ud.castBase) return;
     let bs;
     if (o.isInstancedMesh) { if (!o.boundingSphere) o.computeBoundingSphere(); bs = o.boundingSphere; } else {

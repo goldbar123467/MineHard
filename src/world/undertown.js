@@ -26,7 +26,7 @@ import {
 import { buildTownTunnel, buildMineMouth } from './undertown/mouth.js';
 import { makeFrame, townMouthFrame } from './rooms/mouths.js';
 import { buildRoomShell, roomMaterials } from './rooms/shell.js';
-import { batchStatic } from './batch.js';
+import { batchStatic, buildShadowProxy } from './batch.js';
 import { createSimplifier } from './simplify.js';
 
 const Z = ZONES.undertown;
@@ -401,6 +401,7 @@ export function create(ctx) {
     try {
       const vis = statik.visible; statik.visible = true;
       const stats = batchStatic([...statik.children], statik, { bakeColors: lowTier });
+      if (Q.shadows !== false) buildShadowProxy(statik);
       statik.visible = vis;
       if (ctx.params?.has?.('bvprof')) console.log('[undertown] static batch', stats);
     } catch (err) { console.warn('[undertown] batching skipped', err); }
