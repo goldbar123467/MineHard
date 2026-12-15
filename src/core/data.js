@@ -345,13 +345,42 @@ export const MACHINES = {
     levels: [{ damage: 3, cycle: 0.12 }, { damage: 5, cycle: 0.11 }, { damage: 8, cycle: 0.1 }, { damage: 12, cycle: 0.095 }, { damage: 17, cycle: 0.09 }],
     upgradeCost: [350, 700, 2000, 4800],
   },
+  // ---- specialists: each does something besides raw damage (see machinePerk)
+  crusher: {
+    name: 'Rock Crusher', glyph: '⚒', cost: 900, unlockDepth: 2,
+    blurb: 'A cam-driven trip hammer. Slow, crushing blows — and every blow knocks loose triple ore for the Mine Lift.',
+    oreMult: 3,
+    levels: [{ damage: 60, cycle: 3.2 }, { damage: 90, cycle: 3.0 }, { damage: 135, cycle: 2.8 }, { damage: 190, cycle: 2.6 }, { damage: 260, cycle: 2.4 }],
+    upgradeCost: [700, 1500, 3200, 6800],
+  },
+  sifter: {
+    name: 'Gem Sifter', glyph: '◈', cost: 1400, unlockDepth: 4,
+    blurb: 'A shaking sieve table that sorts the rubble at the rock\'s foot. Barely dents the stone — but it finds raw gems.',
+    levels: [{ damage: 8, cycle: 2.5, gem: 0.06 }, { damage: 11, cycle: 2.4, gem: 0.08 }, { damage: 15, cycle: 2.3, gem: 0.1 }, { damage: 20, cycle: 2.2, gem: 0.13 }, { damage: 26, cycle: 2.0, gem: 0.16 }],
+    upgradeCost: [1100, 2400, 5000, 9500],
+  },
+  resonator: {
+    name: 'Sonic Resonator', glyph: '♒', cost: 2200, unlockDepth: 5,
+    blurb: 'A giant brass tuning fork. Its hum shakes the whole rock loose: every other machine hits harder while it sings.',
+    levels: [{ damage: 20, cycle: 1.6, aura: 0.1 }, { damage: 28, cycle: 1.5, aura: 0.14 }, { damage: 38, cycle: 1.4, aura: 0.18 }, { damage: 50, cycle: 1.3, aura: 0.23 }, { damage: 65, cycle: 1.2, aura: 0.3 }],
+    upgradeCost: [1800, 3600, 7000, 13000],
+  },
 };
-export const MACHINE_ORDER = ['piston', 'drill', 'laser'];
+export const MACHINE_ORDER = ['piston', 'drill', 'laser', 'crusher', 'sifter', 'resonator'];
+/** What a machine does besides damage at this level → short text or '' (shop / pad panel / HUD). */
+export function machinePerk(type, level = 1) {
+  const l = MACHINES[type]?.levels[Math.max(0, Math.min(MACHINES[type].levels.length, level) - 1)];
+  if (!l) return '';
+  if (type === 'crusher') return `Every blow knocks loose ×${MACHINES.crusher.oreMult} ore for the Mine Lift`;
+  if (type === 'sifter') return `${Math.round(l.gem * 100)}% chance per sift to find a raw gem`;
+  if (type === 'resonator') return `Hum: every other machine +${Math.round(l.aura * 100)}% damage`;
+  return '';
+}
 export const MAX_MACHINE_LEVEL = 5;   // levels 4–5 are a mid/late-game gold sink; their Blender parts (lv4/lv5) show up on the models
 
 export function machineStats(type, level) {
   const l = MACHINES[type].levels[level - 1];
-  return { damage: l.damage, cycle: l.cycle, dps: l.damage / l.cycle };
+  return { damage: l.damage, cycle: l.cycle, dps: l.damage / l.cycle, gem: l.gem || 0, aura: l.aura || 0 };
 }
 export function machineUpgradeCost(machine) {
   if (machine.level >= MAX_MACHINE_LEVEL) return null;

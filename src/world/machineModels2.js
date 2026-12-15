@@ -1,0 +1,283 @@
+// BEDROCK VAULT — the specialist auto-miners: Rock Crusher, Gem Sifter, Sonic Resonator. OWNER: lead.
+// Same contract as machineModels.js builders: build*(I, H) → { root, base, head, headName, baseName, lv2, lv3, setLevel,
+// update(dt, { progress, active, local, t }), strike() }. H = shared helpers handed over by machineModels.js (no
+// circular import). Each machine has a small procedural fallback (safe mode / before the GLB lands) and a rig that
+// takes over when the Blender GLB brings its named moving parts. Motion follows .claude/skills/bedrock-polish:
+// one master value per machine, springs / smoothDamp, phase-event effects, zero allocations per frame.
+//
+//   crusher_base (+ crusher_head): `flywheel` (X axis) · `cleats` (conveyor cleats, slide along BELT) · `pile`
+//     (ore heap in the rear bin, origin at its floor) · lv2..lv5;  head: `roll_l` / `roll_r` (Y axis, spiked rollers)
+//   sifter_base (+ sifter_head): `sieve` (shakes along X) · `cam` (eccentric wheel, Z axis) · lv2..lv5;  head = rake
+//   resonator_base (no head): `striker` (hinge, X axis) · `tine_l` / `tine_r` (fork tines, Z axis at their root) ·
+//     `needle` (meter, X axis) · lv2..lv5; sound rings are procedural.
+
+const ARM_Z = 0.58;                      // where the crusher / sifter arms leave the body (local z)
+// conveyor on crusher_base: from the hopper lip (front) up to the bin (back); cleats repeat every CLEAT m
+const BELT = { from: [-0.36, 0.62, 0.46], to: [-0.36, 1.06, -0.4] };
+const CLEAT = 0.13;
+
+function applyLevels(r, level) { if (r?.lv) r.lv.forEach((o, i) => { if (o) o.visible = level >= i + 2; }); }
+function levelParts(base) { return [2, 3, 4, 5].map((k) => base.getObjectByName(`lv${k}`)); }
+
+// ------------------------------------------------------------------------------------------------ Rock Crusher
+export function buildCrusher(I, H) {
+  const { THREE, M, mesh, G, T, paint, merge, spring, smoothDamp, noise1, clamp01, fxv, fxd } = H;
+  const p = paint('crusher');
+  const base = new THREE.Group(); base.name = 'crusher_base';
+  base.add(mesh(G('cr-body', () => merge([
+    [new THREE.BoxGeometry(1.05, 0.26, 1.2), T(0, 0.34, 0)],
+    [new THREE.BoxGeometry(0.66, 0.55, 0.56), T(0.12, 0.74, -0.28)],
+    [new THREE.BoxGeometry(0.5, 0.3, 0.4), T(0, 0.85, 0.4)],
+  ])), p));
+  base.add(mesh(G('cr-wheels', () => merge([-1, 1].flatMap((sx) => [-0.38, 0.38].map((z) => [new THREE.CylinderGeometry(0.2, 0.2, 0.16, 14), T(sx * 0.56, 0.2, z, 0, 0, Math.PI / 2)])))), M.rubber()));
+  const lv2 = new THREE.Group(), lv3 = new THREE.Group();
+  // telescoping arm: two beams + a hydraulic ram from the body to the jaw head
+  const arm = new THREE.Group(); arm.position.set(0, 0.85, ARM_Z);
+  const beams = mesh(G('cr-beams', () => { const b = new THREE.BoxGeometry(0.08, 0.08, 1); b.translate(0, 0, 0.5); return merge([[b, T(-0.15, 0, 0)], [b.clone(), T(0.15, 0, 0)]]); }), M.darkIron());
+  const ram = mesh(G('cr-ram', () => H.zCyl(0.045)), M.chrome());
+  ram.position.y = 0.09;
+  arm.add(beams, ram);
+  // head: jaw housing + two spiked rollers (replaced by crusher_head.glb)
+  const head = new THREE.Group(); head.name = 'crusher_head';
+  head.add(mesh(G('cr-house', () => merge([[new THREE.BoxGeometry(0.62, 0.36, 0.22), T(0, 0, 0.11)]])), p));
+  const rollGeo = G('cr-roll', () => {
+    const parts = [[new THREE.CylinderGeometry(0.13, 0.13, 0.42, 12)]];
+    for (let k = 0; k < 8; k++) for (const y of [-0.12, 0, 0.12]) { const a = (k / 8) * Math.PI * 2 + y; const c = new THREE.ConeGeometry(0.035, 0.08, 5); c.rotateZ(-Math.PI / 2); parts.push([c, T(Math.cos(a) * 0.16, y, Math.sin(a) * 0.16, 0, -a, 0)]); }
+    return merge(parts);
+  });
+  const rollL = mesh(rollGeo, M.steel()); rollL.position.set(-0.15, 0, 0.36); rollL.name = 'roll_l';
+  const rollR = mesh(rollGeo, M.steel()); rollR.position.set(0.15, 0, 0.36); rollR.name = 'roll_r';
+  head.add(rollL, rollR);
+  head.position.set(0, 0.85, 1.4);
+  const root = new THREE.Group();
+  root.add(base, lv2, lv3, arm, head);
+
+  const W = 9;
+  const spin = { x: 0, v: 0 }, feed = { x: 1.4, v: 0 }, thrust = { x: 0, v: 0 }, pileS = { x: 0.15, v: 0 };
+  const beltDir = new THREE.Vector3().fromArray(BELT.to).sub(new THREE.Vector3().fromArray(BELT.from)).normalize();
+  let ang = 0, belt = 0, pile = 0.15, dumpT = 0, rig = null, hrig = null, level = 1, lastBase = null, lastHead = null;
+  function findRig() {
+    const fly = base.getObjectByName('flywheel');
+    if (!fly) return null;
+    lv2.visible = lv3.visible = false;
+    const r = { fly, cleats: base.getObjectByName('cleats'), pile: base.getObjectByName('pile'), lv: levelParts(base) };
+    if (r.cleats) r.cleats.userData.rest = r.cleats.position.clone();
+    applyLevels(r, level);
+    return r;
+  }
+  function findHead() {
+    const l = head.getObjectByName('roll_l'), r = head.getObjectByName('roll_r');
+    return l && r ? { l, r } : null;
+  }
+  return {
+    root, base, head, headName: 'crusher_head', baseName: 'crusher_base', lv2, lv3,
+    setLevel(l) { level = l; if (rig) lv2.visible = lv3.visible = false; applyLevels(rig, level); },
+    update(dt, { active, local, t }) {
+      if (!rig && base.children[0] !== lastBase) { lastBase = base.children[0]; rig = findRig(); }
+      if (head.children[0] !== lastHead) { lastHead = head.children[0]; hrig = findHead(); }
+      // master: roller speed (spring: heavy flywheel spool-up, slow coast)
+      if (active) spring(spin, W, 5, 0.85, dt); else spring(spin, 0.8, 1.2, 1, dt);
+      if (spin.x < 0) { spin.x = 0; spin.v = 0; }
+      const wn = clamp01(spin.x / W);
+      ang += spin.x * dt;
+      const rl = hrig ? hrig.l : rollL, rr = hrig ? hrig.r : rollR;
+      rl.rotation.y = ang; rr.rotation.y = -ang;
+      // press the jaws onto the rock face; strikes kick the head forward (spring), rumble while chewing
+      const D = local ? local.z : 2.4;
+      const contact = Math.max(1.1, D - 0.5);
+      smoothDamp(feed, active ? contact : contact - 0.35, active ? 0.3 : 0.9, dt);
+      spring(thrust, 0, 140, 0.4, dt);
+      head.position.z = feed.x + thrust.x;
+      head.position.y = (local ? THREE.MathUtils.clamp(local.y, 0.55, 1.3) : 0.85) + noise1(t * 37) * 0.004 * wn;
+      head.position.x = noise1(t * 31 + 5) * 0.005 * wn;
+      const len = Math.max(0.05, head.position.z - ARM_Z);
+      beams.scale.z = len; ram.scale.z = len * 0.92;
+      arm.position.y = head.position.y;
+      base.position.y = noise1(t * 23) * 0.002 * wn;
+      if (rig) {
+        rig.fly.rotation.x = -ang * 0.55;
+        if (rig.cleats) {   // conveyor: the cleat row slides one spacing along the belt, then wraps — reads as endless
+          belt = (belt + dt * 0.45 * wn) % CLEAT;
+          rig.cleats.position.copy(rig.cleats.userData.rest).addScaledVector(beltDir, belt);
+        }
+        // the ore heap grows with every blow and gets tipped away when the bin is full
+        if (dumpT > 0) { dumpT -= dt; if (dumpT <= 0) pile = 0.15; }
+        smoothDamp(pileS, pile, 0.4, dt);
+        if (rig.pile) rig.pile.scale.set(1, Math.max(0.05, pileS.x), 1);
+      }
+      if (active && wn > 0.3) I.light(fxv.set(0, head.position.y + 0.1, head.position.z + 0.5), '#ffcf7a', 2 + 2 * wn);
+    },
+    strike() {
+      thrust.v += 2.2;
+      spin.v -= 3;                                   // the bite bogs the rollers for a moment
+      I.fx('chip', fxv.set(0, head.position.y, head.position.z + 0.5), { color: '#c9a27a', count: 5, speed: 2.6, size: 0.06, life: 0.9, dir: fxd.set(0, 0.8, -1) });
+      I.fx('puff', fxv.set(0, head.position.y - 0.1, head.position.z + 0.45), { color: '#b8aa98', count: 3, speed: 0.8, size: 0.22, life: 1.0 });
+      I.shake?.(0.022, 0.18);
+      I.accentPulse(0.6);
+      pile = Math.min(1, pile + 0.07);
+      if (pile >= 1 && dumpT <= 0) dumpT = 1.2;
+    },
+  };
+}
+
+// ------------------------------------------------------------------------------------------------ Gem Sifter
+export function buildSifter(I, H) {
+  const { THREE, M, mesh, G, T, paint, merge, spring, smoothDamp, noise1, clamp01, ease, fxv, fxd } = H;
+  const p = paint('sifter');
+  const base = new THREE.Group(); base.name = 'sifter_base';
+  base.add(mesh(G('si-body', () => merge([
+    [new THREE.BoxGeometry(1.0, 0.5, 1.1), T(0, 0.25, -0.05)],
+    [new THREE.BoxGeometry(0.9, 0.06, 0.8), T(0, 0.86, -0.1)],
+  ])), p));
+  base.add(mesh(G('si-legs', () => merge([-1, 1].flatMap((sx) => [-1, 1].map((sz) => [new THREE.BoxGeometry(0.06, 0.4, 0.06), T(sx * 0.42, 0.68, -0.1 + sz * 0.34)])))), M.timber()));
+  const lv2 = new THREE.Group(), lv3 = new THREE.Group();
+  const arm = new THREE.Group(); arm.position.set(0, 0.45, ARM_Z);
+  const beam = mesh(G('si-beam', () => { const b = new THREE.BoxGeometry(0.07, 0.07, 1); b.translate(0, 0, 0.5); return b; }), M.timber());
+  arm.add(beam);
+  const head = new THREE.Group(); head.name = 'sifter_head';
+  head.add(mesh(G('si-rake', () => merge([
+    [new THREE.BoxGeometry(0.6, 0.06, 0.06), T(0, 0.06, 0.06)],
+    ...[-0.24, -0.12, 0, 0.12, 0.24].map((x) => [new THREE.BoxGeometry(0.025, 0.16, 0.025), T(x, -0.02, 0.1, 0.35, 0, 0)]),
+  ])), M.steel()));
+  head.position.set(0, 0.45, 1.3);
+  const root = new THREE.Group();
+  root.add(base, lv2, lv3, arm, head);
+
+  const shake = { x: 0, v: 0 }, reach = { x: 1.3, v: 0 };
+  let camAng = 0, glint = 0, rig = null, level = 1, lastBase = null;
+  function findRig() {
+    const sieve = base.getObjectByName('sieve');
+    if (!sieve) return null;
+    lv2.visible = lv3.visible = false;
+    const r = { sieve, cam: base.getObjectByName('cam'), lv: levelParts(base), jar: [] };
+    sieve.userData.rest = sieve.position.x;
+    base.traverse((o) => { if (o.isMesh && o.material?.name === 'Emissive_GemJar') { if (!o.userData.own) { o.material = o.material.clone(); o.userData.own = true; } r.jar.push(o.material); } });
+    applyLevels(r, level);
+    return r;
+  }
+  return {
+    root, base, head, headName: 'sifter_head', baseName: 'sifter_base', lv2, lv3,
+    setLevel(l) { level = l; if (rig) lv2.visible = lv3.visible = false; applyLevels(rig, level); },
+    /** a gem turned up in the sieve (machines.js forwards gem:found from this machine) */
+    gemFound() { glint = 1; I.fx('spark', fxv.set(0, 1.0, -0.1), { color: '#9fefff', count: 10, speed: 1.6, size: 0.03, life: 0.8, dir: fxd.set(0, 1, 0) }); I.accentPulse(1); },
+    update(dt, { progress = 0, active, local, t }) {
+      if (!rig && base.children[0] !== lastBase) { lastBase = base.children[0]; rig = findRig(); }
+      // master: the cycle progress. Rake out (0–0.45) → drag the rubble back (0.45–0.9) → tip it on the sieve (0.9–1)
+      const D = local ? local.z : 2.4;
+      const out = Math.max(1.1, D - 0.28), back = Math.max(0.9, out - 0.75);
+      let goal;
+      if (!active) goal = back;
+      else if (progress < 0.45) goal = back + (out - back) * ease.smooth(progress / 0.45);
+      else if (progress < 0.9) goal = out - (out - back) * ease.inCubic((progress - 0.45) / 0.45);
+      else goal = back;
+      smoothDamp(reach, goal, active ? 0.08 : 0.6, dt);
+      head.position.z = reach.x;
+      head.position.y = 0.45 + (active && progress < 0.45 ? 0.05 * Math.sin((progress / 0.45) * Math.PI) : 0);
+      head.rotation.x = active && progress >= 0.45 && progress < 0.9 ? 0.25 : 0; // tines dig in while dragging
+      beam.scale.z = Math.max(0.05, head.position.z - ARM_Z);
+      arm.position.y = head.position.y;
+      // sieve: an eccentric cam shakes it — harder right after the rubble lands
+      spring(shake, active ? 0.35 : 0.05, 4, 1, dt);
+      camAng += dt * (8 + 14 * shake.x);
+      if (rig) {
+        if (rig.cam) rig.cam.rotation.z = camAng;
+        rig.sieve.position.x = rig.sieve.userData.rest + Math.sin(camAng) * 0.025 * shake.x;
+        glint = Math.max(0, glint - dt * 0.8);
+        for (const m of rig.jar) m.emissiveIntensity = 0.7 + 2.2 * glint + 0.15 * noise1(t * 3);
+      }
+    },
+    strike() {
+      shake.v += 2.5;
+      I.fx('puff', fxv.set(0, 0.95, -0.1), { color: '#b8aa98', count: 3, speed: 0.5, size: 0.16, life: 0.9 });
+      I.fx('chip', fxv.set(0, 0.5, head.position.z + 0.1), { color: '#a89480', count: 3, speed: 1.6, size: 0.04, life: 0.6, dir: fxd.set(0, 0.6, -1) });
+    },
+  };
+}
+
+// ------------------------------------------------------------------------------------------------ Sonic Resonator
+export function buildResonator(I, H) {
+  const { THREE, M, mesh, G, T, paint, merge, spring, noise1, clamp01, ease, fxv } = H;
+  const p = paint('resonator');
+  const base = new THREE.Group(); base.name = 'resonator_base';
+  base.add(mesh(G('re-cab', () => merge([
+    [new THREE.BoxGeometry(0.9, 0.62, 0.8), T(0, 0.31, -0.05)],
+    [new THREE.CylinderGeometry(0.06, 0.08, 0.5, 10), T(0, 0.87, -0.1)],
+  ])), p));
+  const forkMat = M.brass();
+  const fork = mesh(G('re-fork', () => merge([
+    [new THREE.BoxGeometry(0.34, 0.08, 0.08), T(0, 1.14, -0.1)],
+    [new THREE.BoxGeometry(0.07, 0.62, 0.07), T(-0.14, 1.47, -0.1)],
+    [new THREE.BoxGeometry(0.07, 0.62, 0.07), T(0.14, 1.47, -0.1)],
+  ])), forkMat);
+  base.add(fork);
+  base.add(mesh(G('re-horn', () => { const h = new THREE.CylinderGeometry(0.26, 0.05, 0.6, 18, 1, true); h.rotateX(Math.PI / 2); h.translate(0, 0.95, 0.42); return h; }), M.brass()));
+  const lv2 = new THREE.Group(), lv3 = new THREE.Group();
+  const head = new THREE.Group(); head.name = 'resonator_head';   // no head model: the sound is the tool
+  // sound rings: a small pool of additive tori flying from the horn mouth to the rock
+  const ringGeo = G('re-ring', () => new THREE.TorusGeometry(1, 0.03, 6, 40));
+  const rings = [];
+  for (let i = 0; i < 4; i++) {
+    const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: '#7fffd0', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+    m.visible = false; m.renderOrder = 6; m.frustumCulled = false;
+    rings.push({ m, t: 1 });
+  }
+  const root = new THREE.Group();
+  root.add(base, lv2, lv3, head, ...rings.map((r) => r.m));
+  const MOUTH = { y: 1.0, z: 0.72 };
+
+  const amp = { x: 0, v: 0 }, swing = { x: -0.2, v: 0 };
+  let ringI = 0, rig = null, level = 1, lastBase = null, D = 2.4;
+  function findRig() {
+    const striker = base.getObjectByName('striker');
+    if (!striker) return null;
+    lv2.visible = lv3.visible = false;
+    fork.visible = false;
+    const r = { striker, tl: base.getObjectByName('tine_l'), tr: base.getObjectByName('tine_r'), needle: base.getObjectByName('needle'), lv: levelParts(base), glow: [] };
+    base.traverse((o) => { if (o.isMesh && o.material?.name === 'Emissive_Sonic') { if (!o.userData.own) { o.material = o.material.clone(); o.userData.own = true; } r.glow.push(o.material); } });
+    applyLevels(r, level);
+    return r;
+  }
+  return {
+    root, base, head, headName: null, baseName: 'resonator_base', lv2, lv3,
+    setLevel(l) { level = l; if (rig) lv2.visible = lv3.visible = false; applyLevels(rig, level); },
+    update(dt, { progress = 0, active, local, t }) {
+      if (!rig && base.children[0] !== lastBase) { lastBase = base.children[0]; rig = findRig(); }
+      if (local) D = local.z;
+      // master: the cycle. The felt striker draws back slowly (0–0.85) and swings into the fork (0.85–1);
+      // the fork rings with a decaying amplitude after every blow (strike → amp kick)
+      const back = -0.85;
+      const goal = !active ? -0.25 : progress < 0.85 ? back * ease.inOutSine(progress / 0.85) : back * (1 - ease.inCubic((progress - 0.85) / 0.15));
+      spring(swing, goal, active ? 260 : 40, active ? 0.9 : 1, dt);
+      amp.x *= Math.exp(-dt * 2.4);
+      const vib = Math.sin(t * Math.PI * 2 * 18) * amp.x;
+      if (rig) {
+        rig.striker.rotation.x = swing.x;
+        if (rig.tl) rig.tl.rotation.z = vib * 0.05;
+        if (rig.tr) rig.tr.rotation.z = -vib * 0.05;
+        if (rig.needle) rig.needle.rotation.x = -1.1 + 2.2 * clamp01(amp.x);
+        for (const m of rig.glow) m.emissiveIntensity = 0.5 + 2.5 * amp.x + 0.1 * noise1(t * 2);
+      } else {
+        fork.scale.x = 1 + vib * 0.04;
+      }
+      // rings fly to the rock face, widening and fading
+      for (const r of rings) {
+        if (r.t >= 1) { r.m.visible = false; continue; }
+        r.t = Math.min(1, r.t + dt / 0.55);
+        const k = ease.outCubic(r.t);
+        r.m.visible = true;
+        r.m.position.set(0, MOUTH.y + (1.0 - MOUTH.y) * k, MOUTH.z + (Math.max(MOUTH.z + 0.3, D - 0.1) - MOUTH.z) * k);
+        r.m.scale.setScalar(0.2 + 0.75 * k);
+        r.m.material.opacity = (1 - r.t) * 0.8;
+      }
+      if (amp.x > 0.05) I.light(fxv.set(0, MOUTH.y, MOUTH.z + 0.4), '#7fffd0', 5 * amp.x);
+    },
+    strike() {
+      amp.x = Math.min(1.2, amp.x + 1);
+      swing.v -= 2;                                  // the striker bounces off the fork
+      const r = rings[ringI++ % rings.length];
+      r.t = 0;
+      I.accentPulse(0.8);
+      I.shake?.(0.008, 0.25);
+    },
+  };
+}

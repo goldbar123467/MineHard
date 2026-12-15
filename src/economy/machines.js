@@ -19,7 +19,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { el, injectStyle } from '../ui/dom.js';
 import {
   LAYOUT, MACHINES, MACHINE_ORDER, machineStats, machineUpgradeCost, machineUnlocked, machineUnlockText, layerDef,
-  padBuilt, padBuildable,
+  padBuilt, padBuildable, machinePerk,
 } from '../core/data.js';
 import {
   injectEconStyle, effectiveStats, machineMods, statTable, bonusLine, machineArt, padMap, padName, levelPips, num,
@@ -332,6 +332,7 @@ export function create(ctx) {
     const mods = machineMods(ctx);
     let canHit = false;
     try { canHit = !!ctx.combat?.canDamage?.(); } catch { canHit = false; }
+    const aura = resonatorAura();
     for (const rec of live.values()) {
       const m = rec.machine;
       if (rec.deploy >= 0) animateDeploy(rec, dt);
@@ -352,7 +353,10 @@ export function create(ctx) {
           try {
             // a Miner assigned to this pad (Bunkhouse) adds their bonus
             const crew = 1 + (ctx.actions.crewBonus?.('pad', m.pad) || 0);
-            if (ctx.combat.canDamage()) dealt = ctx.combat.machineHit(m, st.damage * hits * crew, rec.target.clone(), rec.normal.clone()) || 0;
+            const hum = m.type === 'resonator' ? 1 : 1 + aura;          // a Resonator's hum boosts the OTHER machines
+            if (ctx.combat.canDamage()) dealt = ctx.combat.machineHit(m, st.damage * hits * crew * hum, rec.target.clone(), rec.normal.clone()) || 0;
+            // Gem Sifter: every sift has its own chance to turn up a raw gem from the rubble
+            if (m.type === 'sifter' && st.gem > 0) for (let k = 0; k < hits; k++) if (ctx.progression?.rollGem?.('sifter', { chance: st.gem, point: rec.target.clone() })) rec.model.gemFound?.();
           } catch (err) {
             if (!combatErrorLogged) { combatErrorLogged = true; console.error('[machines] combat.machineHit threw', err); }
           }
@@ -393,16 +397,24 @@ export function create(ctx) {
 
   function list() {
     const mods = machineMods(ctx);
+    const aura = resonatorAura();
     return state.machines.filter(valid).map((m) => {
       const rec = live.get(m.uid);
       const e = effectiveStats(ctx, m.type, m.level, mods);
+      const hum = m.type === 'resonator' ? 1 : 1 + aura;
       return {
         uid: m.uid, type: m.type, name: MACHINES[m.type]?.name || m.type, level: m.level, pad: m.pad,
-        damage: e.damage, cycle: e.cycle, dps: e.dps,
+        damage: e.damage * hum, cycle: e.cycle, dps: e.dps * hum, hum: hum - 1, gem: e.base.gem || 0,
         active: !!rec?.active, deploying: !!rec && rec.deploy >= 0, progress: rec?.t ?? 0,
         dealt: sessionDealt.get(m.uid) || 0,
       };
     });
+  }
+  /** Sonic Resonators: summed hum bonus for the other machines (each installed resonator adds its level's aura). */
+  function resonatorAura() {
+    let a = 0;
+    for (const m of state.machines) if (m.type === 'resonator' && valid(m)) a += machineStats(m.type, m.level).aura || 0;
+    return a;
   }
   const totalDps = () => list().reduce((s, m) => s + m.dps, 0);
   const activeDps = () => list().reduce((s, m) => s + (m.active ? m.dps : 0), 0);
@@ -511,6 +523,8 @@ export function create(ctx) {
           el('div.bve-hint', { style: { marginTop: '4px' } }, def.blurb),
           s.status, s.bar, dealt)),
       el('div.bvm-sec', next ? `Upgrade to level ${m.level + 1}` : 'Stats'),
+      machinePerk(m.type, m.level) ? el('div.bve-perk', '★ ', machinePerk(m.type, m.level),
+        next && machinePerk(m.type, m.level + 1) !== machinePerk(m.type, m.level) ? el('span.nx', ` · level ${m.level + 1}: ${machinePerk(m.type, m.level + 1)}`) : '') : null,
       statTable(now, next),
       el('div', { style: { marginTop: '8px' } }, bonusLine(ctx)),
     );
@@ -643,7 +657,7 @@ export function create(ctx) {
   events.on('rock:layerStart', () => { for (const rec of live.values()) rec.aimT = 0; });
 
   return {
-    start, update, openPad, list, totalDps, activeDps,
+    start, update, openPad, list, totalDps, activeDps, resonatorAura,
     effectiveStats: (type, level) => effectiveStats(ctx, type, level),
     padPrompt,
   };

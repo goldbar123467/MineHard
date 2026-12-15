@@ -91,10 +91,10 @@ export function createProgression(ctx) {
   // Emits gem:found { id, rarity, source: 'vein' | 'break', by: 'player' | 'machine', point } (logistics animates it).
   let lastHit = { point: null, source: 'player' };
   ctx.events.on('rock:hit', (e) => { if (e.point) lastHit = { point: e.point.clone ? e.point.clone() : e.point, source: e.source === 'machine' ? 'machine' : 'player' }; });
-  function rollVeinGem(source) {
+  function rollVeinGem(source, { chance = null, point = null } = {}) {
     let L = null; try { L = layerDef(state.rock.tier, state.rock.layer); } catch { /* keep defaults */ }
     const luck = ROCK_RARITY[L?.rockRarity]?.luck || 0;
-    if (Math.random() > VEIN_GEMS.chance + luck * VEIN_GEMS.rockLuckBonus) return null;
+    if (Math.random() > (chance ?? VEIN_GEMS.chance) + luck * VEIN_GEMS.rockLuckBonus) return null;
     const w = { ...VEIN_GEMS.rarity };
     if (luck) { w.rare += 6 * luck; w.epic += 2 * luck; w.legendary += 0.5 * luck; }
     let total = 0; for (const k in w) total += w[k];
@@ -104,11 +104,13 @@ export function createProgression(ctx) {
     const id = pool[Math.floor(Math.random() * pool.length)];
     if (!id || !GEMS[id]) return null;
     ctx.actions.grantGems(id, 1);
-    ctx.events.emit('gem:found', { id, rarity, source, by: lastHit.source, point: lastHit.point });
+    ctx.events.emit('gem:found', { id, rarity, source, by: source === 'sifter' ? 'machine' : lastHit.source, point: point || lastHit.point });
     return id;
   }
   ctx.events.on('rock:vein', () => rollVeinGem('vein'));
   ctx.events.on('rock:break', () => { for (let i = 0; i < VEIN_GEMS.breakBonus; i++) rollVeinGem('break'); });
 
-  return { breakLayer, openChest, closeChest, advanceLayer, resumeAfterLoad, currentLayer, depth: () => depthOf(state.rock.tier, state.rock.layer) };
+  return { breakLayer, openChest, closeChest, advanceLayer, resumeAfterLoad, currentLayer, depth: () => depthOf(state.rock.tier, state.rock.layer),
+    /** roll a raw gem like a cracked vein does (Gem Sifter: own chance per sift) → gem id or null */
+    rollGem: (source, opts) => rollVeinGem(source, opts) };
 }

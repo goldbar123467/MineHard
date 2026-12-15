@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { el, injectStyle } from '../ui/dom.js';
 import {
-  LAYOUT, CARDS, RARITIES, LEVEL_VALUE_MULT, MACHINES, MACHINE_ORDER,
+  LAYOUT, CARDS, RARITIES, LEVEL_VALUE_MULT, MACHINES, MACHINE_ORDER, machinePerk,
   cardSellValue, machineUpgradeCost, machineUnlocked, machineUnlockText, layerDef, GEAR_SELL, gearSellValue,
 } from '../core/data.js';
 import { gearTile, sellConfirm, gearName } from '../gear/gearArt.js';
@@ -563,6 +563,7 @@ export function create(ctx) {
       el('div.in',
         el('div.nm', el('span', def.name), el('span.cost', coinIcon(), `${def.cost}g`)),
         el('div.blurb', def.blurb),
+        machinePerk(type, 1) ? el('div.bve-perk', '★ ', machinePerk(type, 1)) : null,
         statTable(e, null),
         el('div.foot', buyButton(type), why)));
   }

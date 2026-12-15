@@ -22,13 +22,17 @@ import { M } from './mats.js';
 import { merge } from './props.js';
 import { hazardTexture, softSprite } from './tex.js';
 import { volumeMaterial } from './shaders.js';
-import { spring, smoothDamp, damp, noise1 } from '../core/motion.js';
+import { spring, smoothDamp, damp, noise1, ease as motionEase } from '../core/motion.js';
+import { buildCrusher, buildSifter, buildResonator } from './machineModels2.js';
 
 const T = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1));
 const STYLE = {
   piston: { paint: '#a8541f', accent: '#ffb347', toolHeight: 1.0 },
   drill: { paint: '#24578f', accent: '#5ad1ff', toolHeight: 0.95 },
   laser: { paint: '#4a2266', accent: '#ff4ae0', toolHeight: 1.25 },
+  crusher: { paint: '#c98f2a', accent: '#ffd25e', toolHeight: 0.85 },
+  sifter: { paint: '#3f8f86', accent: '#9fefff', toolHeight: 0.45 },
+  resonator: { paint: '#6b4a2c', accent: '#7fffd0', toolHeight: 1.0 },
 };
 const geo = new Map();
 function G(key, fn) { if (!geo.has(key)) geo.set(key, fn()); return geo.get(key); }
@@ -594,14 +598,16 @@ export function create(ctx) {
         if (d < 7) ctx.player?.shake?.(amount * (1 - d / 7), dur);
       },
     };
-    const parts = type === 'drill' ? buildDrill(I) : type === 'laser' ? buildLaser(I) : buildPiston(I);
+    const H = { THREE, M, mesh, G, T, paint, merge, zCyl, ease: motionEase, clamp01, spring, smoothDamp, damp, noise1, fxv, fxd };
+    const parts = type === 'drill' ? buildDrill(I) : type === 'laser' ? buildLaser(I) : type === 'crusher' ? buildCrusher(I, H)
+      : type === 'sifter' ? buildSifter(I, H) : type === 'resonator' ? buildResonator(I, H) : buildPiston(I);
     object3D.add(parts.root);
     // contact shadow
     const sh = new THREE.Mesh(G('blob', () => { const p = new THREE.PlaneGeometry(1.7, 1.7); p.rotateX(-Math.PI / 2); p.translate(0, 0.125, 0); return p; }),
       G('blobMat', () => new THREE.MeshBasicMaterial({ map: softSprite('shadow'), transparent: true, depthWrite: false, opacity: 0.7 })));
     sh.renderOrder = -1;
     object3D.add(sh);
-    try { ctx.assets?.swapIn?.(parts.baseName, parts.base)?.catch?.(() => {}); ctx.assets?.swapIn?.(parts.headName, parts.head)?.catch?.(() => {}); } catch { /* optional */ }
+    try { ctx.assets?.swapIn?.(parts.baseName, parts.base)?.catch?.(() => {}); if (parts.headName) ctx.assets?.swapIn?.(parts.headName, parts.head)?.catch?.(() => {}); } catch { /* optional */ }
 
     let lv = 1, upFlash = 0;
     function setLevel(l) {
@@ -634,6 +640,7 @@ export function create(ctx) {
         try { parts.update(dt, { progress, active, local: loc, t: time }); } catch (e) { if (!this._warned) { this._warned = true; console.warn('[machineModels] update failed', e); } }
       },
       strike() { try { parts.strike(); } catch { /* visual only */ } },
+      gemFound() { try { parts.gemFound?.(); } catch { /* visual only */ } },
       setLevel,
       get level() { return lv; },
     };
@@ -646,7 +653,7 @@ export function create(ctx) {
     prewarming = true;
     try {
       const temp = new THREE.Scene();
-      for (const type of ['piston', 'drill', 'laser']) {
+      for (const type of ['piston', 'drill', 'laser', 'crusher', 'sifter', 'resonator']) {
         const m = makeInstance(type, 3);
         m.update(0.016, { progress: 0.5, active: true, target: new THREE.Vector3(0, 1, 2.5) });
         temp.add(m.object3D);

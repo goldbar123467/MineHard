@@ -118,6 +118,7 @@ const CSS = `
 .bve-need { font-size: 12px; color: #ffb3a8; }
 .bve-lock { font-size: 12px; color: var(--bv-muted); }
 .bve-hint { font-size: 12px; color: var(--bv-muted); line-height: 1.45; }
+.bve-perk { font-size: 12px; color: #ffd27a; margin: 6px 0 4px; line-height: 1.4; } .bve-perk .nx { color: var(--bv-muted); }
 .bve-btn-wide { width: 100%; padding: 10px 14px; font-size: 15px; }
 .bve-btn-cost { font-weight: 800; margin-left: 6px; }
 .bve-bar { height: 6px; background: rgba(255,255,255,0.08); border-radius: 3px; overflow: hidden; }
@@ -178,7 +179,7 @@ export function bonusLine(ctx) {
       [b.speed !== 1 ? ` · ${num.pctUp(b.speed)} speed` : '', b.damage !== 1 ? ` · ${num.pctUp(b.damage)} dmg` : ''].join(''))));
 }
 
-const MACHINE_COLORS = { piston: '#e09a3e', drill: '#5aa2ff', laser: '#e05ce0' };
+const MACHINE_COLORS = { piston: '#e09a3e', drill: '#5aa2ff', laser: '#e05ce0', crusher: '#e0b23a', sifter: '#4fc2b4', resonator: '#7fffd0' };
 export function machineColor(type) { return MACHINE_COLORS[type] || '#ffb347'; }
 
 /** Small inline SVG illustration of each auto-miner, aimed at a sliver of rock on the right. */
@@ -207,6 +208,27 @@ export function machineArt(type, { locked = false, width = 160 } = {}) {
       <path d="M98 36 L98 60 L134 48 Z" fill="#9aa3ac" stroke="${hi}" stroke-width="1.5"/>
       <path d="M104 38 L110 58 M112 40 L118 55 M120 43 L125 52" stroke="#4d545b" stroke-width="2"/>
       <path d="M136 44 l5 -4 M136 52 l6 3 M137 48 l7 0" stroke="#d0c4b4" stroke-width="1.5" opacity="0.8"/>`;
+  } else if (type === 'crusher') {
+    body = `<rect x="14" y="40" width="48" height="24" rx="3" fill="${c}" stroke="#6b4e10" stroke-width="1.5"/>
+      <rect x="20" y="26" width="22" height="16" rx="2" fill="${c}" stroke="#6b4e10" stroke-width="1.2"/>
+      <path d="M16 44 L50 28" stroke="#3a3530" stroke-width="5"/><path d="M18 43 L48 29" stroke="#6b645c" stroke-width="1" stroke-dasharray="3 3"/>
+      <rect x="62" y="44" width="50" height="7" fill="${dark}" stroke="${hi}" stroke-width="1"/>
+      <circle cx="122" cy="40" r="9" fill="${steel}" stroke="${hi}" stroke-width="1.5"/><circle cx="122" cy="58" r="9" fill="${steel}" stroke="${hi}" stroke-width="1.5"/>
+      <path d="M131 36 l4 -2 M131 44 l4 1 M131 54 l4 -2 M131 62 l4 1" stroke="${hi}" stroke-width="2"/>
+      <circle cx="28" cy="58" r="4" fill="#d9822b"/><circle cx="36" cy="60" r="3" fill="#a8a39c"/>`;
+  } else if (type === 'sifter') {
+    body = `<rect x="14" y="48" width="50" height="16" rx="2" fill="${c}" stroke="#1f5650" stroke-width="1.5"/>
+      <rect x="16" y="34" width="46" height="6" fill="#a8743f" stroke="#5e3c24" stroke-width="1"/>
+      <path d="M18 37 h42" stroke="#2a2724" stroke-width="1" stroke-dasharray="2 2"/>
+      <line x1="22" y1="40" x2="22" y2="48" stroke="#a8743f" stroke-width="3"/><line x1="56" y1="40" x2="56" y2="48" stroke="#a8743f" stroke-width="3"/>
+      <rect x="64" y="58" width="56" height="5" fill="#a8743f"/>
+      <path d="M120 54 L120 70 M124 54 L124 70 M128 54 L128 70 M132 54 L132 70" stroke="${hi}" stroke-width="2"/>
+      <rect x="40" y="20" width="12" height="14" rx="3" fill="#9fefff" opacity="0.85" stroke="${hi}"/><circle cx="46" cy="27" r="3" fill="#ffffff"/>`;
+  } else if (type === 'resonator') {
+    body = `<rect x="14" y="44" width="46" height="20" rx="3" fill="#6b4a2c" stroke="#3a2818" stroke-width="1.5"/>
+      <path d="M30 44 V20 M44 44 V20 M30 44 H44" stroke="#c99a4a" stroke-width="5" fill="none"/>
+      <path d="M60 50 L90 38 L90 62 Z" fill="#c99a4a" stroke="#7a5a2a" stroke-width="1"/>
+      <path d="M100 38 a14 14 0 0 1 0 24 M112 32 a22 22 0 0 1 0 36 M124 27 a30 30 0 0 1 0 46" stroke="${c}" stroke-width="2.5" fill="none" opacity="0.85"/>`;
   } else {
     body = `<path d="M22 64 L30 38 L58 38 L66 64 Z" fill="${dark}" stroke="#4a443e" stroke-width="1.5"/>
       <circle cx="44" cy="34" r="14" fill="${c}" stroke="#5c1a5c" stroke-width="1.5"/>
