@@ -158,6 +158,24 @@ export function create(ctx) {
     void index;
   };
 
+  // inspect (V): grip creak as it comes up, an airy flip at 1.45 s with a bright metal ring, a soft catch at 2.05 s
+  S.inspect = () => {
+    const t = ac.currentTime;
+    const c = chan({ gain: 0.7, pan: 0.1, rev: 0.12 });
+    noise(t + 0.05, 0.22, { gain: 0.05, a: 0.05, filters: [{ type: 'bandpass', f: 380, f2: 260, q: 4 }], dest: c });
+    noise(t + 1.45, 0.5, { gain: 0.07, a: 0.12, filters: [{ type: 'bandpass', f: 700, f2: 2200, q: 1.4 }], dest: c });
+    bell(t + 1.5, 1180 * rand(0.97, 1.03), { ratios: [1, 2.4, 4.1], gains: [1, 0.4, 0.18], decay: 0.9, gain: 0.035, dest: c });
+    noise(t + 2.05, 0.06, { gain: 0.1, filters: [{ type: 'lowpass', f: 520 }], dest: c });
+    tone(t + 2.05, 0.08, { f: 210, f2: 120, gain: 0.08, dest: c });
+  };
+  // idle twirl: a quick whoosh round the hand and a leathery catch
+  S.twirl = () => {
+    const t = ac.currentTime, p = rand(0.92, 1.08);
+    const c = chan({ gain: 0.55, pan: 0.2, rev: 0.08 });
+    noise(t + 0.04, 0.32, { gain: 0.07, a: 0.1, filters: [{ type: 'bandpass', f: 600 * p, f2: 1900 * p, q: 1.5 }], dest: c });
+    noise(t + 0.38, 0.05, { gain: 0.09, filters: [{ type: 'lowpass', f: 480 }], dest: c });
+  };
+
   S.hit = ({ hpFrac = 1, layer = 0, source = 'player', weak = false, crit = false } = {}) => {
     const t = ac.currentTime;
     const h = THREE.MathUtils.clamp(1 - hpFrac, 0, 1);
@@ -555,6 +573,8 @@ export function create(ctx) {
   for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, () => { if (ac && ac.state !== 'running') ac.resume?.().catch?.(() => {}); }, { passive: true });
   on('settings:changed', () => { if (master) master.gain.setTargetAtTime(vol() * 0.9, ac.currentTime, 0.05); if (musicVol) musicVol.gain.setTargetAtTime(musicLevel() * 0.9, ac.currentTime, 0.2); });
   on('player:swing', (e) => play('swing', { index: e.swingIndex }));
+  on('player:inspect', () => play('inspect'));
+  on('player:fidget', () => play('twirl'));
   on('rock:hit', (e) => {
     if (e.source === 'machine') return; // machines have their own voices
     if (e.source === 'vein') return;   // vein shatter plays the vein crack

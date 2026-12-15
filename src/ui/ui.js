@@ -137,6 +137,7 @@ export function createUI(ctx) {
       el('b', 'Mouse'), el('span', 'Look'),
       el('b', 'Click / hold'), el('span', 'Swing the pickaxe'),
       el('b', '', kbd('F')), el('span', 'Auto-swing on/off (no need to hold)'),
+      el('b', '', kbd('V')), el('span', 'Inspect your pickaxe'),
       el('b', '', kbd('K')), el('span', 'Machine Workshop — skill trees paid with gems'),
       el('b', '', kbd('E')), el('span', 'Interact — chest, forge, counter, pads'),
       el('b', '', kbd('Tab')), el('span', 'Your cards & equip slots'),

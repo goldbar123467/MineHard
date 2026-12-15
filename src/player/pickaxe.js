@@ -27,6 +27,7 @@ import { buildPickaxe, buildFist, buildForearm, makeMaterials, makeVariantMateri
 import { buildWeapon } from '../gear/weaponModels.js';
 import { pickVariant, weaponType, PICK_LOOK, WEAPON_LOOK } from '../gear/gearLook.js';
 import { noise1, damp, springStep, clamp, lerp, easeOutCubic, easeInCubic, easeInOutSine } from './noise.js';
+import { smoothDamp } from '../core/motion.js';
 
 const VM_SCALE = 0.4;
 const GRIP_Y = 0.15; // where the hand holds the handle (spec space, meters from the butt)
@@ -51,6 +52,17 @@ const H_WIND = [-0.04, 0.22, 0.2, 0.45, 0.08, 0.1];
 const H_IMPACT = [-0.12, 0.1, -0.16, -1.1, 0.08, 0.14];
 const H_FOLLOW = [-0.14, -0.12, -0.1, -1.42, 0.05, 0.12];
 const H_BOUNCE = [0.02, 0.06, 0.05, 0.3, 0, 0];
+// Inspect (V, and a flourish after equipping a new pickaxe): keyframes [t, px, py, pz, rx, ry, rz, twirl] — hand
+// offset + a camera-space wrist rotation about the grip (YXZ, like the weapon poses) + spin about the handle.
+const INSPECT = [
+  [0.00, 0, 0, 0, 0, 0, 0, 0],
+  [0.55, -0.4, 0.2, 0.3, -0.42, -0.26, 0.16, 0],
+  [1.45, -0.42, 0.22, 0.32, -0.5, 0.24, 0.12, 0],
+  [2.05, -0.42, 0.22, 0.32, -0.5, 0.1, 0.12, Math.PI],
+  [2.95, -0.4, 0.2, 0.3, -0.4, -0.28, 0.2, Math.PI],
+  [3.5, 0, 0, 0, 0, 0, 0, Math.PI * 2],
+];
+const INSPECT_LEN = INSPECT[INSPECT.length - 1][0];
 const HEAVY_WEAPONS = new Set(['void_hammer', 'ember_axe', 'sunforged_greatsword']);
 const POSES = { P_REST, P_WIND, P_IMPACT, P_FOLLOW, P_HOLSTER, P_BOUNCE, S_REST, S_WIND, S_IMPACT, S_FOLLOW, S_BOUNCE, H_REST, H_WIND, H_IMPACT, H_FOLLOW, H_BOUNCE };
 /** Per swing style: poses, where the swing rotation goes ('swing' = the pick's own frame, 'hand' = camera space),
@@ -108,7 +120,8 @@ export function create(ctx) {
   // ------------------------------------------------------------------ hierarchy
   // camera → root (scale) → rig (rest + sway/bob) → pivot (hand position + holster) → [forearm,
   //   handRot (weapon swings, camera space) → pickRoot (rest orientation) → swingRot (pick swing)
-  //   → inner (Ry π, grip offset) → [holder (twist / scale) → held item group (swap target), extras, fist]]
+  //   → inner (Ry π, grip offset) → [twirlG (spin about the handle) → [holder (twist / scale) → held item group
+//   (swap target), extras], fist]]
   const root = new THREE.Group();
   root.name = 'viewmodel';
   root.scale.setScalar(VM_SCALE);
@@ -123,7 +136,9 @@ export function create(ctx) {
   inner.rotation.y = Math.PI;
   inner.position.y = -GRIP_Y;
   const holder = new THREE.Group();
-  root.add(rig); rig.add(pivot); pivot.add(handRot); handRot.add(pickRoot); pickRoot.add(swingRot); swingRot.add(inner); inner.add(holder);
+  const twirlG = new THREE.Group(); // spins the tool in the hand about its handle (inspect flip, idle twirl)
+  root.add(rig); rig.add(pivot); pivot.add(handRot); handRot.add(pickRoot); pickRoot.add(swingRot); swingRot.add(inner);
+  inner.add(twirlG); twirlG.add(holder);
 
   const built = buildPickaxe(THREE, M);
   const model = built.group;
@@ -137,7 +152,7 @@ export function create(ctx) {
 
   // card adornments (outside the swap group so a GLB pickaxe keeps them)
   const extras = new THREE.Group();
-  inner.add(extras);
+  twirlG.add(extras);
   const lensMat = new THREE.MeshStandardMaterial({ color: '#2a1a05', emissive: '#ffb347', emissiveIntensity: 0, roughness: 0.15, metalness: 0.2 });
   const lensRimMat = M.brass;
   const lenses = [];
@@ -314,6 +329,11 @@ export function create(ctx) {
   const recoil = { x: 0, v: 0 };
   let vibrate = 0;
   const pose = new Float64Array(6);
+  // inspect + idle twirl layer
+  const ins = { on: false, t: 0, w: { x: 0, v: 0 }, pose: new Float64Array(7) };
+  const twirl = { x: 0, v: 0, target: 0 };
+  let flourish = false;      // a freshly equipped pickaxe shows itself off once it is drawn
+  let idleT = 0, nextFidget = 14;
   let echoFlash = 0;
   let heavyScale = 1;
   let glint = 0;
@@ -342,9 +362,32 @@ export function create(ctx) {
     if (!quiet) ctx.ui?.toast?.(on ? 'Auto-swing ON — just aim at the rock (F to turn off)' : 'Auto-swing off — click or hold to swing', 'info', 2200);
   }
   window.addEventListener('keydown', (e) => {
-    if (e.code !== 'KeyF' || e.repeat || !ctx.ui.inputActive()) return;
-    setAuto(!autoOn());
+    if (e.repeat || !ctx.ui.inputActive()) return;
+    if (e.code === 'KeyF') setAuto(!autoOn());
+    else if (e.code === 'KeyV') { if (ins.on) stopInspect(); else inspect(); }
   });
+
+  /** Bring the tool up to the face, turn it over, flip it in the hand and put it back. Cancelled by a swing. */
+  function inspect() {
+    if (sw.active || draw > 0.5 || !started) return false;
+    ins.on = true; ins.t = 0; idleT = 0;
+    twirl.target = Math.round(twirl.target / (Math.PI * 2)) * Math.PI * 2;
+    events.emit('player:inspect', { id: cur.id });
+    return true;
+  }
+  function stopInspect() {
+    if (!ins.on) return;
+    ins.on = false;
+    // finish the flip the short way round so the head ends up where it started
+    twirl.target = Math.round(twirl.x / (Math.PI * 2)) * Math.PI * 2;
+  }
+  function inspectPose(t) {
+    let i = 1;
+    while (i < INSPECT.length - 1 && t > INSPECT[i][0]) i++;
+    const a = INSPECT[i - 1], b = INSPECT[i];
+    const k = easeInOutSine(clamp((t - a[0]) / (b[0] - a[0]), 0, 1));
+    for (let j = 0; j < 7; j++) ins.pose[j] = a[j + 1] + (b[j + 1] - a[j + 1]) * k;
+  }
   let aimCheckT = 0, aimOnRock = false;
   function aimingAtRock(dt) {
     aimCheckT -= dt;
@@ -371,6 +414,8 @@ export function create(ctx) {
     const zz = ctx.zones?.current ?? 'mine';
     if (zz !== 'mine' && zz !== 'arena') return false; // no swinging in the factory / market
     if (cooldown > 0) return false;
+    stopInspect();
+    idleT = 0;
     const total = interval();
     cooldown = total;
     queued = false;
@@ -474,7 +519,11 @@ export function create(ctx) {
   }
   events.on('cards:changed', applyCards);
   events.on('save:loaded', () => { applyCards(); syncHeld(true); });
-  events.on('gear:changed', () => syncHeld(false));
+  events.on('gear:changed', (e) => {
+    const before = cur.key;
+    syncHeld(false);
+    if (started && e?.kind === 'pickaxe' && e.equipped !== undefined && (pendingKey || cur.key) !== before) flourish = true;
+  });
   events.on('zone:enter', () => syncHeld(true));
   events.on('rock:hit', (e) => { if (e.source === 'echo') { echoFlash = 1; ctx.player?.kick?.(-0.01, 0, 0.012); ctx.player?.shake?.(0.02, 0.12); } });
 
@@ -522,6 +571,39 @@ export function create(ctx) {
     }
   }
 
+  function updateInspect(dt) {
+    const m = ctx.player?.motion;
+    if (ins.on) {
+      ins.t += dt;
+      if (ins.t >= INSPECT_LEN || draw > 0.5 || (m && m.sprint01 > 0.5)) stopInspect();
+      else {
+        inspectPose(ins.t);
+        twirl.target = ins.pose[6] + Math.round((twirl.target - ins.pose[6]) / (Math.PI * 2)) * Math.PI * 2;
+      }
+    }
+    smoothDamp(ins.w, ins.on ? 1 : 0, ins.on ? 0.06 : 0.12, dt);
+    if (ins.w.x < 0.001 && !ins.on) ins.w.x = 0;
+    // a freshly equipped pickaxe: once it's drawn, show it off
+    if (flourish && !pendingKey && draw < 0.06 && !sw.active) { flourish = false; inspect(); }
+    // idle fidget: standing about with nothing to do → twirl the tool once in the hand
+    const still = !sw.active && !ins.on && draw < 0.1 && (!m || (m.bobAmount < 0.05 && m.sprint01 < 0.05));
+    idleT = still ? idleT + dt : 0;
+    if (idleT > nextFidget && !state.settings?.reduceMotion) {
+      idleT = 0; nextFidget = 11 + Math.random() * 9;
+      twirl.target += Math.PI * 2;
+      flick.v += 2.2;
+      events.emit('player:fidget', {});
+    }
+    springStep(twirl, twirl.target, 140, 15, dt);
+    springStep(flick, 0, 120, 11, dt);
+    // keep the angle small forever (whole turns look identical)
+    if (!ins.on && Math.abs(twirl.x - twirl.target) < 0.002 && Math.abs(twirl.v) < 0.01 && Math.abs(twirl.target) > 6) {
+      const wrap = Math.round(twirl.target / (Math.PI * 2)) * Math.PI * 2;
+      twirl.x -= wrap; twirl.target -= wrap;
+    }
+  }
+  const flick = { x: 0, v: 0 }; // a wrist flick that kicks off the idle twirl
+
   const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
   function updateTrail(dt) {
     const S = STYLES[sw.style] || STYLES.pick;
@@ -565,6 +647,7 @@ export function create(ctx) {
     else if (active && autoOn() && cooldown <= 0 && (ctx.zones?.current ?? 'mine') === 'mine' && aimingAtRock(dt)) swing();
 
     swingPose(dt);
+    updateInspect(dt);
 
     // ---- holster while a panel/overlay is up (or while swapping what's in the hand), draw on start
     const wantDraw = started && !ctx.ui.isPanelOpen?.() && !pendingKey ? 0 : 1;
@@ -611,20 +694,22 @@ export function create(ctx) {
 
     // swing + holster offsets on the pivot
     const dk = easeInOutSine(clamp(draw, 0, 1));
+    const iw = ins.w.x, ip = ins.pose;
     pivot.position.set(
-      pose[0] + P_HOLSTER[0] * dk,
-      pose[1] + P_HOLSTER[1] * dk,
-      pose[2] + P_HOLSTER[2] * dk,
+      pose[0] + P_HOLSTER[0] * dk + ip[0] * iw,
+      pose[1] + P_HOLSTER[1] * dk + ip[1] * iw + flick.x * 0.02,
+      pose[2] + P_HOLSTER[2] * dk + ip[2] * iw,
     );
     pivot.rotation.set(P_HOLSTER[3] * dk, P_HOLSTER[4] * dk, P_HOLSTER[5] * dk);
     const S = STYLES[sw.active ? sw.style : cur.style] || STYLES.pick;
     if (S.rot === 'swing') {
-      handRot.rotation.set(0, 0, 0);
+      handRot.rotation.set(ip[3] * iw, ip[4] * iw, ip[5] * iw + flick.x * 0.05);
       swingRot.rotation.set(pose[3] + recoil.x * 0.03, pose[4], pose[5]);
     } else {
-      handRot.rotation.set(pose[3] + recoil.x * 0.02, pose[4], pose[5]);
+      handRot.rotation.set(pose[3] + recoil.x * 0.02 + ip[3] * iw, pose[4] + ip[4] * iw, pose[5] + ip[5] * iw + flick.x * 0.05);
       swingRot.rotation.set(0, 0, 0);
     }
+    twirlG.rotation.y = twirl.x;
     pickRoot.rotation.set(-TUNE.tilt, TUNE.yaw, TUNE.roll, 'YZX');
     root.visible = draw < 0.98;
 
@@ -653,6 +738,12 @@ export function create(ctx) {
     get autoSwing() { return autoOn(); },
     setAutoSwing: (on) => setAuto(on, { quiet: true }),
     isSwinging: () => sw.active,
+    /** V: show the tool off (raise, turn, flip in the hand, put back). Returns false if busy. */
+    inspect,
+    isInspecting: () => ins.on,
+    /** debug: freeze the inspect at time t (seconds) for screenshots */
+    inspectAt(t) { ins.on = true; ins.t = t; ins.w.x = 1; ins.w.v = 0; inspectPose(t); twirl.x = twirl.target = ins.pose[6]; twirl.v = 0; },
+    inspectKeys: INSPECT,
     tune: TUNE,
     poses: POSES,
     rebuildArm() {
