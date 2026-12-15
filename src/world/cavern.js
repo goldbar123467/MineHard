@@ -420,7 +420,7 @@ export function create(ctx) {
     hemi.intensity = 2.4 * (R.hemi ?? 1) * hemiBoost;
     rim.color.set(R.rim?.color ?? '#000000'); rim.intensity = R.rim?.intensity ?? 0;
     const slow = 0.92 + 0.08 * Math.sin(t * 0.9);
-    if (R.key) key.intensity = R.key.intensity * (Q.fill !== false ? 1 : 1.25) * (R.key.flicker ? flick(t * 0.7, 3.3) : slow);
+    if (R.key) { key.intensity = R.key.intensity * (Q.fill !== false ? 1 : 1.25) * (R.key.flicker ? flick(t * 0.7, 3.3) : slow); if (R.key.color) key.color.set(R.key.color); }
     if (R.fill && fill.parent) fill.intensity = R.fill.intensity * slow;
     for (const L of roomPoints()) {
       const s = L.userData.roomSlot;

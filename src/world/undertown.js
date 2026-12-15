@@ -16,7 +16,7 @@
 // the town adds no lights (it borrows the mine's, like the other rooms); only the current zone is drawn.
 
 import * as THREE from 'three';
-import { ZONES, TOWN, townStations, townCellOfLocal } from '../core/data.js';
+import { ZONES, TOWN, DAY, townStations, townCellOfLocal } from '../core/data.js';
 import { townMats, Parts, HDR } from './undertown/kit.js';
 import { buildBuilding } from './undertown/buildings.js';
 import {
@@ -411,8 +411,47 @@ export function create(ctx) {
   // the lift cage makes a trip now and then (down into the shaft and back up with ore); the fountain water flows
   let cageT = 6, cagePhase = 0;
   const water = M.water?.map;
+  // ---------------------------------------------------------------------------------------------- the town's day
+  // The work day (DAY: 6 AM → 10 PM on the business clock) colours the town: a cool, clear morning; warm bright day;
+  // golden afternoon; a rosy dusk when the windows and the lamps come up; a blue, lamp-lit night shift. Mutates the mood
+  // that cavern.js reads every frame (key / fill / hemi / fog / tint / bloom / point-light slots) + the window glow.
+  const DAYKEYS = [
+    { h: 6, key: '#ffd0b8', ki: 360, fill: 220, sky: '#a8b4d0', ground: '#3a3030', hemi: 0.5, fog: '#141418', tint: '#e6ecff', bloom: 0.34, exp: 0.97, lamps: 0.55, win: 0.7, rim: 0.6 },
+    { h: 10, key: '#fff0dc', ki: 520, fill: 320, sky: '#d8c4a4', ground: '#4a3828', hemi: 0.72, fog: '#18120e', tint: '#fff2e0', bloom: 0.34, exp: 1.04, lamps: 0.25, win: 0.35, rim: 0.4 },
+    { h: 15, key: '#ffd2a0', ki: 480, fill: 300, sky: '#c9a47c', ground: '#4a3426', hemi: 0.6, fog: '#160f0a', tint: '#ffd8a8', bloom: 0.38, exp: 1.0, lamps: 0.45, win: 0.55, rim: 0.4 },
+    { h: 19, key: '#ffa868', ki: 330, fill: 220, sky: '#94707a', ground: '#3e2a24', hemi: 0.5, fog: '#160c0e', tint: '#ffc2a0', bloom: 0.46, exp: 0.96, lamps: 1.25, win: 1.35, rim: 0.3 },
+    { h: 22, key: '#a8b4ff', ki: 230, fill: 150, sky: '#4a4a6e', ground: '#2a2228', hemi: 0.42, fog: '#0c0a12', tint: '#c8d0ff', bloom: 0.5, exp: 0.92, lamps: 1.6, win: 1.8, rim: 0.2 },
+  ];
+  const baseSlot = pointSlots.map((s) => s.intensity);
+  const winMats = [];
+  batched.then?.(() => { statik.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) if (m?.name?.startsWith?.('Emissive_Window') && !winMats.find((w) => w.m === m)) winMats.push({ m, base: m.emissiveIntensity || 1 }); }); });
+  const cA = new THREE.Color(), cB = new THREE.Color();
+  const mixHex = (a, b, k) => `#${cA.set(a).lerp(cB.set(b), k).getHexString()}`;
+  let dayT = -1;
+  function applyDay(hour) {
+    let i = 0;
+    while (i < DAYKEYS.length - 2 && hour > DAYKEYS[i + 1].h) i++;
+    const A = DAYKEYS[i], B = DAYKEYS[i + 1];
+    const k0 = Math.min(1, Math.max(0, (hour - A.h) / (B.h - A.h)));
+    const k = k0 * k0 * (3 - 2 * k0);
+    const n = (x, y) => x + (y - x) * k;
+    mood.key.color = mixHex(A.key, B.key, k); mood.key.intensity = n(A.ki, B.ki);
+    mood.fill.intensity = n(A.fill, B.fill);
+    mood.sky = mixHex(A.sky, B.sky, k); mood.ground = mixHex(A.ground, B.ground, k); mood.hemi = n(A.hemi, B.hemi);
+    mood.fog = mixHex(A.fog, B.fog, k); mood.tint = mixHex(A.tint, B.tint, k); mood.bloom = n(A.bloom, B.bloom); mood.exposure = n(A.exp, B.exp);
+    mood.rim.intensity = n(A.rim, B.rim);
+    const lamps = n(A.lamps, B.lamps);
+    pointSlots.forEach((s, j) => { s.intensity = baseSlot[j] * (0.45 + 0.75 * lamps); });
+    const win = n(A.win, B.win);
+    for (const w of winMats) w.m.emissiveIntensity = w.base * win;
+    if (ctx.renderer) ctx.renderer.toneMappingExposure = mood.exposure;
+  }
+  applyDay(15);
+
   function update(dt) {
     if ((ctx.zones?.current ?? 'mine') !== 'undertown') return;
+    dayT -= dt;
+    if (dayT <= 0) { dayT = 0.5; const t = ctx.state.day?.t ?? 0; applyDay(DAY.startHour + Math.min(1, t / DAY.length) * (DAY.endHour - DAY.startHour)); }
     if (water) water.offset.y = (water.offset.y - dt * 0.06) % 1;
     const lift = buildings.lift;
     if (lift?.cage) {
