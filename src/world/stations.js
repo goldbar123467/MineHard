@@ -9,6 +9,7 @@ import { merge } from './props.js';
 import { rng, fieldstoneTextures, treadTextures, hazardTexture, signTextures, awningTexture, softSprite } from './tex.js';
 import { flameMaterial, volumeMaterial } from './shaders.js';
 import { ceilingAt } from './terrain.js';
+import { mergeByMaterial } from '../gems/bake.js';
 
 const T = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1));
 function mesh(geo, mat, cast = true, receive = true) { const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = receive; return m; }
@@ -260,12 +261,17 @@ function buildSite(i) {
   const crate = mesh(new THREE.BoxGeometry(0.38, 0.32, 0.38), M.plank(), true, true); crate.position.set(-R * 0.35, 0.16, -R * 0.4); crate.rotation.y = 0.4;
   const plates = mesh(merge([0, 1, 2, 3].map((k) => [new THREE.BoxGeometry(0.62, 0.035, 0.44), T(R * 0.35, 0.02 + k * 0.038, -R * 0.3, 0, 0.2 + k * 0.08)])), M.steel(), true, true);
   g.add(crate, plates);
-  // price sign facing away from the rock (the player walks up from outside the ring)
-  const sign = buildSign('BUILD SITE', { glyph: '⚒', sub: `NEW MACHINE PAD · ${p.cost.toLocaleString('en-US')} GOLD`, color: '#7fd4ff', width: 1.1 });
-  sign.group.children.slice(1).forEach((c) => c.removeFromParent()); // a post sign, not a hanging one
+  // price sign facing away from the rock (the player walks up from outside the ring): a plain dark board + one
+  // painted face (two draws, not the six of a per-face multi-material box)
+  const st = signTextures('BUILD SITE', { glyph: '⚒', sub: `NEW MACHINE PAD · ${p.cost.toLocaleString('en-US')} GOLD`, color: '#7fd4ff' });
+  const sw = 1.1, sh = sw / st.aspect;
+  const board = mesh(new THREE.BoxGeometry(sw, sh, 0.06), M.darkWood(), false, true);
+  board.position.set(0, 1.0, R + 0.4);
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(sw * 0.98, sh * 0.96), new THREE.MeshStandardMaterial({ name: 'Sign', map: st.map, emissiveMap: st.emissiveMap, emissive: '#ffffff', emissiveIntensity: 0.85, roughness: 0.8 }));
+  face.position.set(0, 1.0, R + 0.4 - 0.031); face.rotation.y = Math.PI; // local +Z points at the rock: face outward
   const post = mesh(new THREE.BoxGeometry(0.07, 1.1, 0.07), M.timber(), true, true); post.position.set(0, 0.55, R + 0.35);
-  sign.group.position.set(0, 1.0, R + 0.35 + 0.05); sign.group.rotation.y = Math.PI;
-  g.add(post, sign.group);
+  g.add(post, board, face);
+  mergeByMaterial(g); // stakes + post, chalk circle + cross → one mesh each
   return g;
 }
 

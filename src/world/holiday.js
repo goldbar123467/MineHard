@@ -9,6 +9,7 @@
 
 import * as THREE from 'three';
 import { depthOf } from '../core/data.js';
+import { mergeGemGlow } from './rooms/models.js';
 
 const SPOT = { x: 3.3, z: 12.8 };
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -43,6 +44,7 @@ export function create(ctx) {
     ctx.assets?.swapIn?.('holiday_tree', body)?.then?.((ok) => {
       if (!ok) return;
       star = body.getObjectByName('star');
+      mergeGemGlow(body); // six bauble colours → one draw
       const seen = new Map();
       body.traverse((o) => {
         if (!o.isMesh) return;
