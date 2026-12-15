@@ -63,6 +63,7 @@ export function freshState() {
     skills: {},            // Machine Workshop: machine type → [skill node ids] (bought with gem points)
     mine: { vent: 0, light: 0, dust: 0 },   // Mine Services: ventilation + lighting levels, dust in the air 0..1
     idle: { awaySec: 0, shards: 0, gold: 0, ore: 0, reports: 0 },
+    cat: { purr: 0, cd: 0, pets: 0 },        // Biscuit the mine cat: purr buff seconds left, cooldown, times petted
   };
 }
 

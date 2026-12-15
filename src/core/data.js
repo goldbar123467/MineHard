@@ -34,6 +34,10 @@ export const LAYOUT = {
   padRadius: 1.15,
 };
 
+/** Biscuit, the mine cat (src/world/cat.js): walks a ring of radius `ring` m around the rock at `speed` m/s; a pet
+ *  after the cooldown starts a purr that adds `shardMult` to ore shards for `duration` s. */
+export const CAT = { name: 'Biscuit', scale: 1.3, ring: 10.3, speed: 0.75, purr: { shardMult: 0.1, duration: 90, cooldown: 180 } };
+
 /** Percussive maintenance: whack a working machine with your pickaxe → it runs faster for a while (per machine). */
 export const TUNEUP = { speed: 0.5, duration: 12, cooldown: 40 };
 

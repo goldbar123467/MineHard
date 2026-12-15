@@ -185,6 +185,24 @@ export function create(ctx) {
     tone(t, 0.12, { f: 160, f2: 90, gain: 0.35, dest: c });
     bell(t, 260 * rand(0.95, 1.05), { ratios: [1, 2.7], gains: [1, 0.3], decay: 0.25, gain: 0.05, dest: c });
   };
+  // Biscuit: a soft purr (rumbling noise, amplitude-modulated ~24 Hz) and a little meow (two-formant sweep)
+  S.purr = ({ pos, long = false } = {}) => {
+    const t = ac.currentTime, sp = spatial(pos, 0.25), dur = long ? 3.2 : 1.8;
+    const c = chan({ gain: 0.8 * sp.gain, pan: sp.pan, rev: 0.05 });
+    const am = ac.createGain(); am.gain.value = 0.5; am.connect(c);
+    const lfo = ac.createOscillator(); lfo.frequency.value = 24; const lg = ac.createGain(); lg.gain.value = 0.45;
+    lfo.connect(lg); lg.connect(am.gain); lfo.start(t); lfo.stop(t + dur + 0.1); track(lfo, dur);
+    noise(t, dur, { gain: 0.5, a: 0.25, brown: true, filters: [{ type: 'lowpass', f: 210 }, { type: 'highpass', f: 45 }], dest: am });
+    setTimeout(() => { try { am.disconnect(); lg.disconnect(); } catch { /* gone */ } }, (dur + 1) * 1000);
+  };
+  S.meow = ({ pos, startled = false } = {}) => {
+    const t = ac.currentTime, sp = spatial(pos, 0.2), p = rand(0.92, 1.1) * (startled ? 1.25 : 1);
+    const c = chan({ gain: 0.55 * sp.gain, pan: sp.pan, rev: 0.12 });
+    const d = startled ? 0.22 : 0.48;
+    tone(t, d, { type: 'sawtooth', f: 520 * p, f2: 760 * p, gain: 0.05, a: 0.03, lp: 1800, dest: c });
+    tone(t + d * 0.45, d * 0.7, { type: 'sawtooth', f: 760 * p, f2: 480 * p, gain: 0.045, a: 0.02, lp: 1500, dest: c });
+    tone(t, d * 1.1, { type: 'triangle', f: 1040 * p, f2: 1380 * p, gain: 0.02, a: 0.03, dest: c });
+  };
   // idle twirl: a quick whoosh round the hand and a leathery catch
   S.twirl = () => {
     const t = ac.currentTime, p = rand(0.92, 1.08);
