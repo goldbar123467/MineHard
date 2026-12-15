@@ -192,7 +192,7 @@ def rich_materials(materials=None):
         m['bv_rich'] = 1
 
 
-def light_rig(target, key=3.0, fill=0.7, sky=(0.11, 0.09, 0.075), sky_strength=1.0, ground=(0.34, 0.29, 0.24)):
+def light_rig(target, key=1.55, fill=0.45, sky=(0.11, 0.09, 0.075), sky_strength=0.55, ground=(0.3, 0.25, 0.2)):
     """Cozy rig around `target` (object). The model's front (glTF +Z) faces Blender −Y."""
     sc = bpy.context.scene
     lo, hi = _bbox(target)
@@ -220,7 +220,7 @@ def light_rig(target, key=3.0, fill=0.7, sky=(0.11, 0.09, 0.075), sky_strength=1
         sc.collection.objects.link(ob)
         made.append(ob)
     ad = bpy.data.lights.new('BakeBounce', 'AREA')
-    ad.energy = 60.0 * size * size
+    ad.energy = 22.0 * size * size
     ad.size = size * 1.6
     ad.color = (1.0, 0.75, 0.5)
     ob = bpy.data.objects.new('BakeBounce', ad)
@@ -304,7 +304,7 @@ def bake_object(ob, name, size=1024, samples=96, margin=6, keep=('Emissive',), s
         node = m.node_tree.nodes.new('ShaderNodeTexImage')
         node.image = dummy
         m.node_tree.nodes.active = node
-    bpy.ops.object.bake(type='COMBINED', pass_filter={'DIRECT', 'INDIRECT', 'DIFFUSE', 'GLOSSY', 'TRANSMISSION', 'EMIT'},
+    bpy.ops.object.bake(type='COMBINED', pass_filter={'DIRECT', 'INDIRECT', 'DIFFUSE', 'TRANSMISSION', 'EMIT'},
                         use_clear=True, margin=margin)
     # 3) to an 8-bit sRGB image the exporter can write as JPEG
     out = bpy.data.images.new(f'Baked_{name}_srgb', size, size, alpha=False)

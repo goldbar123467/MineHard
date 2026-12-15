@@ -11,9 +11,9 @@
 import * as THREE from 'three';
 import { Parts, T, HDR, archWallGeo, archGeo, sagPoints } from './kit.js';
 
-const WIN = HDR('#ffb45a', 2.1);       // warm window glow (HDR → bloom)
-const WIN2 = HDR('#ffc878', 1.7);
-const LAMP = HDR('#ffc070', 3.0);
+const WIN = HDR('#ffb45a', 1.35);       // warm window glow (HDR → bloom)
+const WIN2 = HDR('#ffc878', 1.2);
+const LAMP = HDR('#ffc070', 1.5);
 const C = (hex, k = 1) => new THREE.Color(hex).multiplyScalar(k);
 
 // ------------------------------------------------------------------------------------------------ facade pieces

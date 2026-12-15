@@ -109,7 +109,7 @@ SPEC = {
     'building_shed':    dict(pivot='floor', box=((-4.60, 0.0, -3.65), (4.60, 6.50, 3.70))), # open front: a cart bay
     'building_bunkhouse': dict(pivot='floor', box=((-4.50, 0.0, -3.50), (4.50, 6.00, 3.50))),
     'building_hall':    dict(pivot='floor', box=((-4.50, 0.0, -3.50), (4.50, 6.50, 3.50))),
-    'building_vault':   dict(pivot='floor', box=((-5.00, 0.0, -3.50), (5.00, 6.50, 3.50))), # open front: shelves visible inside
+    'building_vault':   dict(pivot='floor', box=((-5.30, 0.0, -3.75), (5.30, 7.60, 3.90))), # open front: shelves visible inside
     'building_office':  dict(pivot='floor', box=((-4.50, 0.0, -3.50), (4.50, 6.50, 3.50))),
     # ---- ore (src/rock/oreModels.js takes the geometry only and tints it; procedural fallbacks when missing)
     'ore_crystal':      dict(pivot='floor', box=((-0.70, -0.10, -0.78), (0.88, 1.00, 0.83))), # NORMALISED vein crystal: base at origin, +Y, height 1 (instanced, scaled in game)

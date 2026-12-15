@@ -51,9 +51,9 @@ def build(L):
                 long_ = k % 2 == 0
                 y = 0.65 + k * 0.62
                 L.box((0.62 if long_ else 0.4, 0.5, 0.14), at=(sx * (X1 - (0.31 if long_ else 0.2)), y, z + sz * 0.04),
-                      mat='StoneWarm', bevel=0.02, segs=1, name='quoin')
+                      mat='StoneWarm', bevel=0, name='quoin')
                 L.box((0.14, 0.5, 0.4 if long_ else 0.62), at=(sx * (X1 + 0.04), y, z - sz * (0.2 if long_ else 0.31)),
-                      mat='StoneWarm', bevel=0.02, segs=1, name='quoin')
+                      mat='StoneWarm', bevel=0, name='quoin')
     # string course under the eave
     L.box((X1 - X0 + 0.2, 0.16, 0.18), at=(0, YE - 0.1, ZF + 0.06), mat='StoneWarm', bevel=0, name='cornice')
     for sx in (-1, 1):

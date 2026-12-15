@@ -9,7 +9,7 @@ import { atlasPlane } from './textures.js';
 import { rng } from '../tex.js';
 
 const C = (hex, k = 1) => new THREE.Color(hex).multiplyScalar(k);
-const IRON = C('#26221e'), LAMP = HDR('#ffc070', 3.0), GOLD = C('#c99a4a');
+const IRON = C('#26221e'), LAMP = HDR('#ffc070', 1.5), GOLD = C('#c99a4a');
 
 /** Cast-iron street lamp, 3.3 m, lantern on top. Returns { group (swap 'lamp_post'), light: local Vector3 }. */
 export function lampPost(M, { height = 3.3, arm = false } = {}) {

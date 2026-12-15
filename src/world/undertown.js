@@ -119,7 +119,7 @@ export function create(ctx) {
       const x = p.getX(i), z = p.getZ(i);
       uv.setXY(i, (x + Z.hw) / 8, (z + Z.hd) / 8);
       const edge = Math.max(Math.abs(x) / Z.hw, Math.abs(z) / Z.hd);
-      const k = 1.02 - 0.3 * THREE.MathUtils.smoothstep(edge, 0.62, 1.0);
+      const k = 0.74 - 0.26 * THREE.MathUtils.smoothstep(edge, 0.55, 1.0);
       col[i * 3] = k; col[i * 3 + 1] = k * 0.98; col[i * 3 + 2] = k * 0.94;
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -132,7 +132,7 @@ export function create(ctx) {
     const cc = new Float32Array(cp.count * 3);
     for (let i = 0; i < cp.count; i++) {
       cuv.setXY(i, cp.getX(i) / 1.6, cp.getZ(i) / 1.6);
-      const k = 1.06 - 0.12 * (Math.hypot(cp.getX(i), cp.getZ(i)) / 5.6);
+      const k = 0.8 - 0.1 * (Math.hypot(cp.getX(i), cp.getZ(i)) / 5.6);
       cc[i * 3] = k; cc[i * 3 + 1] = k; cc[i * 3 + 2] = k;
     }
     cg.setAttribute('color', new THREE.BufferAttribute(cc, 3));
@@ -323,7 +323,7 @@ export function create(ctx) {
   const CRY = [['#7fe6ff', -33, 8, -12], ['#c99bff', 33, 9, 6], ['#5ff0c8', -20, 10, -25.5], ['#ffb45a', 22, 8.5, -25.5], ['#9fefff', 33, 7.5, -18], ['#c99bff', -33, 9.5, 14]];
   CRY.forEach(([color, x, y, z], i) => {
     const dir = new THREE.Vector3(-Math.sign(x) * (Math.abs(x) > 30 ? 1 : 0), -0.3, Math.abs(z) > 25 ? 1 : 0).normalize();
-    crystals(P, M, new THREE.Vector3(x, y, z), dir, 40 + i, HDR(color, 1.6), 1.4);
+    crystals(P, M, new THREE.Vector3(x, y, z), dir, 40 + i, HDR(color, 1.15), 1.4);
   });
   P.build(layout, { name: 'undertown-decor' });
 
@@ -365,10 +365,10 @@ export function create(ctx) {
     ...PLAZA_LAMPS.map(([x, z]) => ({ pos: W(x, 3.0, z), color: '#ffcf8a', intensity: 9, distance: 9, flicker: 0.3 })),
   ];
   const mood = {
-    fog: '#1c140e', density: 0.0105, sky: '#e2bf96', ground: '#5c4232', hemi: 1.12, bloom: 0.85, tint: '#ffd49a', exposure: 1.16,
+    fog: '#160f0a', density: 0.012, sky: '#c9a47c', ground: '#4a3426', hemi: 0.6, bloom: 0.38, tint: '#ffd8a8', exposure: 1.0,
     rim: { color: '#a8c8ff', intensity: 0.4, from: W(-16, 13, 26), to: W(4, 0, -10) },
-    key: { pos: W(0, H - 1.2, 3), target: W(0, 0, -1), color: '#ffd9ae', intensity: 1250, angle: 1.3, penumbra: 0.9, distance: 70 },
-    fill: { pos: W(0, H - 2.5, 20), target: W(0, 2, -20), color: '#ffc994', intensity: 820, angle: 0.95, penumbra: 1, distance: 70 },
+    key: { pos: W(0, H - 1.2, 3), target: W(0, 0, -1), color: '#ffd2a0', intensity: 480, angle: 1.3, penumbra: 0.95, distance: 70 },
+    fill: { pos: W(0, H - 2.5, 20), target: W(0, 2, -20), color: '#ffc994', intensity: 300, angle: 0.95, penumbra: 1, distance: 70 },
     points: pointSlots,
   };
 

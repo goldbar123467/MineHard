@@ -85,7 +85,7 @@ for (const f of files) {
   const budget = name.startsWith('building_') ? 9000 : 5000;
   if (tris > budget) issues.push(`${Math.round(tris)} triangles > ${budget}`);
   const draws = json.nodes.reduce((a, n) => a + (n.mesh !== undefined ? json.meshes[n.mesh].primitives.length : 0), 0);
-  const kb = name.startsWith('building_') ? 450 : 300;
+  const kb = name.startsWith('building_') ? 720 : 300; // baked buildings carry a 1024² lighting texture
   if (bytes > kb * 1024) issues.push(`${(bytes / 1024).toFixed(0)} KB > ${kb} KB`);
   const spec = SPEC[name];
   if (spec) {
