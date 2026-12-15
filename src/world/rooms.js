@@ -323,7 +323,7 @@ export function create(ctx) {
     for (const m of a.flames) m.uniforms.uTime.value = t;
     for (const b of a.belts) b.offset.x = (b.offset.x - dt * 0.35) % 1;
     for (const s of a.spinners) s.rotation.y += dt * 0.35;
-    for (const w of a.wheels) w.obj.rotation[w.axis] += dt * w.speed;
+    for (const w of a.wheels) { const k = w.boost ? (w.kT = (w.kT ?? 1) + ((w.boost() || 1) - (w.kT ?? 1)) * Math.min(1, dt * 1.5)) : 1; w.obj.rotation[w.axis] += dt * w.speed * k; }
     for (const m of a.bulbs) m.emissiveIntensity = 2.3 + 0.35 * Math.sin(t * 2.1);
     for (const e of a.emissive) {
       if (e.kind === 'pulse') e.m.emissiveIntensity = e.base * (0.75 + 0.35 * Math.pow(0.5 + 0.5 * Math.sin(t * 1.7), 2));

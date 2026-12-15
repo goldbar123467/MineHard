@@ -263,8 +263,10 @@ export function buildFactory(ctx, Z, group, live, anim, bays) {
       for (const o of [d, f]) o?.traverse((m) => { m.userData.noBatch = true; });
       mergeGemGlow(g);
       anim.wheels = (anim.wheels || []).filter((w) => w.root !== g);
-      if (d) anim.wheels.push({ root: g, obj: d, axis: 'x', speed: 0.55 });
-      if (f) anim.wheels.push({ root: g, obj: f, axis: 'x', speed: 2.9 });
+      // it turns lazily, and hard (×3) while any polishing bay is busy
+      const busy = () => (ctx.state?.polish?.bays || []).some((b) => b && b.left > 0) ? 3 : 1;
+      if (d) anim.wheels.push({ root: g, obj: d, axis: 'x', speed: 0.55, boost: busy });
+      if (f) anim.wheels.push({ root: g, obj: f, axis: 'x', speed: 2.9, boost: busy });
     };
     bind();
     swap('grand_tumbler', g, bind);

@@ -191,6 +191,8 @@ export function createUI(ctx) {
           onchange: (e) => { st.seasonal = e.target.checked; ctx.events.emit('settings:changed', { seasonal: st.seasonal }); ctx.save.save(); } }),
           'Seasonal decorations (the winter tree by the spawn)'),
         el('div.bv-row', 'Mouse sensitivity', sens),
+        el('div.bv-row', 'Field of view', el('input', { type: 'range', min: '55', max: '95', step: '1', value: String(st.fov ?? Math.round(ctx.camera?.fov || 70)),
+          oninput: (e) => { st.fov = parseInt(e.target.value, 10); ctx.save.save(); } })),
         el('div.bv-row', 'Volume', vol),
         el('div.bv-row', 'Music', el('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(st.music ?? 0.6),
           oninput: (e) => { st.music = parseFloat(e.target.value); ctx.events.emit('settings:changed', {}); ctx.save.save(); } })),

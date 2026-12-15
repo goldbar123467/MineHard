@@ -279,7 +279,8 @@ export function create(ctx) {
     motion.land = land.x;
 
     // sprint FOV
-    const fovTarget = baseFov + SPRINT_FOV * motion.sprint01 * clamp(speed / PLAYER.sprintSpeed, 0, 1);
+    const userFov = ctx.state?.settings?.fov;   // pause menu / title settings: field of view (vertical degrees)
+    const fovTarget = (userFov > 40 && userFov < 110 ? userFov : baseFov) + SPRINT_FOV * motion.sprint01 * clamp(speed / PLAYER.sprintSpeed, 0, 1);
     fov += (fovTarget - fov) * damp(6, dt);
     const fovNow = fov + fovKick.x;
     if (Math.abs(camera.fov - fovNow) > 0.01) { camera.fov = fovNow; camera.updateProjectionMatrix(); }

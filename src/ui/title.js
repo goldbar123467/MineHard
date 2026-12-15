@@ -256,6 +256,7 @@ export function create(ctx) {
     });
     slider('Music', 'title-music', 0, 1, 0.05, st.music ?? 0.6, pct, (x) => { st.music = x; unlockAudio(); save(); });
     slider('Mouse sensitivity', 'title-sens', 0.2, 3, 0.05, st.sensitivity ?? 1, (x) => `${x.toFixed(2)}×`, (x) => { st.sensitivity = x; ctx.save?.save?.(); });
+    slider('Field of view', 'title-fov', 55, 95, 1, st.fov ?? Math.round(ctx.camera?.fov || 70), (x) => `${Math.round(x)}°`, (x) => { st.fov = Math.round(x); ctx.save?.save?.(); });
     const fpsBox = gfx[2]?.querySelector?.('input[type=checkbox]') || el('input', { type: 'checkbox', checked: !!st.showFps, onchange: (e) => { st.showFps = e.target.checked; ctx.save?.save?.(); } });
     fpsBox.dataset.test = 'title-fps';
     row('Show FPS counter', fpsBox, 'check');
