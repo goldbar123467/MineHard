@@ -132,7 +132,8 @@ def build(L):
         L.torus(0.112, 0.012, at=(-0.46, 0.5, z), axis='z', mat='Brass', segs=14, ring=3, name='lv2_band')
     L.cyl(0.05, 0.03, at=(-0.46, 0.66, -0.05), axis='y', mat='Plaster', segs=12, name='lv2_gauge')
     L.torus(0.05, 0.01, at=(-0.46, 0.675, -0.05), axis='y', mat='Brass', segs=12, ring=3, name='lv2_gauge_ring')
-    K.pipe(L, [(-0.46, 0.61, 0.15), (-0.46, Y + 0.05, 0.15), (-0.2, Y + 0.05, 0.15)], r=0.022, mat='Copper', flange_mat='Brass')
+    with K.prefixed(L, 'lv2_'):
+        K.pipe(L, [(-0.46, 0.61, 0.15), (-0.46, Y + 0.05, 0.15), (-0.2, Y + 0.05, 0.15)], r=0.022, mat='Copper', flange_mat='Brass')
     # lv3: brass straps across the cheeks + a counterweight block on the flywheel side
     for z in (-0.32, 0.32):
         L.box((0.7, 0.05, 0.04), at=(0, 0.72, z), mat='Brass', bevel=0, name='lv3_strap')

@@ -1,5 +1,5 @@
 # BEDROCK VAULT — beauty renders: each GLB on a cozy cave stage, lit like the game (warm lanterns, cool rim), AgX.
-#   blender -b --factory-startup -noaudio --python tools/blender/render_beauty.py -- <name...> [--size 1100] [--samples 96]
+#   blender -b --factory-startup -noaudio --python tools/blender/render_beauty.py -- <name...> [--size 1100] [--samples 96] [--back]
 # Output: tools/blender/beauty/<name>.png. Baked materials (Baked_*) render UNLIT — exactly what the game shows.
 # Tinted-in-game materials get a representative tint (gems amethyst, ore copper, capsule epic violet, crew accent).
 import math
@@ -17,6 +17,7 @@ if '--size' in argv:
     size = int(argv[argv.index('--size') + 1]); del argv[argv.index('--size'):argv.index('--size') + 2]
 if '--samples' in argv:
     samples = int(argv[argv.index('--samples') + 1]); del argv[argv.index('--samples'):argv.index('--samples') + 2]
+BACK = '--back' in argv          # view from the back-left instead (writes <name>_back.png)
 names = [a for a in argv if not a.startswith('-')]
 TINT = {'Emissive_Gem': (0.62, 0.32, 1.0), 'Ore': (0.85, 0.45, 0.2), 'Capsule_Shell': (0.72, 0.36, 1.0), 'Crew_Accent': (0.25, 0.6, 1.0)}
 
@@ -101,7 +102,7 @@ def render(name):
             v.co.z = (y / R) ** 2 * R * 0.9
     bpy.ops.object.shade_smooth()
     # camera: three-quarter hero view from the front-right, slightly low for a grand read
-    cam_d = Vector((0.78, -1.5, 0.62)).normalized()
+    cam_d = Vector((-0.78, 1.5, 0.62) if BACK else (0.78, -1.5, 0.62)).normalized()
     cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
     cam.data.lens = 55
     dist = radius / math.sin(cam.data.angle / 2) * 1.02
@@ -143,7 +144,7 @@ def render(name):
     sc.render.resolution_y = int(size * 0.75)
     sc.render.film_transparent = False
     os.makedirs(OUT, exist_ok=True)
-    sc.render.filepath = os.path.join(OUT, name + '.png')
+    sc.render.filepath = os.path.join(OUT, name + ('_back' if BACK else '') + '.png')
     bpy.ops.render.render(write_still=True)
     print('BVBEAUTY', sc.render.filepath)
 

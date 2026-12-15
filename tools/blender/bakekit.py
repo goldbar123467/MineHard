@@ -343,6 +343,18 @@ def bake_object(ob, name, size=1024, samples=96, margin=6, keep=('Emissive',), s
         for slot in o.material_slots:
             if not is_keep(slot.material):
                 slot.material = bm
+        # many slots now hold the same Baked material: send every face to the FIRST slot with its material, so the
+        # duplicates fall empty and get removed — the exporter writes one primitive (= one draw call) per slot
+        first, remap = {}, []
+        for i, slot in enumerate(o.material_slots):
+            key = slot.material.name if slot.material else None
+            first.setdefault(key, i)
+            remap.append(first[key])
+        if len(set(remap)) < len(remap):
+            idx = [0] * len(o.data.polygons)
+            o.data.polygons.foreach_get('material_index', idx)
+            o.data.polygons.foreach_set('material_index', [remap[k] for k in idx])
+            o.data.update()
         bpy.context.view_layer.objects.active = o
         for x in bpy.context.view_layer.objects:
             x.select_set(x == o)

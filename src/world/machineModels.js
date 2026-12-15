@@ -22,6 +22,7 @@ import { M } from './mats.js';
 import { merge } from './props.js';
 import { hazardTexture, softSprite } from './tex.js';
 import { volumeMaterial } from './shaders.js';
+import { spring, smoothDamp, damp, noise1 } from '../core/motion.js';
 
 const T = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1));
 const STYLE = {
@@ -43,6 +44,7 @@ function mesh(g, m, cast = true) { const x = new THREE.Mesh(g, m); x.castShadow 
 function zCyl(r, segs = 14) { const c = new THREE.CylinderGeometry(r, r, 1, segs, 1, false); c.rotateX(Math.PI / 2); c.translate(0, 0, 0.5); return c; }
 const ease = { outCubic: (t) => 1 - Math.pow(1 - t, 3), inCubic: (t) => t * t * t, smooth: (t) => t * t * (3 - 2 * t) };
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
+const fxv = new THREE.Vector3(), fxd = new THREE.Vector3();   // scratch for fx/light calls (they copy what they get)
 
 // ------------------------------------------------------------------------------------------------ piston
 function buildPiston(I) {
@@ -236,10 +238,15 @@ function buildDrill(I) {
     [new THREE.BoxGeometry(0.02, 0.05, 0.75), T(-0.445, 0.62, -0.1)], [new THREE.BoxGeometry(0.02, 0.05, 0.75), T(0.445, 0.62, -0.1)],
     [new THREE.TorusGeometry(0.27, 0.012, 6, 24), T(0, 0.95, 0.025)],
   ])), I.accentMat, false));
+  // telescoping shaft: dark outer sleeve + chrome inner rod with a brass key stripe (the stripe makes the spin readable)
   const shaft = new THREE.Group();
-  const s1 = mesh(G('dr-s1', () => zCyl(0.12)), M.darkIron()); const s2 = mesh(G('dr-s2', () => zCyl(0.075)), M.chrome());
-  const collars = mesh(G('dr-col', () => merge([0.2, 0.5, 0.8].map((z) => [new THREE.TorusGeometry(0.085, 0.018, 6, 14), T(0, 0, z)]))), M.brass(), false);
-  shaft.add(s1, s2, collars);
+  const s1 = mesh(G('dr-s1b', () => zCyl(0.07)), M.darkIron());
+  const spinRod = new THREE.Group();
+  const s2 = mesh(G('dr-s2b', () => zCyl(0.05)), M.chrome());
+  const key = mesh(G('dr-key', () => { const b = new THREE.BoxGeometry(0.022, 0.014, 1); b.translate(0, 0.05, 0.5); return b; }), M.brass(), false);
+  const collars = mesh(G('dr-colb', () => merge([0.15, 0.45, 0.75].map((z) => [new THREE.TorusGeometry(0.058, 0.012, 6, 14), T(0, 0, z)]))), M.brass(), false);
+  spinRod.add(s2, key, collars);
+  shaft.add(s1, spinRod);
   shaft.position.set(0, 0.95, 0.4);
   const head = new THREE.Group(); head.name = 'drill_bit';
   const bitMat = M.steel().clone(); bitMat.emissive = new THREE.Color('#ff4a10'); bitMat.emissiveIntensity = 0; bitMat.color.set('#9aa0a8');
@@ -250,43 +257,124 @@ function buildDrill(I) {
   const root = new THREE.Group();
   root.add(base, lv2, lv3, shaft, head);
   head.position.set(0, 0.95, 1.3);
-  let spin = 0, angle = 0, heat = 0, kick = 0, sparkT = 0;
+
+  // ---- ONE master: the spin speed ω (a spring — quick spool-up with a little overshoot, slow coast-down to a lazy
+  // idle). Its angle turns the bit, the gear train (exact 2:1 mesh), the fan, the governor; the governor's spread and
+  // the tach needle follow ω through their own bouncy springs (secondary motion); exhaust puffs + the rain-cap rattle,
+  // chips/sparks and coolant mist fire on phase events of the same angle (see .claude/skills/bedrock-polish §3).
+  const W_MAX = 30, W_IDLE = 2.2;
+  const spin = { x: 0, v: 0 }, gov = { x: 0, v: 0 }, ndl = { x: 2.09, v: 0 }, feed = { x: 1.3, v: 0 }, flap = { x: 0, v: 0 };
+  let angle = 0, heat = 0, kick = 0, rig = null, level = 1, heatMats = null, lastHead = null, lastBase = null;
+  let nextPuff = 0, nextChip = 0, nextMist = 0;
+  function findRig() {
+    const g = base.getObjectByName('gear');
+    if (!g || g === gear) return null;
+    const r = {
+      gear: g, pin: base.getObjectByName('pinion'), fan: base.getObjectByName('fan'), gov: base.getObjectByName('governor'),
+      ga: base.getObjectByName('gova'), gb: base.getObjectByName('govb'), needle: base.getObjectByName('needle'),
+      flap: base.getObjectByName('flap'), lv: [2, 3, 4, 5].map((k) => base.getObjectByName(`lv${k}`)),
+    };
+    if (r.ga) r.ga.rotation.order = 'YXZ';
+    if (r.gb) r.gb.rotation.order = 'YXZ';
+    lv2.visible = lv3.visible = false;     // the GLB brings its own level parts
+    shaft.position.z = NOSE;
+    applyLevel(r);
+    return r;
+  }
+  const NOSE = 0.6;                         // v2 gearbox nose (drill_base.glb)
+  function applyLevel(r) { if (r) r.lv.forEach((o, i) => { if (o) o.visible = level >= i + 2; }); }
+  /** the GLB bit's carbide tip glows with heat: one material clone per drill so drills heat up independently */
+  function findHeat() {
+    const out = [];
+    head.traverse((o) => {
+      if (!o.isMesh || o.material?.name !== 'Emissive_Heat') return;
+      if (!o.userData.ownHeat) { o.material = o.material.clone(); o.material.emissive.set('#ff5a1a'); o.userData.ownHeat = true; }
+      out.push(o.material);
+    });
+    return out;
+  }
   return {
     root, base, head, headName: 'drill_bit', baseName: 'drill_base', lv2, lv3,
+    setLevel(l) { level = l; if (rig) lv2.visible = lv3.visible = false; applyLevel(rig); },
     update(dt, { progress = 0, active, local, t }) {
+      if (!rig && base.children[0] !== lastBase) { lastBase = base.children[0]; rig = findRig(); }
+      if (head.children[0] !== lastHead) { lastHead = head.children[0]; heatMats = findHeat(); }
       const D = local ? local.z : 2.5;
-      spin += ((active ? 30 : 0) - spin) * Math.min(1, dt * (active ? 2.5 : 0.8));
-      angle += spin * dt;
-      // GLB-swapped bits keep spinning: rotate the whole head content
-      if (head.children.length === 1 && head.children[0] === spinner) spinner.rotation.z = angle; else head.rotation.z = angle;
-      heat += ((active ? 1 : 0) - heat) * Math.min(1, dt * (active ? 0.35 : 0.6));
-      bitMat.emissiveIntensity = heat * 0.45;
+      // master speed: fast attack, slow release, never backwards
+      if (active) spring(spin, W_MAX, 9, 0.55, dt); else spring(spin, W_IDLE, 1.4, 1, dt);
+      if (spin.x < 0) { spin.x = 0; spin.v = 0; }
+      const w = spin.x, wn = clamp01(w / W_MAX);
+      angle += w * dt;
+      const spinObj = head.children.length === 1 && head.children[0] === spinner ? spinner : head.children[0];
+      if (spinObj) spinObj.rotation.z = angle;
+      spinRod.rotation.z = angle;
+      // heat: builds slowly while cutting, cools a little faster
+      heat = damp(heat, active ? 1 : 0, active ? 0.4 : 0.6, dt);
+      kick = Math.max(0, kick - dt * 6);
+      const glow = heat * (1.3 + 0.25 * noise1(t * 7)) + kick * 1.2;
+      bitMat.emissiveIntensity = glow * 0.45;
+      if (heatMats) for (let i = 0; i < heatMats.length; i++) heatMats[i].emissiveIntensity = glow;
+      // feed the bit into the rock (critically damped), axial chatter from the master angle (2 flutes → 2 per rev)
       const press = active ? 0.06 + 0.03 * (1 - progress) : -0.25;
       const goalZ = Math.max(1.0, D - 0.9 + press);
-      head.position.z += (goalZ - head.position.z) * Math.min(1, dt * (active ? 6 : 1.5));
-      if (local) head.position.y = THREE.MathUtils.clamp(local.y, 0.6, 1.5);
-      const j = active ? 0.004 : 0;
-      head.position.x = (Math.random() - 0.5) * j; head.position.y += (Math.random() - 0.5) * j;
-      const len = Math.max(0.05, head.position.z - 0.4);
-      s1.scale.z = Math.min(len, 0.45); s2.scale.z = len; collars.rotation.z = angle * 0.5; collars.scale.z = len;
+      smoothDamp(feed, goalZ, active ? 0.12 : 0.7, dt);
+      head.position.z = feed.x + Math.sin(angle * 2) * 0.004 * wn * (active ? 1 : 0.25) - kick * 0.035;
+      head.position.y = (local ? THREE.MathUtils.clamp(local.y, 0.6, 1.5) : 0.95) + noise1(t * 41 + 3) * 0.0025 * wn;
+      head.position.x = noise1(t * 47) * 0.0025 * wn;
+      // telescoping shaft from the nose to the bit's back
+      const len = Math.max(0.05, head.position.z - shaft.position.z);
+      s1.scale.z = Math.min(len, 0.3); s2.scale.z = key.scale.z = len; collars.scale.z = len;
       shaft.position.y = head.position.y;
-      gear.rotation.x = -angle * 0.4;
-      kick = Math.max(0, kick - dt * 8);
-      base.position.x = (Math.random() - 0.5) * 0.006 * (spin / 30);
-      if (active && spin > 10) {
-        sparkT -= dt;
-        if (sparkT <= 0) { sparkT = 0.05; I.fx('spark', new THREE.Vector3(0, head.position.y, head.position.z + 0.9), { color: '#ffb35a', count: 2, speed: 3.5, size: 0.02, life: 0.35, dir: new THREE.Vector3(0, 0.4, -1) }); }
-        I.light(new THREE.Vector3(0, head.position.y + 0.1, head.position.z + 0.6), '#ff9a40', 3 + heat * 4 + kick * 6);
+      // engine rumble on the chassis
+      base.position.y = noise1(t * 33) * 0.0018 * wn;
+      base.position.x = noise1(t * 29 + 7) * 0.0015 * wn;
+      if (rig) {
+        rig.gear.rotation.x = angle * 0.5;                // big gear at half the bit speed …
+        if (rig.pin) rig.pin.rotation.x = -angle;         // … pinion 16:8 → twice the gear, the other way
+        if (rig.fan) rig.fan.rotation.z = -angle * 1.6;
+        const gy = angle * 0.35;
+        if (rig.gov) rig.gov.rotation.y = gy;
+        spring(gov, 0.85 * wn * wn, 30, 0.32, dt);        // flyballs swing out with speed (and bob)
+        if (rig.ga) rig.ga.rotation.set(0, gy, gov.x);
+        if (rig.gb) rig.gb.rotation.set(0, gy, -gov.x);
+        spring(ndl, 2.09 - 4.18 * wn + (active ? noise1(t * 9) * 0.06 : 0), 70, 0.38, dt);   // clockwise as seen from +X
+        if (rig.needle) rig.needle.rotation.x = ndl.x;
+        // exhaust: a puff every 3 motor turns (motor = 1.6 × bit); each one pops the rain cap, which rattles shut
+        const motor = angle * 1.6;
+        if (motor >= nextPuff) {
+          if (nextPuff > 0 && wn > 0.05) {          // (an idling engine still puffs now and then)
+            I.fx('puff', fxv.set(0.24, 1.6, -0.42), { color: '#8d8781', count: 1, speed: 0.5 + wn * 0.6, size: 0.1 + 0.08 * wn, life: 0.9 });
+            flap.v += 5 + 7 * wn;
+          }
+          nextPuff = (Math.floor(motor / (Math.PI * 6)) + 1) * Math.PI * 6;
+        }
+        spring(flap, 0, 160, 0.25, dt);
+        if (flap.x < 0) { flap.x = 0; flap.v = -flap.v * 0.35; }
+        if (rig.flap) rig.flap.rotation.x = -Math.min(1.1, flap.x);
+        // coolant mist at the nozzle (level 3+) while cutting hot
+        if (level >= 3 && active && heat > 0.25 && angle >= nextMist) {
+          I.fx('puff', fxv.set(0.1, 1.04, 0.7), { color: '#d8eef2', count: 1, speed: 0.9, size: 0.07, life: 0.5, dir: fxd.set(-0.4, -0.3, 1) });
+          nextMist = angle + Math.PI * 1.5;
+        } else if (angle > nextMist + Math.PI * 3) nextMist = angle;
       }
+      // chips + sparks: every quarter turn of the bit while it bites
+      if (active && wn > 0.4) {
+        if (angle >= nextChip) {
+          I.fx('spark', fxv.set(0, head.position.y, head.position.z + 0.9), { color: '#ffb35a', count: 2, speed: 3.5, size: 0.02, life: 0.35, dir: fxd.set(0, 0.4, -1) });
+          nextChip = angle + Math.PI / 2;
+        }
+        I.light(fxv.set(0, head.position.y + 0.1, head.position.z + 0.6), '#ff9a40', 3 + heat * 4 + kick * 6);
+      } else nextChip = angle;
     },
     strike() {
       kick = 1;
-      I.fx('chip', new THREE.Vector3(0, head.position.y, head.position.z + 0.92), { count: 2, speed: 2.5, size: 0.05, life: 0.8, dir: new THREE.Vector3(0, 0.6, -1) });
+      spin.v -= 14;                                       // the bit bites and bogs down: needle dips, flyballs drop
+      I.fx('chip', fxv.set(0, head.position.y, head.position.z + 0.92), { count: 3, speed: 2.5, size: 0.05, life: 0.8, dir: fxd.set(0, 0.6, -1) });
       I.accentPulse(0.4);
+      I.shake?.(0.012, 0.14);
     },
   };
 }
-
 // ------------------------------------------------------------------------------------------------ laser
 function buildLaser(I) {
   const p = paint('laser');
@@ -344,12 +432,63 @@ function buildLaser(I) {
   spot.renderOrder = spotCore.renderOrder = 8;
   const root = new THREE.Group();
   root.add(base, lv2, lv3, head, beam, spot, spotCore);
-  const tmp = new THREE.Vector3(), tip = new THREE.Vector3(), aim = new THREE.Vector3();
-  let charge = 0, yaw = 0, pitch = 0, sparkT = 0, pulse = 0;
+  const tmp = new THREE.Vector3(), tip = new THREE.Vector3(), aim = new THREE.Vector3(), dir = new THREE.Vector3(), end = new THREE.Vector3();
+  const UP = new THREE.Vector3(0, 1, 0), FWD = new THREE.Vector3(0, 0, 1);
+
+  // ---- ONE master: the charge c (0..1). Starting up, it climbs over ~1.1 s (rings spin up, the meter fills, the lever
+  // is pulled, the glow builds); at c = 1 the beam IGNITES (flash, kick, spark burst — a phase event), then cuts
+  // continuously with a sweep, heat building into periodic vent breaths; stopping, it drains in ~0.35 s and the
+  // rings coast down. Aim follows through critically damped springs (see .claude/skills/bedrock-polish §1, §3).
+  const yawS = { x: 0, v: 0 }, pitchS = { x: 0.12, v: 0 }, ringS = { x: 0.6, v: 0 }, leverS = { x: 0.25, v: 0 };
+  let charge = 0, fired = false, sparkT = 0, pulse = 0, ringAng = 0, heat = 0, nextZap = 0;
+  let rig = null, headRig = null, level = 1, lastBase = null, lastHead = null;
+  /** per-instance clones of the GLB glow materials, so each laser charges on its own */
+  function ownGlow(root_, names) {
+    const out = [];
+    root_.traverse((o) => {
+      if (!o.isMesh || !names.includes(o.material?.name)) return;
+      if (!o.userData.ownGlow) { o.material = o.material.clone(); o.userData.ownGlow = true; o.material.userData.base = o.material.emissiveIntensity; }
+      if (!out.includes(o.material)) out.push(o.material);
+    });
+    return out;
+  }
+  function findRig() {
+    const yoke = base.getObjectByName('yoke');
+    if (!yoke) return null;
+    const r = {
+      yoke, ringA: base.getObjectByName('ring_a'), ringB: base.getObjectByName('ring_b'), meter: base.getObjectByName('meter'),
+      lever: base.getObjectByName('lever'), lv: [2, 3, 4, 5].map((k) => base.getObjectByName(`lv${k}`)),
+      energy: ownGlow(base, ['Emissive_Energy']),
+    };
+    if (r.ringB) r.ringB.rotation.order = 'YXZ';
+    lv2.visible = lv3.visible = false;      // the GLB brings its own level parts
+    applyLevel(r);
+    return r;
+  }
+  function findHeadRig() {
+    const coils = head.getObjectByName('coils');
+    if (!coils) return null;
+    return { coils, energy: ownGlow(head, ['Emissive_Energy']), lens: ownGlow(head, ['Emissive_Lens']) };
+  }
+  function applyLevel(r) { if (r) r.lv.forEach((o, i) => { if (o) o.visible = level >= i + 2; }); }
   return {
     root, base, head, headName: 'laser_head', baseName: 'laser_base', lv2, lv3,
+    setLevel(l) { level = l; if (rig) lv2.visible = lv3.visible = false; applyLevel(rig); },
     update(dt, { active, local, t }) {
-      charge += ((active ? 1 : 0) - charge) * Math.min(1, dt * (active ? 2.2 : 3));
+      if (!rig && base.children[0] !== lastBase) { lastBase = base.children[0]; rig = findRig(); }
+      if (head.children[0] !== lastHead) { lastHead = head.children[0]; headRig = findHeadRig(); }
+      // charge timeline
+      if (active) charge = Math.min(1, charge + dt / 1.1); else charge = Math.max(0, charge - dt / 0.35);
+      const cVis = ease.smooth(charge);
+      if (active && !fired && charge >= 1) {       // ignition: the one big moment
+        fired = true; pulse = 1.4;
+        I.flash(fxv.set(0, 1.25, 0.95), STYLE.laser.accent, 18, 0.22);
+        I.fx('spark', fxv.set(0, 1.25, 0.9), { color: '#ffb0f0', count: 8, speed: 2.6, size: 0.025, life: 0.45, dir: fxd.set(0, 0.3, 1) });
+        I.accentPulse(1);
+        I.shake?.(0.014, 0.16);
+      }
+      if (charge < 0.5) fired = false;
+      const on = fired && active;
       // aim with a slow cutting sweep across the surface
       if (local) {
         aim.copy(local);
@@ -360,35 +499,68 @@ function buildLaser(I) {
       tmp.copy(aim).sub(head.position);
       const gy = active ? Math.atan2(tmp.x, tmp.z) : Math.sin(t * 0.35) * 0.5;
       const gp = active ? -Math.atan2(tmp.y, Math.hypot(tmp.x, tmp.z)) : 0.12 + Math.sin(t * 0.5) * 0.05;
-      const k = Math.min(1, dt * (active ? 8 : 1.2));
-      yaw += (gy - yaw) * k; pitch += (gp - pitch) * k;
-      head.rotation.set(pitch, yaw, 0, 'YXZ');
-      pulse = Math.max(0, pulse - dt * 6);
-      const flick = 0.82 + 0.18 * Math.sin(t * 61) * Math.sin(t * 23.7) + pulse * 0.4;
+      smoothDamp(yawS, gy, active ? 0.09 : 0.9, dt);
+      smoothDamp(pitchS, gp, active ? 0.09 : 0.9, dt);
+      head.rotation.set(pitchS.x, yawS.x, 0, 'YXZ');
+      // charge-driven rig: gimbal rings, coil cage, meter, lever, glows
+      spring(ringS, on ? 16 : active ? 2 + 12 * cVis : 0.6, 6, 0.9, dt);
+      ringAng += ringS.x * dt;
+      pulse = Math.max(0, pulse - dt * 4);
+      const flick = on ? 0.86 + 0.14 * noise1(t * 23) + pulse * 0.4 : 1;
+      if (rig) {
+        rig.yoke.rotation.y = yawS.x;
+        if (rig.ringA) rig.ringA.rotation.y = ringAng;
+        if (rig.ringB) rig.ringB.rotation.set(Math.sin(t * 1.3) * 0.4 * cVis, -ringAng * 1.37, 0);
+        if (rig.meter) rig.meter.scale.y = Math.max(0.03, cVis * (on ? 0.94 + 0.06 * noise1(t * 17) : 1));
+        spring(leverS, active ? -0.6 : 0.25, 140, 0.32, dt);
+        if (rig.lever) rig.lever.rotation.x = leverS.x;
+        const e = 0.35 + 1.5 * cVis * flick;
+        for (let i = 0; i < rig.energy.length; i++) rig.energy[i].emissiveIntensity = e;
+        // Tesla spire (level 4+): a zap from its ball every ring turn while charging or cutting
+        if (level >= 4 && active && ringAng >= nextZap) {
+          I.fx('spark', fxv.set(0, 1.1, -0.43), { color: '#ffc8f6', count: 2, speed: 1.6, size: 0.018, life: 0.25, dir: fxd.set(0, 1, 0) });
+          nextZap = ringAng + Math.PI * 2;
+        } else if (!active) nextZap = ringAng;
+      }
+      if (headRig) {
+        headRig.coils.rotation.z = ringAng * 1.8;
+        const e = 0.3 + 1.7 * cVis * flick;
+        for (let i = 0; i < headRig.energy.length; i++) headRig.energy[i].emissiveIntensity = e;
+        for (let i = 0; i < headRig.lens.length; i++) headRig.lens[i].emissiveIntensity = 0.8 + 3 * cVis * flick;
+      }
       lensMat.emissiveIntensity = 1 + charge * 4 * flick;
       cellMat.emissiveIntensity = 0.8 + charge * (1.6 + 0.6 * Math.sin(t * 9));
-      const on = charge > 0.05;
+      // heat → vent breaths from the rear heat sink (a phase event of the heat cycle)
+      if (on) {
+        heat += dt / 3.2;
+        if (heat >= 1) {
+          heat = 0.25;
+          head.updateMatrix();
+          I.fx('puff', fxv.set(0, 0, -0.32).applyMatrix4(head.matrix), { color: '#e6d8ec', count: 3, speed: 0.7, size: 0.16, life: 0.9, dir: fxd.set(0, 0.6, -1) });
+        }
+      } else heat = Math.max(0, heat - dt * 0.5);
       beam.visible = spot.visible = spotCore.visible = on;
       if (!on) return;
       head.updateMatrix();
       tip.set(0, 0, 0.87).applyMatrix4(head.matrix);
       // beam end = where the head is actually pointing, at the aim distance
-      const dir = new THREE.Vector3(0, 0, 1).applyQuaternion(head.quaternion);
+      dir.copy(FWD).applyQuaternion(head.quaternion);
       const L = Math.max(0.3, tmp.copy(aim).sub(tip).length());
-      const end = tip.clone().addScaledVector(dir, L);
+      end.copy(tip).addScaledVector(dir, L);
       beam.position.copy(tip);
-      beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
-      const w = charge * flick;
+      beam.quaternion.setFromUnitVectors(UP, dir);
+      const w = flick;
       beam.scale.set(w, L, w);
-      coreMat.uniforms.uIntensity.value = 4 * charge; glowM.uniforms.uIntensity.value = 1.6 * charge * flick; hazeM.uniforms.uIntensity.value = 0.35 * charge;
+      coreMat.uniforms.uIntensity.value = 4; glowM.uniforms.uIntensity.value = 1.4 * flick; hazeM.uniforms.uIntensity.value = 0.2;
       coreMat.uniforms.uTime.value = glowM.uniforms.uTime.value = hazeM.uniforms.uTime.value = t;
       spot.position.copy(end).addScaledVector(dir, -0.06); spotCore.position.copy(spot.position);
-      spot.scale.setScalar((0.7 + 0.25 * Math.sin(t * 37)) * charge * (1 + pulse * 0.3));
-      spotCore.scale.setScalar((0.25 + 0.08 * Math.sin(t * 53)) * charge);
-      I.light(end.clone().addScaledVector(dir, -0.35), STYLE.laser.accent, 10 * charge * flick);
-      if (active) { sparkT -= dt; if (sparkT <= 0) { sparkT = 0.06; I.fx('spark', end.clone(), { color: '#ffb0f0', count: 2, speed: 3, size: 0.02, life: 0.4, dir: dir.clone().negate() }); } }
+      spot.scale.setScalar((0.7 + 0.25 * Math.sin(t * 37)) * (1 + pulse * 0.3));
+      spotCore.scale.setScalar(0.25 + 0.08 * Math.sin(t * 53));
+      I.light(tmp.copy(end).addScaledVector(dir, -0.35), STYLE.laser.accent, 7 * flick);
+      sparkT -= dt;
+      if (sparkT <= 0) { sparkT = 0.06; I.fx('spark', end, { color: '#ffb0f0', count: 2, speed: 3, size: 0.02, life: 0.4, dir: fxd.copy(dir).negate() }); }
     },
-    strike() { pulse = 1; I.accentPulse(0.25); },
+    strike() { pulse = Math.max(pulse, 0.6); I.accentPulse(0.25); },
   };
 }
 

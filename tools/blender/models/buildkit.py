@@ -69,6 +69,17 @@ X, Y, Z = V((1, 0, 0)), V((0, 1, 0)), V((0, 0, 1))
 
 # ------------------------------------------------------------------------------------------------- placement
 @contextmanager
+def prefixed(L, prefix):
+    """Parts created inside the block get `prefix` put in front of their names, so parts made by helpers
+    (pipe(), its flanges, rivets …) land in a finish_building child group such as 'lv3_'."""
+    before = set(o.name for o in L.all_parts())
+    yield
+    for o in L.all_parts():
+        if o.name not in before and not o.name.startswith(prefix):
+            o.name = prefix + o.name
+
+
+@contextmanager
 def placed(L, at=(0, 0, 0), yaw=0.0):
     """Parts created inside the block are authored facing +Z around the origin, then turned by `yaw` degrees about
     Y and moved to `at` (yaw 90 → they face +X, -90 → -X, 180 → -Z)."""

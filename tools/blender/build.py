@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, 'models'))
 import bvlib as L  # noqa: E402
-from spec import SPEC, ORDER, TRI_BUDGET  # noqa: E402
+from spec import SPEC, ORDER, tri_budget  # noqa: E402
 
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 names = [a for a in argv if not a.startswith('-')] or ORDER
@@ -43,9 +43,9 @@ for name in names:
         exp = SPEC[name]['box']
         st['expected'] = exp
         warn = []
-        if st['tris'] > TRI_BUDGET:
+        if st['tris'] > tri_budget(name):
             warn.append('over triangle budget')
-        if st['bytes'] > 300 * 1024:
+        if st['bytes'] > (720 if name.startswith('building_') else 480 if name.endswith('_base') else 300) * 1024:
             warn.append('file > 300 KB')
         for i, ax in enumerate('xyz'):
             span = exp[1][i] - exp[0][i]

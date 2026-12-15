@@ -20,10 +20,10 @@ SPEC = {
     'pad':             dict(pivot='floor', box=((-1.15, 0.0, -1.15), (1.15, 0.12, 1.15))),
     'piston_base':     dict(pivot='floor', box=((-0.62, 0.0, -0.72), (0.68, 1.76, 0.76))),  # v2: flywheel + boiler
     'piston_head':     dict(pivot='back',  box=((-0.25, -0.25, 0.0), (0.25, 0.25, 0.45))),
-    'drill_base':      dict(pivot='floor', box=((-0.60, 0.0, -0.65), (0.60, 1.50, 0.65))),
+    'drill_base':      dict(pivot='floor', box=((-0.60, 0.0, -0.68), (0.60, 1.62, 0.70))),
     'drill_bit':       dict(pivot='back',  box=((-0.28, -0.28, 0.0), (0.28, 0.28, 0.90))),
-    'laser_base':      dict(pivot='floor', box=((-0.50, 0.0, -0.50), (0.50, 1.00, 0.50))),
-    'laser_head':      dict(pivot='center', box=((-0.30, -0.25, -0.36), (0.30, 0.25, 0.90))),
+    'laser_base':      dict(pivot='floor', box=((-0.50, 0.0, -0.53), (0.50, 1.36, 0.50))),
+    'laser_head':      dict(pivot='center', box=((-0.30, -0.17, -0.34), (0.30, 0.25, 0.90))),
     'lantern':         dict(pivot='top',   box=((-0.125, -0.45, -0.125), (0.125, 0.0, 0.125))),
     'crate':           dict(pivot='floor', box=((-0.45, 0.0, -0.45), (0.45, 0.90, 0.45))),
     'barrel':          dict(pivot='floor', box=((-0.30, 0.0, -0.30), (0.30, 0.90, 0.30))),
@@ -119,3 +119,12 @@ SPEC = {
 
 ORDER = list(SPEC.keys())
 TRI_BUDGET = 5000   # buildings may use up to 9000
+MACHINE_BASES = ('piston_base', 'drill_base', 'laser_base')   # hero assets: ~4 hidden level groups each
+
+
+def tri_budget(name):
+    """Triangle budget per model: buildings 9000, machine bodies 8000 (their lv2..lv5 parts are hidden until
+    upgraded), everything else TRI_BUDGET."""
+    if name.startswith('building_'):
+        return 9000
+    return 8000 if name in MACHINE_BASES else TRI_BUDGET
