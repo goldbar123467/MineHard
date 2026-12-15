@@ -24,6 +24,11 @@ export function createQuestEngine(ctx, hooks = {}) {
     if (!t.paid || typeof t.paid !== 'object') t.paid = {};
     if (typeof t.step !== 'number' || !(t.step >= 0)) t.step = 0;
     if (t.quest != null && !CHAPTERS.some((c) => c.id === t.quest)) { t.quest = null; t.step = 0; }
+    // a save that finished the chain before a newer chapter existed picks the new one up (not after a skip)
+    if (t.complete && !t.skipped && t.done['ch:business']) {
+      const next = CHAPTERS.find((c) => !t.done[`ch:${c.id}`]);
+      if (next) { t.complete = false; t.quest = next.id; t.step = 0; }
+    }
     return t;
   }
   T();
