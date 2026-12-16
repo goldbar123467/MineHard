@@ -2,6 +2,7 @@
   "name": "bedrock-vault",
   "version": "0.1.0",
   "description": "BEDROCK VAULT — first-person Three.js mining game",
+  "license": "MIT",
   "scripts": {
     "start": "node server.mjs",
     "build": "node scripts/build.mjs",
