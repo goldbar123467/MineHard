@@ -140,10 +140,11 @@ export function configureCardArt({ assets: a } = {}) {
   assets = a || null;
   const ready = assets?.ready || Promise.resolve();
   ready.then(() => {
-    for (const id of [...Object.keys(CARDS), '_back']) {
-      if (!userURL(id)) { loadedImg.set(id, null); continue; }
-      assets.cardArt(id).then((img) => loadedImg.set(id, img || null)).catch(() => loadedImg.set(id, null));
-    }
+    // pictures load the first time a card is drawn (drawCardCanvas / a DOM card's background), not all at start: 100 cards'
+    // worth of decoded pictures would be a lot of memory on a school Chromebook. Only the card back is fetched now.
+    for (const id of Object.keys(CARDS)) if (!userURL(id)) loadedImg.set(id, null);
+    if (userURL('_back')) assets.cardArt('_back').then((img) => loadedImg.set('_back', img || null)).catch(() => loadedImg.set('_back', null));
+    else loadedImg.set('_back', null);
     setTimeout(prewarmCardArt, 1500);
   }).catch(() => {});
 }

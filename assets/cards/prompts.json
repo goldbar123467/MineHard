@@ -12,7 +12,7 @@
     "file": "sunforged_will.webp",
     "name": "Sunforged Will",
     "rarity": "legendary",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A radiant pickaxe forged from molten sunlight, its head blazing white-gold like the sun, held high in a dark cavern with rays of golden light bursting in every direction. Molten gold glow, majestic and luminous."
   },
   {
@@ -20,7 +20,7 @@
     "file": "mountains_heart.webp",
     "name": "Heart of the Mountain",
     "rarity": "legendary",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A colossal mountain of rock with a great glowing golden heart-shaped crystal at its centre, golden veins pulsing outward through the stone like roots. Molten gold glow, majestic and luminous."
   },
   {
@@ -28,7 +28,7 @@
     "file": "crown_of_the_deep.webp",
     "name": "Crown of the Deep",
     "rarity": "legendary",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. An ornate golden crown set with every colour of gemstone floating above a pedestal in a vault, gold coins and gems spiralling around it in a golden whirl. Molten gold glow, majestic and luminous."
   },
   {
@@ -36,7 +36,7 @@
     "file": "eternal_engine.webp",
     "name": "The Eternal Engine",
     "rarity": "legendary",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. An ancient colossal golden machine of gears, pistons and glowing runes still turning deep underground, golden steam rising, its core shining like a small sun. Molten gold glow, majestic and luminous."
   },
   {
@@ -60,7 +60,7 @@
     "file": "titan_grip.webp",
     "name": "Titan Grip",
     "rarity": "epic",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A giant stone-skinned hand gripping a huge pickaxe, cracks of violet light along its knuckles, rock crumbling under its grip. Violet glow."
   },
   {
@@ -68,7 +68,7 @@
     "file": "avalanche.webp",
     "name": "Avalanche",
     "rarity": "epic",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A cascade of boulders and rock pouring down a tunnel in a rolling wave of dust, violet light flashing through the gaps. Violet glow."
   },
   {
@@ -76,7 +76,7 @@
     "file": "meteor_head.webp",
     "name": "Meteor Head",
     "rarity": "epic",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A pickaxe whose head is a glowing chunk of meteorite trailing violet and orange fire, streaking down onto a rock like a falling star. Violet glow."
   },
   {
@@ -84,7 +84,7 @@
     "file": "fracture_sight.webp",
     "name": "Fracture Sight",
     "rarity": "epic",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A boulder seen through a violet glowing lens, every hidden fracture inside it lit up like a web of light, three bright weak points. Violet glow."
   },
   {
@@ -92,7 +92,7 @@
     "file": "fault_whisperer.webp",
     "name": "Fault Whisperer",
     "rarity": "epic",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A hooded miner with an ear pressed to a vast cliff of rock, glowing violet runes and cracks spreading from where they listen. Violet glow."
   },
   {
@@ -100,7 +100,7 @@
     "file": "storm_tempo.webp",
     "name": "Storm Tempo",
     "rarity": "epic",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A pickaxe swinging so fast it leaves a ring of violet lightning trails around a miner, storm clouds of dust swirling. Violet glow."
   },
   {
@@ -108,7 +108,7 @@
     "file": "kings_luck.webp",
     "name": "King's Luck",
     "rarity": "epic",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A golden king chess piece standing on a rock with a crown of violet light, golden coins and sparks raining down around it. Violet glow."
   },
   {
@@ -116,7 +116,7 @@
     "file": "echo_chamber.webp",
     "name": "Echo Chamber",
     "rarity": "epic",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A round stone chamber with violet rings of sound bouncing between its walls, a single pickaxe impact repeating as glowing echoes. Violet glow."
   },
   {
@@ -124,7 +124,7 @@
     "file": "crystal_lens.webp",
     "name": "Crystal Lens",
     "rarity": "epic",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A large floating crystal lens bending a beam of light into a rainbow that falls on a pile of glittering shards and gems. Violet glow."
   },
   {
@@ -132,7 +132,7 @@
     "file": "dragons_hoard.webp",
     "name": "Dragon's Hoard",
     "rarity": "epic",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A sleeping small dragon curled around a mountain of gold coins and gems in a cave, violet glow from its scales, sparkles everywhere. Violet glow."
   },
   {
@@ -140,7 +140,7 @@
     "file": "gem_rain.webp",
     "name": "Gem Rain",
     "rarity": "epic",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. Gems of many colours falling like rain from a crystal-studded cave ceiling, bouncing on the rocky floor, violet and rainbow sparkle. Violet glow."
   },
   {
@@ -148,7 +148,7 @@
     "file": "clockwork_heart.webp",
     "name": "Clockwork Heart",
     "rarity": "epic",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A heart-shaped clockwork mechanism of brass gears and springs, ticking furiously, violet energy pulsing at its core. Violet glow."
   },
   {
@@ -156,7 +156,7 @@
     "file": "steam_titan.webp",
     "name": "Steam Titan",
     "rarity": "epic",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A towering steam-powered mining machine with twin boilers and a giant hammer arm, venting steam, violet light from its furnace. Violet glow."
   },
   {
@@ -164,7 +164,7 @@
     "file": "perpetual_engine.webp",
     "name": "Perpetual Engine",
     "rarity": "epic",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. An impossible brass engine of wheels and spheres spinning in an endless loop, glowing violet runes along its frame, no fuel in sight. Violet glow."
   },
   {
@@ -172,7 +172,7 @@
     "file": "thunder_core.webp",
     "name": "Thunder Core",
     "rarity": "epic",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A glass sphere holding a swirling ball of violet lightning, mounted on a brass machine stand, arcs reaching out to nearby gears. Violet glow."
   },
   {
@@ -180,7 +180,7 @@
     "file": "midas_touch.webp",
     "name": "Midas Touch",
     "rarity": "epic",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A golden-gloved hand touching a rock that turns to solid gold where the fingers rest, golden glitter spreading across the stone. Violet glow."
   },
   {
@@ -188,7 +188,7 @@
     "file": "prism_eye.webp",
     "name": "Prism Eye",
     "rarity": "epic",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A crystal prism floating in front of a boulder, splitting a beam of light into violet and rainbow rays that pinpoint glowing cracks. Violet glow."
   },
   {
@@ -196,7 +196,7 @@
     "file": "aurora_lantern.webp",
     "name": "Aurora Lantern",
     "rarity": "epic",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A tall lantern glowing with swirling green and violet aurora light, the colours dancing across the cave walls and glittering ore. Violet glow."
   },
   {
@@ -236,7 +236,7 @@
     "file": "tungsten_tip.webp",
     "name": "Tungsten Tip",
     "rarity": "rare",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A pickaxe with a gleaming silver-grey tungsten point biting deep into dark stone, cracks radiating out with cobalt-blue light leaking through them. Cobalt-blue glow."
   },
   {
@@ -244,7 +244,7 @@
     "file": "balanced_haft.webp",
     "name": "Balanced Haft",
     "rarity": "rare",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A beautifully crafted pickaxe balanced perfectly on a single fingertip, its polished wooden haft glowing with a faint blue inlay, frozen in mid-air. Cobalt-blue glow."
   },
   {
@@ -252,7 +252,7 @@
     "file": "second_wind.webp",
     "name": "Second Wind",
     "rarity": "rare",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A swirl of cool blue wind curling around a miner's raised pickaxe, dust and loose leaves of light lifting in a spiral, fresh energy. Cobalt-blue glow."
   },
   {
@@ -260,7 +260,7 @@
     "file": "cobalt_edge.webp",
     "name": "Cobalt Edge",
     "rarity": "rare",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A pickaxe with a deep blue cobalt-steel head shimmering with a sharp electric-blue edge, a few lucky golden sparks flying from its tip. Cobalt-blue glow."
   },
   {
@@ -268,7 +268,7 @@
     "file": "seismograph.webp",
     "name": "Seismograph",
     "rarity": "rare",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. An antique brass seismograph with a needle drawing jagged ink lines on a paper drum, the lines glowing blue where a tremor spikes; a cracked boulder in the background. Cobalt-blue glow."
   },
   {
@@ -276,7 +276,7 @@
     "file": "stress_map.webp",
     "name": "Stress Map",
     "rarity": "rare",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A large parchment map of a boulder's cross-section pinned to a wooden board, red and blue stress lines spreading across it with two glowing circled weak points. Cobalt-blue glow."
   },
   {
@@ -284,7 +284,7 @@
     "file": "double_tap.webp",
     "name": "Double Tap",
     "rarity": "rare",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. Two identical glowing blue impact marks side by side on a stone wall, a pickaxe pulling back after the second strike, twin rings of light. Cobalt-blue glow."
   },
   {
@@ -292,7 +292,7 @@
     "file": "gamblers_coin.webp",
     "name": "Gambler's Coin",
     "rarity": "rare",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A gold coin spinning on its edge on a dark rock, half of it flashing heads and half tails, a burst of golden light at the moment it falls. Cobalt-blue glow."
   },
   {
@@ -300,7 +300,7 @@
     "file": "sharp_eye.webp",
     "name": "Sharp Eye",
     "rarity": "rare",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A close-up of a miner's eye reflected in polished goggles, the lens showing a targeting glint on a glowing weak spot in the rock. Cobalt-blue glow."
   },
   {
@@ -308,7 +308,7 @@
     "file": "pocket_lodestone.webp",
     "name": "Pocket Lodestone",
     "rarity": "rare",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A small dark lodestone in an open palm pulling a swirl of glowing ore shards toward it through the air. Cobalt-blue glow."
   },
   {
@@ -316,7 +316,7 @@
     "file": "assay_kit.webp",
     "name": "Assay Kit",
     "rarity": "rare",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A wooden assay kit open on a bench — tiny brass scales, a crucible, glass vials — weighing a glowing ore sample, with a single gem on the tray. Cobalt-blue glow."
   },
   {
@@ -324,7 +324,7 @@
     "file": "jewelers_glass.webp",
     "name": "Jeweller's Glass",
     "rarity": "rare",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A jeweller's magnifying glass on a brass stand over a velvet tray of rough gems, the lens filled with a bright sparkling blue gem facet. Cobalt-blue glow."
   },
   {
@@ -332,7 +332,7 @@
     "file": "collectors_satchel.webp",
     "name": "Collector's Satchel",
     "rarity": "rare",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A leather satchel with many little pockets, each holding a different glowing gemstone, laid open on a rock. Cobalt-blue glow."
   },
   {
@@ -340,7 +340,7 @@
     "file": "golden_ledger.webp",
     "name": "Golden Ledger",
     "rarity": "rare",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A thick leather ledger lying open with neat columns of figures, gold leaf glowing from the pages and coins stacked beside it. Cobalt-blue glow."
   },
   {
@@ -348,7 +348,7 @@
     "file": "tip_jar.webp",
     "name": "Tip Jar",
     "rarity": "rare",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A glass tip jar on a wooden counter brimming with gold coins and a few ore shards, a hand-written thank-you tag tied with string. Cobalt-blue glow."
   },
   {
@@ -356,7 +356,7 @@
     "file": "steam_valve.webp",
     "name": "Steam Valve",
     "rarity": "rare",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A big red iron valve wheel on a brass pipe being turned open, a jet of white steam shooting out, gauges trembling. Cobalt-blue glow."
   },
   {
@@ -364,7 +364,7 @@
     "file": "reinforced_ram.webp",
     "name": "Reinforced Ram",
     "rarity": "rare",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. The massive iron head of a mining ram banded with thick riveted steel straps, slamming into rock with a cobalt-blue flash. Cobalt-blue glow."
   },
   {
@@ -372,7 +372,7 @@
     "file": "foremans_whistle.webp",
     "name": "Foreman's Whistle",
     "rarity": "rare",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A brass foreman's whistle on a chain mid-blast, a visible ring of sound sweeping over a row of busy mining machines in the background. Cobalt-blue glow."
   },
   {
@@ -380,7 +380,7 @@
     "file": "ignition_coil.webp",
     "name": "Ignition Coil",
     "rarity": "rare",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A copper ignition coil crackling with blue electric arcs between its terminals, sparks dancing in the dark. Cobalt-blue glow."
   },
   {
@@ -388,7 +388,7 @@
     "file": "brass_gauge.webp",
     "name": "Brass Pressure Gauge",
     "rarity": "rare",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A large polished brass pressure gauge with a glass face, the needle trembling at the edge of the green zone, steam curling around the pipe. Cobalt-blue glow."
   },
   {
@@ -396,7 +396,7 @@
     "file": "moonstone_lamp.webp",
     "name": "Moonstone Lamp",
     "rarity": "rare",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A lantern with a glowing pale-blue moonstone in place of a flame, its soft blue light revealing hundreds of tiny shards glittering in the rock. Cobalt-blue glow."
   },
   {
@@ -404,7 +404,7 @@
     "file": "pathfinder_chalk.webp",
     "name": "Pathfinder Chalk",
     "rarity": "rare",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A big white chalk X drawn on a boulder, glowing blue at its centre where the rock is weakest, a stick of chalk on the ground. Cobalt-blue glow."
   },
   {
@@ -412,7 +412,7 @@
     "file": "deep_breath.webp",
     "name": "Deep Breath",
     "rarity": "rare",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A miner standing calmly with eyes closed, a pickaxe resting on one shoulder, a soft blue swirl of breath in the cold air of the cave. Cobalt-blue glow."
   },
   {
@@ -420,7 +420,7 @@
     "file": "thunder_mallet.webp",
     "name": "Thunder Mallet",
     "rarity": "rare",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A heavy mallet striking stone with a crack of blue lightning, a second ghostly echo of the mallet striking a moment later. Cobalt-blue glow."
   },
   {
@@ -428,7 +428,7 @@
     "file": "treasure_sense.webp",
     "name": "Treasure Sense",
     "rarity": "rare",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A hand hovering over a rock wall, fingertips glowing gold, faint golden outlines of hidden coins and gems shimmering inside the stone. Cobalt-blue glow."
   },
   {
@@ -436,7 +436,7 @@
     "file": "biscuits_blessing.webp",
     "name": "Biscuit's Blessing",
     "rarity": "rare",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A fluffy ginger mine cat sitting on a crate giving a slow blink, a gentle golden glow around her and lucky sparkles drifting down. Cobalt-blue glow."
   },
   {
@@ -476,7 +476,7 @@
     "file": "iron_knuckles.webp",
     "name": "Iron Knuckles",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A miner's leather work glove with riveted iron knuckle guards, clenched tight around a pickaxe haft, close-up; flecks of rock dust on the iron, a faint glow of heat on the rivets. Steel-grey accent light."
   },
   {
@@ -484,7 +484,7 @@
     "file": "whetstone.webp",
     "name": "Whetstone",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A grey whetstone on a wooden bench with a pickaxe point being drawn across it, a fan of tiny bright sparks and a gleaming freshly honed edge; a small oil tin beside it. Steel-grey accent light."
   },
   {
@@ -492,7 +492,7 @@
     "file": "steel_toecaps.webp",
     "name": "Steel Toecaps",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A pair of sturdy brown leather mining boots with shiny steel toecaps planted wide on a rocky floor, laces tight, pebbles scattered, a pickaxe resting against one boot. Steel-grey accent light."
   },
   {
@@ -500,7 +500,7 @@
     "file": "hearty_breakfast.webp",
     "name": "Hearty Breakfast",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A cosy miner's breakfast on an upturned crate — a cast-iron pan of eggs and beans, thick toast and a steaming enamel mug — lit by a warm lantern in a cave nook; steam curling up. Steel-grey accent light."
   },
   {
@@ -508,7 +508,7 @@
     "file": "chalk_bag.webp",
     "name": "Chalk Bag",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A small canvas chalk bag hanging from a belt, a hand dipped in it lifting out in a puff of white chalk dust that drifts through a warm beam of lamplight. Steel-grey accent light."
   },
   {
@@ -516,7 +516,7 @@
     "file": "work_song.webp",
     "name": "Work Song",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A miner's songbook open on a rock beside a lantern, faint glowing golden musical notes drifting up from its pages and floating into the dark tunnel like fireflies. Steel-grey accent light."
   },
   {
@@ -524,7 +524,7 @@
     "file": "lucky_pebble.webp",
     "name": "Lucky Pebble",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A single smooth, rounded river pebble with a faint glowing white streak, resting in the palm of a dusty hand; soft halo of light around it, tiny sparkles. Steel-grey accent light."
   },
   {
@@ -532,7 +532,7 @@
     "file": "four_leaf_moss.webp",
     "name": "Four-Leaf Moss",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A tuft of luminous green moss growing in a crack of dark rock, one perfect four-leaf sprig glowing brighter than the rest, droplets of water catching the light. Steel-grey accent light."
   },
   {
@@ -540,7 +540,7 @@
     "file": "listening_cup.webp",
     "name": "Listening Cup",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A brass listening cup pressed against a rock wall, faint rings of sound visible as soft light ripples spreading through the stone, revealing a hollow glowing pocket behind. Steel-grey accent light."
   },
   {
@@ -548,7 +548,7 @@
     "file": "chalk_line.webp",
     "name": "Chalk Line",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A taut chalk line snapped across a boulder, leaving a crisp straight white line on the stone with a puff of chalk dust, the line ending at a faint glowing crack; a chalk reel on the ground. Steel-grey accent light."
   },
   {
@@ -556,7 +556,7 @@
     "file": "tin_bell.webp",
     "name": "Tin Bell",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A small dented tin bell hanging from a wooden mine beam by a twine loop, mid-ring, with soft visible rings of sound spreading into the dark tunnel. Steel-grey accent light."
   },
   {
@@ -564,7 +564,7 @@
     "file": "ore_sack.webp",
     "name": "Ore Sack",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A bulging burlap sack tied with rope, overflowing with glowing amber ore shards, a few shards spilling onto the rocky floor; warm light from the shards. Steel-grey accent light."
   },
   {
@@ -572,7 +572,7 @@
     "file": "sieve_pan.webp",
     "name": "Sieve Pan",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A round metal sieve being shaken over a wooden tub, gravel falling through while a few bright coloured raw gems stay behind on the mesh; water droplets and sparkle. Steel-grey accent light."
   },
   {
@@ -580,7 +580,7 @@
     "file": "copper_lantern.webp",
     "name": "Copper Lantern",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. An old copper mining lantern with a glass chimney hanging on a hook, its warm flame lighting up glittering ore shards embedded in the rock wall beside it. Steel-grey accent light."
   },
   {
@@ -588,7 +588,7 @@
     "file": "tin_coin_box.webp",
     "name": "Tin Coin Box",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A battered tin money box with a coin slot, its lid slightly open, stuffed with gold coins that glint in lantern light; a few coins on the crate beneath. Steel-grey accent light."
   },
   {
@@ -596,7 +596,7 @@
     "file": "tally_board.webp",
     "name": "Tally Board",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A small slate tally board hanging on a nail, chalk tally marks counting the day's ore, a stub of chalk on a string, a little pile of coins and shards on the ledge below. Steel-grey accent light."
   },
   {
@@ -604,7 +604,7 @@
     "file": "coin_purse.webp",
     "name": "Coin Purse",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A plump drawstring leather coin purse sitting on a rock, its neck open with gold coins peeking out, a single coin balanced on its edge catching the light. Steel-grey accent light."
   },
   {
@@ -612,7 +612,7 @@
     "file": "grease_can.webp",
     "name": "Grease Can",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A long-spouted oil can dripping a single golden bead of grease onto a turning machine gear, the metal gleaming, faint steam in the background. Steel-grey accent light."
   },
   {
@@ -620,7 +620,7 @@
     "file": "spare_bolts.webp",
     "name": "Spare Bolts",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A wooden tray of shiny hex bolts, nuts and washers next to a heavy steel machine bracket on a workbench, warm workshop lamplight glinting off the metal. Steel-grey accent light."
   },
   {
@@ -628,7 +628,7 @@
     "file": "oil_rag.webp",
     "name": "Oily Rag",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A greasy red rag draped over a polished brass machine pipe that shines where it has just been wiped, a drip of oil, soft steam. Steel-grey accent light."
   },
   {
@@ -636,7 +636,7 @@
     "file": "drive_belt.webp",
     "name": "Fresh Drive Belt",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A new black leather drive belt looped tight around two spinning brass pulleys, motion blur on the belt, a puff of dust flying off. Steel-grey accent light."
   },
   {
@@ -644,7 +644,7 @@
     "file": "torque_wrench.webp",
     "name": "Torque Wrench",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A heavy steel wrench clamped on a big hex bolt of a riveted iron machine, a gloved hand giving it a firm turn, a small spark at the bolt head. Steel-grey accent light."
   },
   {
@@ -652,7 +652,7 @@
     "file": "gem_loupe.webp",
     "name": "Gem Loupe",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A jeweller's brass loupe lying on dark velvet next to a tiny raw gemstone, the lens magnifying a sparkling facet with a bright highlight. Steel-grey accent light."
   },
   {
@@ -660,7 +660,7 @@
     "file": "magpie_feather.webp",
     "name": "Magpie Feather",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A single glossy black-and-white magpie feather with iridescent blue-green sheen tucked into a crack in the rock, a small gold coin and a glittering gem beside it. Steel-grey accent light."
   },
   {
@@ -668,7 +668,7 @@
     "file": "map_scrap.webp",
     "name": "Map Scrap",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A torn scrap of an old treasure map pinned to a rock with a pickaxe point, a dotted path leading to a hand-drawn gem symbol that glows faintly. Steel-grey accent light."
   },
   {
@@ -676,7 +676,7 @@
     "file": "gem_pouch.webp",
     "name": "Gem Pouch",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A small velvet drawstring pouch spilling raw gemstones of several colours — amber, sapphire, emerald — onto a rocky ledge, each catching a glint of light. Steel-grey accent light."
   },
   {
@@ -684,7 +684,7 @@
     "file": "warm_mittens.webp",
     "name": "Warm Mittens",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A pair of chunky hand-knitted wool mittens in warm red and cream, drying on a wooden peg by a small glowing stove in a cave hut. Steel-grey accent light."
   },
   {
@@ -692,7 +692,7 @@
     "file": "cocoa_thermos.webp",
     "name": "Thermos of Cocoa",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A dented metal thermos with its cup lid full of steaming hot cocoa, sitting on a rock ledge in a dark mine tunnel, curls of steam glowing in lantern light. Steel-grey accent light."
   },
   {
@@ -700,7 +700,7 @@
     "file": "cat_whisker.webp",
     "name": "Cat Whisker",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A single long white cat whisker lying on a wooden workbench beside a small sleeping ginger cat's paw, a soft magical sparkle along the whisker. Steel-grey accent light."
   },
   {
@@ -708,7 +708,7 @@
     "file": "tin_whistle.webp",
     "name": "Tin Whistle",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A small tin whistle on a cord lying on a rock, a visible ring of sound and a few drifting sparkles coming from its mouthpiece. Steel-grey accent light."
   },
   {
@@ -716,7 +716,7 @@
     "file": "sturdy_boots.webp",
     "name": "Sturdy Boots",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. Well-worn hobnailed leather mining boots standing on a rocky path, laces tied, dust on the toes, a trail of footprints leading back into the tunnel. Steel-grey accent light."
   },
   {
@@ -724,7 +724,7 @@
     "file": "pocket_compass.webp",
     "name": "Pocket Compass",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. An open brass pocket compass in a dusty hand, its needle glowing and pointing toward a faintly glowing crack in the rock wall. Steel-grey accent light."
   },
   {
@@ -732,7 +732,7 @@
     "file": "dented_hard_hat.webp",
     "name": "Dented Hard Hat",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A well-loved dented yellow hard hat with a small headlamp, scratched and chipped, resting on a stack of ore crates; a warm beam from the lamp. Steel-grey accent light."
   },
   {
@@ -740,7 +740,7 @@
     "file": "rope_coil.webp",
     "name": "Rope Coil",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A neat coil of thick hemp rope looped over an iron hook on a wooden beam, a pulley block beside it, dust motes drifting in the light. Steel-grey accent light."
   },
   {
@@ -748,7 +748,7 @@
     "file": "candle_stub.webp",
     "name": "Candle Stub",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A short stub of a candle in a tin holder stuck to a rock ledge, its small flame lighting up glittering ore shards in the wall around it. Steel-grey accent light."
   },
   {
@@ -756,7 +756,7 @@
     "file": "lunch_tin.webp",
     "name": "Miner's Lunch Tin",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. An open round miner's lunch tin with a golden pasty and a slice of pie inside, sitting on a crate next to an enamel mug, warm lantern light. Steel-grey accent light."
   },
   {
@@ -764,7 +764,7 @@
     "file": "glowworm_jar.webp",
     "name": "Glowworm Jar",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A glass jar with a cork lid full of softly glowing blue-green glowworms, its light spilling over a little heap of ore shards on a rock. Steel-grey accent light."
   },
   {
@@ -772,7 +772,7 @@
     "file": "flint_striker.webp",
     "name": "Flint Striker",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A piece of flint struck against a steel striker, a big shower of bright orange sparks flying across a dark rock face. Steel-grey accent light."
   },
   {
@@ -780,7 +780,7 @@
     "file": "ore_bucket.webp",
     "name": "Ore Bucket",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A dented iron ore bucket on a rope tipping over, pouring glowing ore and gold flecks into a wooden cart. Steel-grey accent light."
   },
   {
@@ -788,7 +788,7 @@
     "file": "bent_nail.webp",
     "name": "Bent Horseshoe Nail",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A bent old horseshoe nail lying in a palm, rusty iron with one shining spot, a soft lucky glow and tiny sparkles. Steel-grey accent light."
   },
   {
@@ -796,7 +796,7 @@
     "file": "dowsing_twig.webp",
     "name": "Dowsing Twig",
     "rarity": "common",
-    "hasImage": false,
+    "hasImage": true,
     "prompt": "Painterly digital fantasy illustration for a collectible card, cozy underground fantasy-industrial world, a deep mine cavern of rough stone, dramatic chiaroscuro, warm amber rim light from above, glowing embers and dust motes, rich saturated highlights against near-black shadows, single centred subject in the upper half of the image, empty dark rocky ground in the lower half, portrait 5:7, high detail, no text, no letters, no border, no frame, no card template, no watermark. A forked hazel dowsing twig held in two hands, its tip bending down sharply toward a glowing vein in the rocky floor. Steel-grey accent light."
   },
   {
