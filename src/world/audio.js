@@ -652,6 +652,16 @@ export function create(ctx) {
       loops.forge = { g, pan: null };
       if (ac.createStereoPanner) { const p = ac.createStereoPanner(); g.disconnect(); g.connect(p); p.connect(sfx); loops.forge.pan = p; }
     }
+    // the falls: the mine's waterfall (hiss over a body of water) / The Deep's lava (a slow, low rumble) — see vistas.js
+    {
+      const g = ac.createGain(); g.gain.value = 0;
+      const pan = ac.createStereoPanner ? ac.createStereoPanner() : null;
+      if (pan) { g.connect(pan); pan.connect(amb); } else g.connect(amb);
+      const body = loopNoise(true); const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 620; body.connect(lp); lp.connect(g);
+      const hiss = loopNoise(false); const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2100; bp.Q.value = 0.5;
+      const hg = ac.createGain(); hg.gain.value = 0.1; hiss.connect(bp); bp.connect(hg); hg.connect(g);
+      loops.falls = { g, pan, lp, hg };
+    }
     // drill grind
     {
       const g = ac.createGain(); g.gain.value = 0;
@@ -757,6 +767,7 @@ export function create(ctx) {
 
   // ------------------------------------------------------------------------------------------ update (loops, ambience)
   let nextDrip = 3, nextRumble = 25, crackle = 0;
+  const fallsPos = new THREE.Vector3(-14.5, 1.5, 0);
   const forgePos = new THREE.Vector3(LAYOUT.forge.x, 0.8, LAYOUT.forge.z);
   // each rock type gives the music its own key + colour; crystal cores add music-box sparkle
   const TYPE_ROOT = { copper_shale: 57, iron_slate: 55, tin_basalt: 52, cobalt_granite: 54, emerald_basalt: 59, frost_shale: 61,
@@ -783,6 +794,15 @@ export function create(ctx) {
     if (crackle <= 0) {
       crackle = rand(0.06, 0.3);
       if (fs.gain > 0.15) { const c = chan({ gain: fs.gain, pan: fs.pan, rev: 0.1 }); noise(t, rand(0.004, 0.015), { gain: rand(0.05, 0.16), filters: [{ type: 'bandpass', f: rand(1500, 5000), q: 1.2 }], dest: c }); }
+    }
+    {
+      const zone = ctx.zones?.current ?? 'mine', F = loops.falls, lava = zone === 'arena';
+      const on = (zone === 'mine' || lava) && !!ctx.vistas?.ready?.(zone);
+      const sp = spatial(fallsPos, 0.3);
+      F.g.gain.setTargetAtTime(!on ? 0 : lava ? 0.16 : 0.42 * sp.gain, t, 0.5);
+      F.pan?.pan.setTargetAtTime(lava ? 0 : sp.pan, t, 0.2);
+      F.lp.frequency.setTargetAtTime(lava ? 130 : 620, t, 0.5);
+      F.hg.gain.setTargetAtTime(lava ? 0 : 0.1, t, 0.5);
     }
     for (const k of ['drill', 'laser']) {
       const L = loops[k];

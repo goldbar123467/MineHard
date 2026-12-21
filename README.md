@@ -143,12 +143,12 @@ them are **machine parts** that socket into a machine type at the Workshop.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/media/mine.webp" alt="The mine: eight machines around a ruby Crystal Core" width="100%"><br><sub><b>The Mine</b> — your rock, your machines, your stations.</sub></td>
-    <td width="50%"><img src="docs/media/undertown.webp" alt="Undertown: a lantern-lit town square under the mountain" width="100%"><br><sub><b>Undertown</b> — a lantern-lit town under the mountain.</sub></td>
+    <td width="50%"><img src="docs/media/mine.webp" alt="The mine: a giant rock under two storeys of timber galleries, a waterfall and a waterwheel" width="100%"><br><sub><b>The Mine</b> — your rock, your machines, your stations.</sub></td>
+    <td width="50%"><img src="docs/media/undertown.webp" alt="Undertown: a lantern-lit town square below cliff houses, with the mail airship overhead" width="100%"><br><sub><b>Undertown</b> — a lantern-lit town under the mountain.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/media/polishing.webp" alt="The Polishing Works with its grand tumbler and polishing bays" width="100%"><br><sub><b>Polishing Works</b> — raw gems in, sparkling gems out.</sub></td>
-    <td><img src="docs/media/market.webp" alt="The Gem Market with three traders under festive bunting" width="100%"><br><sub><b>Gem Market</b> — three traders, three ways to get rich.</sub></td>
+    <td><img src="docs/media/polishing.webp" alt="The Polishing Works: grand tumbler and polishing bays under the great clockwork" width="100%"><br><sub><b>Polishing Works</b> — raw gems in, sparkling gems out.</sub></td>
+    <td><img src="docs/media/market.webp" alt="The Gem Market: three traders inside a giant amethyst geode" width="100%"><br><sub><b>Gem Market</b> — three traders, three ways to get rich.</sub></td>
   </tr>
   <tr>
     <td><img src="docs/media/deep.webp" alt="The Deep: cave crawlers climbing out of their burrows" width="100%"><br><sub><b>The Deep</b> — monster rounds, if you dare.</sub></td>

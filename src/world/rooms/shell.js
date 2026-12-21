@@ -204,7 +204,7 @@ export function buildRoomShell(opts) {
       const rr = Math.hypot(lx / A, lz / Bz);
       const big = rand() < 0.2;
       const rad = big ? 0.25 + rand() * 0.3 : 0.06 + rand() * 0.18;
-      const len = rad * (3 + rand() * 4);
+      const len = Math.min(rad * (3 + rand() * 4), opts.dripMax ?? Infinity);
       const y = crown - (crown - wallTop) * Math.min(1, rr * rr) + 0.35;
       st.setMatrixAt(i, m4.compose(p.set(cx + lx, y, cz + lz), q.setFromEuler(e.set((rand() - 0.5) * 0.15, rand() * 6, (rand() - 0.5) * 0.15)), s.set(rad, len, rad)));
     }

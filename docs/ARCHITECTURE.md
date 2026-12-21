@@ -118,6 +118,7 @@ shop `sell-<uid>`, `sell-dupes`, `buy-<type>`, `machine-upgrade-<uid>`; pad pane
 |---|---|---|
 | Zones core (travel, bounds), data, state, actions, ui/hud/tutorial glue | **lead** | `src/core/zones.js`, `src/core/*`, `src/main.js`, `src/ui/*` |
 | Rooms + tunnels (mine tunnel mouths, room shells, lighting/mood per room, static decor, colliders, anchors) | rooms agent | `src/world/rooms.js` (+ `src/world/rooms/*`), `src/world/props.js`, `src/world/cavern.js` |
+| Vistas (the Blender-lit background set in the upper half of every zone, lamp glow on the cave walls, their moving parts) | lead | `src/world/vistas.js`, `tools/blender/vistas.py`, `tools/blender/vistakit.py`, `assets/models/vista_*.glb` |
 | The Deep (monster rounds, AI, player HP, weapon hits, death, rewards, arena HUD) | arena agent | `src/arena/*` |
 | Gems (Polishing Works bays, Gem Market NPCs + sets + combos, gem bag UI) | gems agent | `src/gems/*` |
 | Gear (pickaxe + weapon rarities: Gear panel, viewmodels, chest reveal extras, selling gear) | gear agent | `src/gear/*`, `src/player/pickaxe.js`, `src/player/pickaxeModel.js`, `src/rock/chestReveal.js`, `src/economy/shop.js` |

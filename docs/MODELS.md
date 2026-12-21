@@ -89,3 +89,26 @@ interior, door + counter at the front centre, a blank sign board at the top of t
 there — keep it flat and facing +Z), cozy timber + stone + brass, chimneys/pipes, warm windows. `building_lift` is a
 headframe over a shaft with a child `cage` (the lift cage, moves in Y). `building_shed` has an open cart bay;
 `building_vault` an open front showing an inner room (shelves are placed by the game).
+
+## Vistas (whole-zone background sets)
+
+`vista_mine|undertown|arena|factory|market` fill the upper half of each zone: timber galleries and a waterfall, cliff
+houses and an airship, the wyrm's skeleton, the great clockwork, the geode. Drawn by `src/world/vistas.js`; scenery only
+(no colliders, no shadows, no real lights).
+
+```
+<python with bpy 5.x> tools/blender/vistas.py [zones…] [--samples 160] [--preview DIR]
+node tools/blender/check_glbs.mjs
+```
+
+- `vistas.py` holds the five scenes, `vistakit.py` the kit (houses, decks, bridges, gears, crystals, lamps) and the
+  bake. `vista_shells.npz` is the game's own cave wall per zone (High tier, centimetres), so sets can be placed by ray-cast
+  against the real rock. **If a room's shell changes shape, dump it again**, or sets will float or sink into the wall.
+- Space: metres, y up, origin = zone centre on the floor (the same numbers as in game).
+- Lighting: Cycles direct + indirect diffuse baked to vertex colours (`COLOR_0`), shown unlit.
+- Material names decide the shader: `Baked_Vista` (baked, unlit), `Glow_Vista` (lit windows and lamps, flickers),
+  `Glow_Accent` (crystals that follow the mine's mood colour), `Flow` (water / lava, `uv.y` = metres downstream).
+- Moving parts are separate nodes with their origin on the axle: `waterwheel`, `bucket_a|b`, `airship`, `airship_glow`,
+  `propeller`, `gear_0..7`, `shaft_l|r`.
+- The lamps ship as JSON in the root node's extras (`lamps`): the game sums them into the cave wall's vertices at load.
+- Budget: 50k triangles, 2300 KB, about 12 draw calls.

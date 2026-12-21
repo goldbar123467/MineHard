@@ -229,6 +229,7 @@ export function create(ctx) {
     const shell = buildRoomShell({
       id, Z, palette: ROOM_STYLE[id], detail, seed: Object.keys(ZONES).indexOf(id) * 17 + 3, exitFrame,
       rubble: Q.rubble ?? 1, keepClear: res.keepClear, dents: res.dents, stalactites: id === 'arena' ? 55 : 38,
+      dripMax: id === 'factory' ? 0.8 : undefined,   // short ones only: long ones hang in front of the clockwork (vistas.js)
     });
     terrainGroup.add(shell.group);
     const ex = addTunnel(exitFrame, { ...EXIT, ambient: EXIT.ambient[id] }, {

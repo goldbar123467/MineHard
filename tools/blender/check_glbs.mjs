@@ -19,7 +19,8 @@ const SPEC = {}; const SLACK = {};
   }
 }
 // articulated models: child nodes keep their joint transforms (the game rotates them); see docs/MODELS.md
-const ARTICULATED = (name) => /^(monster_|npc_|crew_|townsfolk_)/.test(name) || ['gem_polisher', 'capsule_machine', 'capsule', 'building_lift', 'ore_bin', 'piston_base', 'drill_base', 'laser_base', 'laser_head', 'crusher_base', 'crusher_head', 'sifter_base', 'resonator_base', 'blaster_base', 'magnet_base', 'vent_fan', 'grand_tumbler', 'ore_elevator', 'holiday_tree', 'pickaxe_charms', 'cave_fish', 'fishing_rod', 'construction_site'].includes(name);
+const VISTA = (name) => name.startsWith('vista_');   // whole-zone background sets (tools/blender/vistas.py): own budgets, no box
+const ARTICULATED = (name) => /^(vista_|monster_|npc_|crew_|townsfolk_)/.test(name) || ['gem_polisher', 'capsule_machine', 'capsule', 'building_lift', 'ore_bin', 'piston_base', 'drill_base', 'laser_base', 'laser_head', 'crusher_base', 'crusher_head', 'sifter_base', 'resonator_base', 'blaster_base', 'magnet_base', 'vent_fan', 'grand_tumbler', 'ore_elevator', 'holiday_tree', 'pickaxe_charms', 'cave_fish', 'fishing_rod', 'construction_site'].includes(name);
 
 // minimal TRS → 4x4 (column-major, like glTF)
 function trs(n) {
@@ -84,10 +85,10 @@ for (const f of files) {
   }
   const machine = /^(piston|drill|laser|crusher|sifter|resonator|blaster|magnet)_base$/.test(name); // hero assets with hidden lv2..lv5 groups
   const station = /^(workshop_bench|grand_tumbler|ore_elevator|holiday_tree|fishing_pond|build_board|construction_site)$/.test(name); // walk-up stations: one 512² baked lighting texture
-  const budget = name.startsWith('building_') ? 9000 : machine ? 8000 : station ? 6500 : 5000;
+  const budget = VISTA(name) ? 50000 : name.startsWith('building_') ? 9000 : machine ? 8000 : station ? 6500 : 5000;
   if (tris > budget) issues.push(`${Math.round(tris)} triangles > ${budget}`);
   const draws = json.nodes.reduce((a, n) => a + (n.mesh !== undefined ? json.meshes[n.mesh].primitives.length : 0), 0);
-  const kb = name.startsWith('building_') ? 720 : machine || station ? 480 : 300; // baked: 1024² (buildings) / 512² (machines) lighting texture
+  const kb = VISTA(name) ? 2300 : name.startsWith('building_') ? 720 : machine || station ? 480 : 300; // baked: 1024² (buildings) / 512² (machines) lighting texture
   if (bytes > kb * 1024) issues.push(`${(bytes / 1024).toFixed(0)} KB > ${kb} KB`);
   const spec = SPEC[name];
   if (spec) {
@@ -98,7 +99,7 @@ for (const f of files) {
         issues.push(`${ax} ${min[i].toFixed(2)}..${max[i].toFixed(2)} vs spec ${spec[0][i]}..${spec[1][i]}`);
       }
     });
-  } else issues.push('not in docs/MODELS.md');
+  } else if (!VISTA(name)) issues.push('not in docs/MODELS.md');
   const ok = issues.length === 0;
   if (!ok) fails++;
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name.padEnd(26)} ${String(Math.round(tris)).padStart(5)} tris ${String(Math.round(bytes / 1024)).padStart(4)} KB  ` +
