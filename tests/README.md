@@ -10,8 +10,8 @@ Requirements: Node 18+, Playwright with Chromium (resolved via `createRequire`, 
 ## Playtest — `node tests/playtest.mjs`
 
 ```
-node tests/playtest.mjs                  # full run: required path + reloads + play on to the Crystal Core (~45 s wall)
-node tests/playtest.mjs --fast           # smaller viewport, only key screenshots (~20 s wall), same game timings
+node tests/playtest.mjs                  # full run: required path + reloads + play on to the Crystal Core (~50 game-minutes; allow several minutes of wall time)
+node tests/playtest.mjs --fast           # smaller viewport, only key screenshots, same game timings
 node tests/playtest.mjs --headed         # watch it (renders every frame; slower)
 node tests/playtest.mjs --build          # npm run build → open dist/bedrock-vault.html via file:// → boot, break layer 1, open chest
 node tests/playtest.mjs --url http://localhost:5173/   # use a server you already run
@@ -20,25 +20,29 @@ node tests/playtest.mjs --url http://localhost:5173/   # use a server you alread
 Other flags: `--config tests/balance-proposal.json` (play with proposed numbers: `src/core/data.js` is rewritten as it is
 served, so saves/reloads see them too), `--port 5186` (default; it starts `node server.mjs <port>` itself), `--seed N` (seeds `Math.random` in the
 page, so drops/crits are reproducible), `--accuracy 0.85` (share of swings aimed at weak spots), `--efficiency 0.92`
-(share of the max swing cadence), `--no-core` (stop after the first reload check), `--max-game-min 60`,
+(share of the max swing cadence), `--no-core` (stop after the first reload check — the quick way to test the start of the game), `--max-game-min 120`,
 `--max-wall-min 25`, `--render-all` (render every simulation step instead of only screenshot frames), `--verbose`.
 
 What it does, starting from `?fresh`:
 
 1. mine layer 1 with the starter pickaxe → open the chest (walk there, `debug.interact()`) → watch the reveal
-2. equip the best loadout (Tab → `equip-<uid>`; tries `chest-equip-<uid>` first) → forge upgrade (`forge-upgrade-<uid>` or
-   `forge-select-<uid>` + `forge-upgrade`) → sell a spare (`sell-<uid>`/`sell-dupes`) → buy a Piston (`buy-piston`) →
-   place it (E on the nearest pad; `pad-place-<type>` if a pad panel opens)
-3. break layer 2 with the machine helping (asserts it struck and dealt damage) → **reload** with the chest waiting and
-   compare gold, shards, cards+levels, equipped, machines, stock, rock tier/layer/hp/phase, chest, derived modifiers
-4. keep playing with the same strategy as the sim (best loadout, best upgrade per shard, sell duplicates, buy the strongest
-   affordable machine via `pad-buy-<type>` / upgrade by dps per gold via `machine-upgrade-<uid>`, mid-layer forge/pad trips
-   every 15 s when something useful is affordable; the strategy uses the weak-hit rate it actually lands, like a player
-   who notices Fault Finder isn't paying off) → a second **reload mid-layer** (partial HP) →
-   breach the Crystal Core → open its chest (asserts Heart of the Vault) → tier 2 starts
+2. equip the best loadout (Tab → `equip-<uid>`; tries `chest-equip-<uid>` first) → press E where the Sell Counter will
+   stand: it must open **Larry's Build Board** → `build-shop`
+3. break layer 2 while the crew builds (asserts the Sell Counter got built; the Forge is commissioned as soon as it is
+   affordable) → **reload** with the chest waiting and compare gold, shards, cards+levels, equipped, machines, stock, pads,
+   stations (built or being built), rock tier/layer/hp/phase, chest, derived modifiers
+4. keep playing with the sim's strategy: Build Board first (`build-<station>`: Sell Counter → Forge → Machine Workshop, one
+   at a time; shards are saved for them after the first card upgrade), then best loadout, best upgrade per shard, sell
+   duplicates and a first spare, buy pads at their stakes, the strongest affordable machine (`workshop-buy-<type>`) and
+   levels by dps per gold (`workshop-levelup-<type>`); trips every 15 s of mining when something useful is affordable →
+   a second **reload mid-layer** (partial HP) → breach the Crystal Core → open its chest (asserts Heart of the Vault) →
+   tier 2 starts. At the end: all three stations built, a card upgraded, a spare sold, machines placed and doing damage
+
+A station is never used before it is built. Larry's crew needs real seconds (`Date.now()`); the harness fast-forwards, so
+`page-bot.mjs` puts the running build on the game clock: a 60 s build takes 60 game-seconds.
 
 Every UI step clicks the documented `data-test` hook; if it is missing (or the click doesn't change state) it falls back
-to `ctx.actions` and records a finding. Panels are awaited via `ctx.ui.currentPanel()?.id` with timeouts.
+to `ctx.actions` and records a finding (the Build Board steps fail the run instead). Panels are awaited via `ctx.ui.currentPanel()?.id` with timeouts.
 
 Timing model: background time scale is 0, so game time only advances through `debug.step()` — swings at the pickaxe
 cadence (÷ efficiency, ±6% jitter), walking at 4.6 m/s (around the rock), menu reading (1.5 s) and clicks (0.8 s). All
@@ -54,7 +58,7 @@ ignored), 4xx responses. Exit code: 0 pass, 1 failed assertion, 2 crash.
 
 Report: `playtest-output/report.md` (timeline, per-layer table with machine share, reload diffs, findings, hook
 coverage, console, screenshots) + `report.json` (everything, including the raw event timeline) + numbered PNGs
-(title, spawn, mid-damage, split + chest, card reveal, inventory, forge, shop, machine placed/working, each layer,
+(title, spawn, mid-damage, split + chest, card reveal, inventory, build board, forge, shop, pad panel, each layer,
 reload title screens, Crystal Core, core chest, tier 2). `--build` writes `report-build.*`.
 
 ## Balance sim — `node tests/balance-sim.mjs`

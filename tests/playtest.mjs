@@ -2,13 +2,14 @@
 // BEDROCK VAULT — automated playtest. OWNER: agent 6 (integration & playtest).
 //
 //   node tests/playtest.mjs [--url URL] [--port 5186] [--headed] [--fast] [--build] [--seed N]
-//                           [--accuracy 0.85] [--efficiency 0.92] [--max-game-min 60] [--max-wall-min 25] [--no-core]
+//                           [--accuracy 0.85] [--efficiency 0.92] [--max-game-min 120] [--max-wall-min 25] [--no-core]
 //
 // Starts `node server.mjs <port>` (unless --url), opens Chromium (SwiftShader WebGL) on ?fresh and plays the
-// required path like a player: mine → open chest → equip → forge upgrade → sell a spare → buy a piston → place it
-// on a pad → it helps break layer 2 → reload + verify the save → keep playing (equip best, upgrade, sell dupes,
-// buy/upgrade machines) until the Crystal Core is breached. UI is driven by clicking real buttons through the
-// documented data-test hooks; a missing hook falls back to ctx.actions and is recorded as a finding.
+// required path like a player: mine → open chest → equip → commission the Sell Counter at Larry's Build Board → break
+// layer 2 while the crew builds → reload + verify the save → keep playing (build the Forge and the Machine Workshop,
+// equip best, upgrade, sell spares, buy pads / machines / levels) until the Crystal Core is breached. UI is driven by
+// clicking real buttons through the documented data-test hooks; a missing hook falls back to ctx.actions and is recorded
+// as a finding (at the Build Board, where everything starts, it fails the run).
 // Game time is advanced only by debug.step() (background time scale 0 by default) so timings are
 // deterministic game-seconds; wall time is reported too.
 // Output: playtest-output/report.json, report.md, *.png. Exit code 1 if any assertion failed, 2 on a crash.
@@ -52,7 +53,7 @@ const ARGS = {
   seed: Number(opt('seed', 1)),
   accuracy: Number(opt('accuracy', DEFAULT_PLAYER.accuracy)),
   efficiency: Number(opt('efficiency', DEFAULT_PLAYER.efficiency)),
-  maxGameMin: Number(opt('max-game-min', 60)),
+  maxGameMin: Number(opt('max-game-min', 120)),
   maxWallMin: Number(opt('max-wall-min', 25)),
   noCore: flag('no-core'),
   bgTimeScale: Number(opt('bg-timescale', 0)),
@@ -434,13 +435,13 @@ function capsExceeded(t) {
 async function midLayerTrip() {
   const s = await snap();
   if (s.state.rock.phase !== 'intact' || s.state.rock.hp < s.state.rock.maxHp * 0.25) return false;
-  const up = planUpgrade(D, s.state.cards, s.state.machines, s.state.shards, STRAT, layerHpOf(s));
-  const used = new Set(s.state.machines.map((m) => m.pad));
-  const mods = s.mods || computeMods(D, s.state.cards, s.state.equipped);
-  const mach = s.state.machines.length + s.state.machineStock.length > 0 && planMachine(D, { machines: s.state.machines, tier: s.state.rock.tier, layer: s.state.rock.layer, mods, freePads: D.LAYOUT.pads.filter((p) => !p.cost).length - used.size, maxCost: s.state.gold });
-  if (!up && !mach) return false;
+  const station = planStation(s);
+  const up = canForge(s) && planUpgrade(D, s.state.cards, s.state.machines, s.state.shards, STRAT, layerHpOf(s));
+  const mach = isBuilt(s, 'workshop') && (s.state.machineStock.length > 0 || planPad(s) != null || nextMachine(s, s.state.gold));
+  if (!station && !up && !mach) return false;
   const prev = phaseName;
   phaseName = `${prev}:trip`;
+  if (station) await boardVisit('mid-layer');
   if (up) { await forgeVisit('mid-layer'); await equipBest('after a mid-layer upgrade'); }
   if (mach) await padsVisit('mid-layer');
   phaseName = prev;
@@ -477,6 +478,50 @@ class CapError extends Error {}
 // ------------------------------------------------------------------------------------------------ strategy glue
 function layerHpOf(s) { return layerDef(D, s.state.rock.tier, s.state.rock.layer).hp; }
 function cardName(id) { return D.CARDS[id]?.name || id; }
+
+// ---- Larry's Build Board: the stations of the core loop, in the order the tutorial (and balance-sim.mjs) builds them
+const CORE_STATIONS = ['shop', 'forge', 'workshop'];
+const stationDef = (id) => D.STATIONS.find((x) => x.id === id);
+const isBuilt = (s, id) => !!s.state.stations?.[id]?.built;
+const spareCards = (s) => s.state.cards.filter((c) => !s.state.equipped.includes(c.uid)).sort((a, b) => cardSellValue(D, a) - cardSellValue(D, b));
+/** Pads that can take a machine now: pad 0 comes with the Workshop, the others are bought at their stakes. */
+function freePads(s) {
+  if (!isBuilt(s, 'workshop')) return [];
+  const used = new Set(s.state.machines.map((m) => m.pad)), bought = s.state.padsBuilt || [];
+  return D.LAYOUT.pads.map((p, i) => ({ ...p, i })).filter((p) => (!p.cost || bought.includes(p.i)) && !used.has(p.i));
+}
+/** The next core station, if it can be commissioned now (selling spare cards for the gold counts once there is a counter). */
+function planStation(s) {
+  if (s.state.stationBuild) return null;
+  const id = CORE_STATIONS.find((x) => !isBuilt(s, x));
+  if (!id) return null;
+  const { shards = 0, gold = 0 } = stationDef(id).cost;
+  const spare = isBuilt(s, 'shop') ? spareCards(s).reduce((a, c) => a + cardSellValue(D, c), 0) : 0;
+  return s.state.shards >= shards && s.state.gold + spare >= gold ? { id, gold } : null;
+}
+/** Forge upgrades wait while shards are being saved for a station — except the first one, like the tutorial asks. */
+function canForge(s) {
+  return isBuilt(s, 'forge') && (s.state.stats.upgrades === 0 || CORE_STATIONS.every((x) => isBuilt(s, x) || s.state.stationBuild?.id === x));
+}
+/** Commission the next station at the Build Board if possible. `at`: walk up to that unbuilt station instead of the board. */
+async function boardVisit(why, { at = 'board' } = {}) {
+  let s = await snap();
+  const plan = planStation(s);
+  if (!plan) return false;
+  if (s.state.gold < plan.gold) {
+    await shopVisit({ raise: plan.gold, why: `gold for the ${stationDef(plan.id).name}` });
+    s = await snap();
+  }
+  const name = stationDef(plan.id).name;
+  const label = at === 'board' ? 'Build Board' : `unbuilt ${name}`;
+  const opened = await openStation(at, 'buildboard', label);
+  assert(opened.via === 'E', `E at the ${label} opens the Build Board`, { via: opened.via, focus: opened.focus });
+  if (!report.screenshots.some((x) => x.name === 'larrys-board')) await shot('larrys-board');
+  const r = await uiAction({ hook: `build-${plan.id}`, pattern: 'build-<station>', label: `build the ${name} (${why})`, verify: { type: 'building', id: plan.id }, fallback: ['buildStation', [plan.id]] });
+  assert(r.via === 'ui', `the Build button starts building the ${name}`, { via: r.via, reason: r.reason });
+  await closePanelLikePlayer('buildboard');
+  return true;
+}
 
 async function equipLoadout(targetUids, why) {
   let s = await snap();
@@ -519,12 +564,13 @@ async function equipBest(why) {
 
 async function forgeVisit(why) {
   let s = await snap();
+  if (!canForge(s)) return 0;
   let plan = planUpgrade(D, s.state.cards, s.state.machines, s.state.shards, STRAT, layerHpOf(s));
   if (!plan) return 0;
   await openStation('forge', 'forge', 'Forge');
   if (!report.screenshots.some((x) => x.name === 'forge')) await shot('forge');
   let n = 0;
-  while (plan && n < 8) {
+  while (plan && n < 8 && canForge(s)) {
     const { uid, level } = plan;
     const verify = { type: 'level', uid, level: level + 1 };
     const label = `forge ${cardName(plan.id)} → L${level + 1} (${why})`;
@@ -555,8 +601,8 @@ async function forgeVisit(why) {
   return n;
 }
 
-/** Sell cards at the counter (dupes first via sell-dupes) and optionally buy machines into stock. */
-async function shopVisit({ requireSale = false, buyType = null, forceAfford = false, why = '' } = {}) {
+/** Sell cards at the counter (dupes first via sell-dupes), then spares until `raise` gold / the price of `buyType` is there. */
+async function shopVisit({ requireSale = false, buyType = null, raise = 0, why = '' } = {}) {
   await openStation('shop', 'shop', 'Sell Counter');
   if (!report.screenshots.some((x) => x.name === 'shop')) await shot('shop');
   let s = await snap();
@@ -573,27 +619,13 @@ async function shopVisit({ requireSale = false, buyType = null, forceAfford = fa
     assert(r.via !== 'failed', `sell ${cardName(c.id)}`, r.reason);
     sold++;
   };
-  const cost = buyType ? D.MACHINES[buyType].cost : 0;
+  const cost = Math.max(raise, buyType ? D.MACHINES[buyType].cost : 0);
   s = await snap();
   // spares: unequipped cards, cheapest-to-lose first (commons, low level)
-  const spares = () => s.state.cards.filter((c) => !s.state.equipped.includes(c.uid)).sort((a, b) => cardSellValue(D, a) - cardSellValue(D, b));
+  const spares = () => spareCards(s);
   if (requireSale && sold === 0 && spares().length) { await sellOne(spares()[0], 'spare'); s = await snap(); }
+  while (s.state.gold < cost && spares().length) { await sellOne(spares()[0], why); s = await snap(); }
   if (buyType) {
-    while (s.state.gold < cost && spares().length) { await sellOne(spares()[0], `gold for ${D.MACHINES[buyType].name}`); s = await snap(); }
-    if (s.state.gold < cost && forceAfford) {
-      // still short: sell the least valuable equipped card that was never upgraded (keep the best one)
-      const eq = s.state.cards.filter((c) => s.state.equipped.includes(c.uid) && c.level === 1);
-      const lose = eq.map((c) => {
-        const rest = s.state.equipped.filter((u) => u != null && u !== c.uid);
-        return { c, score: loadoutScore(D, computeMods(D, s.state.cards, rest), s.state.machines, STRAT, layerHpOf(s)) };
-      }).sort((a, b) => b.score - a.score);
-      const shortBy = cost - s.state.gold;
-      if (lose.length && s.state.equipped.filter((u) => u != null).length > 1) {
-        finding('balance', 'economy', `first ${D.MACHINES[buyType].name} (${cost}g) unaffordable from the first chest + spares (have ${s.state.gold}g, short ${shortBy}g) — had to sell an equipped card (${cardName(lose[0].c.id)})`);
-        await sellOne(lose[0].c, 'forced: afford the first machine');
-        s = await snap();
-      }
-    }
     if (s.state.gold >= cost) {
       // beta: machines are bought at the Machine Workshop (K) — "Buy & place" drops it straight onto a free pad
       await closePanelLikePlayer('shop');
@@ -601,8 +633,7 @@ async function shopVisit({ requireSale = false, buyType = null, forceAfford = fa
       const wsOk = await waitPanel('workshop', { game: 2, wall: 4000 });
       if (!wsOk) finding('bug', 'ui', 'K did not open the Machine Workshop');
       if (wsOk) await uiAction({ hook: `workshop-tab-${buyType}`, pattern: 'workshop-tab-<type>', label: `Workshop: ${D.MACHINES[buyType].name} tab`, verify: { type: 'panel', id: 'workshop' }, fallback: ['noop', []] });
-      const free = (await snap()).state;
-      const pad = D.LAYOUT.pads.findIndex((p, i) => !p.cost && !free.machines.some((m) => m.pad === i));
+      const pad = freePads(await snap())[0]?.i;
       const r = await uiAction({ hook: wsOk ? `workshop-buy-${buyType}` : null, pattern: 'workshop-buy-<type>', label: `buy & place ${D.MACHINES[buyType].name} (${why})`, verify: { type: 'onPad', pad, mtype: buyType }, fallback: ['buyAndPlace', [buyType, pad]] });
       assert(r.via !== 'failed', `buy ${D.MACHINES[buyType].name}`, r.reason);
     } else {
@@ -614,8 +645,30 @@ async function shopVisit({ requireSale = false, buyType = null, forceAfford = fa
 }
 
 function nearestFreePad(s) {
-  const used = new Set(s.state.machines.map((m) => m.pad));
-  return D.LAYOUT.pads.map((p, i) => ({ i, cost: p.cost, d: Math.hypot(p.x - s.pos.x, p.z - s.pos.z) })).filter((p) => !p.cost && !used.has(p.i)).sort((a, b) => a.d - b.d)[0]?.i ?? null;
+  return freePads(s).map((p) => ({ i: p.i, d: Math.hypot(p.x - s.pos.x, p.z - s.pos.z) })).sort((a, b) => a.d - b.d)[0]?.i ?? null;
+}
+/** Every pad taken: the next build site worth buying (same rule as balance-sim.mjs: keep some gold for the machine). */
+function planPad(s) {
+  if (!isBuilt(s, 'workshop') || freePads(s).length) return null;
+  const depth = s.state.rock.tier * D.LAYERS.length - D.LAYERS.length + s.state.rock.layer, bought = s.state.padsBuilt || [];
+  const i = D.LAYOUT.pads.findIndex((p, k) => p.cost && !bought.includes(k) && (p.unlockDepth || 0) <= depth);
+  return i >= 0 && s.state.gold >= D.LAYOUT.pads[i].cost * 1.6 ? i : null;
+}
+function nextMachine(s, maxCost) {
+  return planMachine(D, { machines: s.state.machines, tier: s.state.rock.tier, layer: s.state.rock.layer, mods: s.mods || computeMods(D, s.state.cards, s.state.equipped), freePads: freePads(s).length, maxCost, typeLevels: s.state.machineLevels });
+}
+/** Buy a machine pad at its stakes (E, no panel). */
+async function buildPad(pad, why) {
+  const a = await pt('interactWith', 'pad', pad);
+  let via = 'E';
+  if (!(await pt('check', { type: 'padBuilt', pad }))) {
+    finding('bug', 'interact', `E at build site ${pad} did not build the pad (focus ${a.focus ?? 'none'})`);
+    via = 'fallback';
+    await pt('act', 'buildPad', [pad]);
+  }
+  const ok = await pt('check', { type: 'padBuilt', pad });
+  report.steps.push({ phase: phaseName, label: `build machine pad ${pad} (${why})`, hook: '(E on stakes)', via: ok ? via : 'failed', game: await gameT() });
+  return assert(ok, `machine pad ${pad} is built`);
 }
 
 /** Place everything in stock on the nearest free pads (E on the pad; pad panel → pad-place-<type>). */
@@ -648,14 +701,15 @@ async function placeStock(why) {
   }
 }
 
-/** Buy new machines / upgrades at the pads while affordable (best dps per gold first). */
+/** Buy new pads / machines / upgrades while affordable (best dps per gold first). */
 async function padsVisit(why) {
   for (let guard = 0; guard < 6; guard++) {
     await placeStock(why);
-    const s = await snap();
-    const used = new Set(s.state.machines.map((m) => m.pad));
-    const freePads = D.LAYOUT.pads.filter((p) => !p.cost).length - used.size;   // the bot never buys build-site pads
-    const plan = planMachine(D, { machines: s.state.machines, tier: s.state.rock.tier, layer: s.state.rock.layer, mods: s.mods || computeMods(D, s.state.cards, s.state.equipped), freePads, maxCost: s.state.gold, typeLevels: s.state.machineLevels });
+    let s = await snap();
+    if (!isBuilt(s, 'workshop')) return;
+    const site = planPad(s);
+    if (site != null) { if (!(await buildPad(site, why))) return; s = await snap(); }
+    const plan = nextMachine(s, s.state.gold);
     if (!plan) return;
     if (plan.kind === 'buy') {
       const pad = nearestFreePad(s);
@@ -707,14 +761,14 @@ async function openAndCollectChest({ screenshotName = null, equipFromChest = nul
   }
   const s1 = await snap();
   assert(s1.state.stats.chestsOpened === before.state.stats.chestsOpened + 1, 'chest rewards granted on open', { chestsOpened: s1.state.stats.chestsOpened });
-  // watch the reveal: card flips (event-driven via update(), CSS or timers) — a player reads the three cards
+  // watch the reveal: card flips (event-driven via update(), CSS or timers) — a player reads the cards
   const flips0 = (await drain()).counters.flips;
   let g = 0;
   for (; g < 4; g += 0.1) {
     await pt('step', 0.1);
     if (!ARGS.fast) await page.waitForTimeout(30);
     const c = (await drain()).counters.flips;
-    if (c - flips0 >= 3) break;
+    if (c - flips0 >= (before.state.chest?.cards?.length || 1)) break;
     if (!sawFlips && c === flips0 && g >= 1.0) break; // this build never emits card:flip — don't wait for it
   }
   if ((await drain()).counters.flips > flips0) sawFlips = true;
@@ -753,6 +807,11 @@ function diffSaves(a, b) {
   const mach = (s) => [...s.machines].sort((p, q) => p.uid - q.uid).map((m) => ({ uid: m.uid, type: m.type, level: m.level, pad: m.pad }));
   cmp('machines', mach(a), mach(b));
   cmp('machineStock', a.machineStock, b.machineStock);
+  cmp('padsBuilt', a.padsBuilt || [], b.padsBuilt || []);
+  // the crew keeps building during the reload, so a running build may have finished
+  const stations = (s) => [...new Set([...Object.keys(s.stations || {}).filter((k) => s.stations[k]?.built), ...(s.stationBuild ? [s.stationBuild.id] : [])])].sort();
+  cmp('stations (built or being built)', stations(a), stations(b));
+  if (b.stationBuild) cmp('stationBuild.until', a.stationBuild?.until, b.stationBuild.until, 5000);
   cmp('rock.tier', a.rock.tier, b.rock.tier);
   cmp('rock.layer', a.rock.layer, b.rock.layer);
   cmp('rock.phase', a.rock.phase, b.rock.phase);
@@ -808,7 +867,7 @@ async function playthrough(baseUrl) {
   D = normalizeData(await page.evaluate(() => {
     const d = window.__bv.data;
     const pick = {};
-    for (const k of ['PLAYER', 'LAYERS', 'CARDS', 'RARITIES', 'MACHINES', 'MACHINE_ORDER', 'FIRST_CHEST', 'VEINS_PER_LAYER', 'VEIN_SHATTER_THRESHOLD', 'TIER_HP_MULT', 'EQUIP_SLOTS', 'MAX_CARD_LEVEL', 'MAX_MACHINE_LEVEL', 'LEVEL_VALUE_MULT', 'LAYOUT']) pick[k] = d[k];
+    for (const k of ['PLAYER', 'LAYERS', 'CARDS', 'RARITIES', 'MACHINES', 'MACHINE_ORDER', 'FIRST_CHEST', 'VEINS_PER_LAYER', 'VEIN_SHATTER_THRESHOLD', 'TIER_HP_MULT', 'EQUIP_SLOTS', 'MAX_CARD_LEVEL', 'MAX_MACHINE_LEVEL', 'LEVEL_VALUE_MULT', 'LAYOUT', 'STATIONS']) pick[k] = d[k];
     return JSON.parse(JSON.stringify(pick));
   }));
   report.meta.layers = D.LAYERS.map((l) => ({ key: l.key, name: l.name, hp: l.hp }));
@@ -851,7 +910,7 @@ async function playthrough(baseUrl) {
   const c1 = await openAndCollectChest({ screenshotName: 'card-reveal', equipFromChest: plan0.uids.slice(0, 1) });
   assert(c1 && c1.after.state.cards.length === D.FIRST_CHEST.cards.length, `first chest grants ${D.FIRST_CHEST.cards.length} cards`, c1?.after.state.cards);
   assert(c1 && c1.after.state.gold === D.FIRST_CHEST.gold, `first chest grants ${D.FIRST_CHEST.gold} gold`, c1?.after.state.gold);
-  await objectiveCheck(c1?.collected.state.stats.firstEquipAt == null ? 'equip' : 'upgrade', 'first chest collected');
+  await objectiveCheck(c1?.collected.state.stats.firstEquipAt == null ? 'equip' : 'build-shop', 'first chest collected');
 
   phaseName = 'equip';
   s = await snap();
@@ -859,66 +918,29 @@ async function playthrough(baseUrl) {
   await equipLoadout(lo.uids, 'best loadout');
   s = await snap();
   assert(s.state.equipped.filter((u) => u != null).length >= 1, 'at least one card equipped', s.state.equipped);
-  await objectiveCheck('upgrade', 'equipped');
+  await objectiveCheck('build-shop', 'equipped');
   await healthCheck('equipped');
 
-  // ---------------------------------------------------------------- forge upgrade
-  phaseName = 'forge';
-  const ups = await forgeVisit('first upgrade');
+  // ---------------------------------------------------------------- the Build Board: nothing but the rock at first
+  phaseName = 'build-board';
   s = await snap();
-  if (!ups) {
-    const minCost = Math.min(...s.state.cards.map((c) => D.RARITIES[D.CARDS[c.id].rarity].upgradeCost[c.level - 1]));
-    finding('balance', 'pacing', `no card upgrade affordable after the first chest (shards ${Math.floor(s.state.shards)} < ${minCost})`);
-  } else assert(s.state.stats.upgrades >= 1, 'a card was upgraded at the forge');
-  await equipBest('after upgrade');
-  await objectiveCheck(ups ? '' : 'upgrade', 'forge');
+  assert(CORE_STATIONS.every((id) => !isBuilt(s, id)), 'a new game starts without stations', s.state.stations);
+  // walk up to where the Sell Counter will stand: it has to send us to the Build Board
+  const started = await boardVisit('first station', { at: 'shop' });
+  if (!assert(started, 'the Sell Counter is affordable after the first chest', { shards: s.state.shards, gold: s.state.gold })) return;
+  assert((await snap()).state.stationBuild?.id === 'shop', 'the Sell Counter takes time to build', (await snap()).state.stations);
+  await healthCheck('building');
 
-  // ---------------------------------------------------------------- sell a spare, buy a piston
-  phaseName = 'shop';
-  await shopVisit({ requireSale: true, buyType: 'piston', forceAfford: true, why: 'first machine' });
-  s = await snap();
-  assert(s.state.stats.cardsSold >= 1, 'sold a spare card at the counter');
-  assert(s.state.machineStock.includes('piston') || s.state.machines.length > 0, 'bought a Piston Hammer', { gold: s.state.gold, stock: s.state.machineStock });
-  await objectiveCheck(s.state.machineStock.length ? 'place' : '', 'bought piston');
-
-  // ---------------------------------------------------------------- place it
-  phaseName = 'place';
-  await placeStock('first machine');
-  s = await snap();
-  assert(s.state.machines.length >= 1, 'piston placed on a pad', s.state.machines);
-  await objectiveCheck('', 'placed');   // beta tour: the next step is "level up your Pistons" (tutorial) or "layer 2" (free play)
-  await equipBest('machine placed');
-  if (s.state.machines.length) {
-    await pt('viewpoint', 'pad', s.state.machines[0].pad);
-    await shot('machine-placed');
-  }
-
-  // ---------------------------------------------------------------- layer 2 with the machine helping
+  // ---------------------------------------------------------------- layer 2: mine on while the crew builds
   phaseName = 'layer2';
-  await healthCheck('layer 2 start');
   await pt('viewpoint', 'rock');
   await dwell(0.9, 0); // rock rise
   await shot('layer-2');
-  let machineShot = false;
-  const strikes0 = (await drain()).counters.strikes;
-  await mineUntil({
-    label: 'layer 2', maxGame: 900,
-    onChunk: async (r) => {
-      if (!machineShot && r.hp / r.maxHp < 0.75 && r.phase === 'intact') {
-        machineShot = true;
-        const st = await snap();
-        if (st.state.machines.length) { await pt('viewpoint', 'pad', st.state.machines[0].pad); await shot('machine-working'); }
-      }
-    },
-  });
-  const d2 = await drain();
+  await mineUntil({ label: 'layer 2', maxGame: 1800, midTrips: true });
+  await drain();
   s = await snap();
   assert(s.state.rock.phase === 'broken' && s.state.rock.layer === 1, 'layer 2 breaks', s.state.rock);
-  const L2 = mergedLayers().find((x) => x.key === '1-1');
-  const share2 = L2 ? L2.dmg.machine / Math.max(1, L2.maxHp) : 0;
-  assert(d2.counters.strikes > strikes0, 'the machine struck the rock during layer 2', { strikes: d2.counters.strikes - strikes0 });
-  assert(share2 > 0, 'the machine dealt part of layer 2\'s damage', { machineDamage: L2?.dmg.machine, share: share2 });
-  report.milestones.layer2MachineShare = Math.round(share2 * 1000) / 10;
+  assert(isBuilt(s, 'shop'), 'the Sell Counter is built while mining layer 2', s.state.stationBuild);
   await pt('viewpoint', 'chest');
   await shot('layer-2-broken');
 
@@ -962,11 +984,11 @@ async function playthrough(baseUrl) {
       await reloadAndVerify('mid-layer', baseUrl);
       reload2Done = true;
       const st0 = (await drain()).counters.strikes;
-      await mineUntil({ label: `layer ${s.state.rock.layer + 1} (after reload)`, maxGame: 3600, midTrips: true });
+      await mineUntil({ label: `layer ${s.state.rock.layer + 1} (after reload)`, maxGame: ARGS.maxGameMin * 60, midTrips: true });
       const st1 = (await drain()).counters.strikes;
       if ((await snap()).state.machines.length) assert(st1 > st0, 'machines keep working after a reload', { strikes: st1 - st0 });
     } else {
-      await mineUntil({ label: `layer ${s.state.rock.layer + 1}`, maxGame: 3600, midTrips: true });
+      await mineUntil({ label: `layer ${s.state.rock.layer + 1}`, maxGame: ARGS.maxGameMin * 60, midTrips: true });
     }
     await drain();
     s = await snap();
@@ -982,34 +1004,30 @@ async function playthrough(baseUrl) {
     }
   }
   s = await snap();
+  for (const id of CORE_STATIONS) assert(isBuilt(s, id), `the ${stationDef(id).name} was built`, s.state.stationBuild);
+  assert(s.state.stats.upgrades >= 1, 'a card was upgraded at the forge');
+  assert(s.state.stats.cardsSold >= 1, 'a spare card was sold at the counter');
+  assert(s.state.machines.length >= 1, 'a machine was bought and placed on a pad', { gold: s.state.gold, stock: s.state.machineStock });
+  const worked = mergedLayers().reduce((a, L) => ({ strikes: a.strikes + L.strikes, damage: a.damage + L.dmg.machine }), { strikes: 0, damage: 0 });
+  assert(worked.strikes > 0 && worked.damage > 0, 'machines struck the rock and damaged it', worked);
   assert(s.state.stats.tierCompleteAt != null, 'Crystal Core breached (tier 1 complete)', { rock: s.state.rock, playTime: s.state.stats.playTime });
 }
 
 async function manage() {
+  await boardVisit('next station');
   await equipBest('new cards');
   const ups = await forgeVisit('spend shards');
   if (ups) await equipBest('after upgrades');
   const s = await snap();
+  if (!isBuilt(s, 'shop')) return;
   const dupes = duplicateCards(s.state.cards, s.state.equipped);
+  const firstSale = s.state.stats.cardsSold === 0 && spareCards(s).length > 0;   // the tutorial's "sell a spare card"
   // would selling spares unlock the best machine plan?
-  const used = new Set(s.state.machines.map((m) => m.pad));
-  const best = planMachine(D, { machines: s.state.machines, tier: s.state.rock.tier, layer: s.state.rock.layer, mods: s.mods || computeMods(D, s.state.cards, s.state.equipped), freePads: D.LAYOUT.pads.filter((p) => !p.cost).length - used.size });
-  const spareValue = s.state.cards.filter((c) => !s.state.equipped.includes(c.uid)).reduce((a, c) => a + cardSellValue(D, c), 0);
+  const best = isBuilt(s, 'workshop') ? nextMachine(s) : null;
+  const spareValue = spareCards(s).reduce((a, c) => a + cardSellValue(D, c), 0);
   const needGold = best && best.cost > s.state.gold && best.cost <= s.state.gold + spareValue;
-  if (dupes.length || needGold) {
-    await shopVisit({ buyType: needGold && best.kind === 'buy' ? best.type : null, why: 'manage' });
-    if (needGold && best.kind === 'upgrade') {
-      // sell spares for a machine upgrade: shopVisit only sells for buys, so sell the rest here
-      const s2 = await snap();
-      if (s2.state.gold < best.cost) {
-        await openStation('shop', 'shop', 'Sell Counter');
-        for (const c of s2.state.cards.filter((x) => !s2.state.equipped.includes(x.uid)).sort((a, b) => cardSellValue(D, a) - cardSellValue(D, b))) {
-          if ((await snap()).state.gold >= best.cost) break;
-          await uiAction({ hook: `sell-${c.uid}`, pattern: 'sell-<uid>', label: `sell ${cardName(c.id)} (gold for upgrade)`, verify: { type: 'gone', uid: c.uid }, fallback: ['sellCard', [c.uid]] });
-        }
-        await closePanelLikePlayer('shop');
-      }
-    }
+  if (dupes.length || needGold || firstSale) {
+    await shopVisit({ requireSale: firstSale, buyType: needGold && best.kind === 'buy' ? best.type : null, raise: needGold ? best.cost : 0, why: needGold ? `gold for ${D.MACHINES[best.type].name}` : 'manage' });
   }
   await padsVisit('manage');
   await equipBest('machines changed');
@@ -1064,15 +1082,17 @@ function computeMilestones() {
   put('chestPanelOpen', first('ui:panelOpen', (e) => e.p.id === 'chest'));
   if (open) {
     const flips = allLog.filter((e) => e.ev === 'card:flip' && e.t >= open.t - 0.01);
-    if (flips.length >= 3) put('threeCardsFlipped', flips[2]);
+    const n = D.FIRST_CHEST.cards.length;
+    if (flips.length >= n) put('firstCardsFlipped', flips[n - 1]);
     else {
-      put('threeCardsFlipped', first('ui:panelOpen', (e) => e.p.id === 'chest'), 'no card:flip events — using chest panel open');
+      put('firstCardsFlipped', first('ui:panelOpen', (e) => e.p.id === 'chest'), 'no card:flip events — using chest panel open');
       finding('info', 'chest', 'no card:flip events emitted during the chest reveal (audio hook missing?)');
     }
   }
   put('firstEquip', first('card:equipped'));
   put('firstUpgrade', first('card:upgraded'));
   put('firstSell', first('card:sold'));
+  for (const id of CORE_STATIONS) put(`${id}Built`, first('station:built', (e) => e.p.id === id));
   put('firstMachineBought', first('machine:bought'));
   put('firstMachinePlaced', first('machine:placed'));
   put('layer2Break', first('rock:break', (e) => e.p.layerIndex === 1 && (e.p.tier ?? 1) === 1));
@@ -1081,13 +1101,13 @@ function computeMilestones() {
 }
 const round1 = (x) => (x == null ? null : Math.round(x * 10) / 10);
 
-/** Design targets (lead, round 3: faster mining — core breach in ~4-5 min) — keep in sync with TARGETS in tests/balance-sim.mjs. */
-const PACING = { cardsFlipped: 60, upgradeAfterChest: 30, firstPiston: 120, layers: [null, [30, 60], [60, 100], [100, 150]], core: [210, 330], coreMachineShare: [30, 45] };
+/** Design targets (docs/COZY_TYCOON_REWORK.md §3.8: the first core takes about an hour) — keep in sync with TARGETS in tests/balance-sim.mjs. */
+const PACING = { cardsFlipped: 60, upgradeAfterChest: 600, firstPiston: 20 * 60, layers: [null, [180, 480], [600, 1500], [1200, 2700]], core: [45 * 60, 75 * 60], coreMachineShare: [45, 75] };
 function pacingFindings() {
   const M = report.milestones;
   const g = (k) => M[k]?.game;
-  if (g('threeCardsFlipped') != null && g('threeCardsFlipped') > PACING.cardsFlipped) finding('balance', 'pacing', `first chest + three cards flipped at ${g('threeCardsFlipped')}s (target ≤ ${PACING.cardsFlipped} s)`);
-  if (g('firstUpgrade') != null && g('firstChestOpen') != null && g('firstUpgrade') - g('firstChestOpen') > PACING.upgradeAfterChest) finding('balance', 'pacing', `first upgrade ${round1(g('firstUpgrade') - g('firstChestOpen'))}s after the first chest (target: right after)`);
+  if (g('firstCardsFlipped') != null && g('firstCardsFlipped') > PACING.cardsFlipped) finding('balance', 'pacing', `first chest cards flipped at ${g('firstCardsFlipped')}s (target ≤ ${PACING.cardsFlipped} s)`);
+  if (g('firstUpgrade') != null && g('firstChestOpen') != null && g('firstUpgrade') - g('firstChestOpen') > PACING.upgradeAfterChest) finding('balance', 'pacing', `first upgrade ${round1(g('firstUpgrade') - g('firstChestOpen'))}s after the first chest (target ≤ ${PACING.upgradeAfterChest} s)`);
   if (g('firstMachinePlaced') != null && g('firstMachinePlaced') > PACING.firstPiston * 1.1) finding('balance', 'pacing', `first machine placed at ${fmtTime(g('firstMachinePlaced'))} (target ≈ ${fmtTime(PACING.firstPiston)})`);
   const core = g('coreBreach');
   if (core != null && (core < PACING.core[0] || core > PACING.core[1])) finding('balance', 'pacing', `Crystal Core breached at ${fmtTime(core)} game time (target ${fmtTime(PACING.core[0])}–${fmtTime(PACING.core[1])}) — see tests/balance-sim.mjs`);
@@ -1138,12 +1158,12 @@ function renderMd() {
     lines.push('## Timeline (game-seconds from the title screen click; wall = harness seconds)', '', '| milestone | game | wall | note |', '|---|---:|---:|---|');
     const rows = [
       ['first swing', 'firstSwing'], ['first hit', 'firstHit'], ['first break (layer 1)', 'firstBreak'], ['first chest opened', 'firstChestOpen'],
-      ['chest panel open', 'chestPanelOpen'], ['three cards flipped', 'threeCardsFlipped'], ['first equip', 'firstEquip'], ['first upgrade', 'firstUpgrade'],
-      ['first sell', 'firstSell'], ['first machine bought', 'firstMachineBought'], ['first machine placed', 'firstMachinePlaced'],
+      ['chest panel open', 'chestPanelOpen'], ['first chest cards flipped', 'firstCardsFlipped'], ['first equip', 'firstEquip'], ['first upgrade', 'firstUpgrade'],
+      ['Sell Counter built', 'shopBuilt'], ['Forge built', 'forgeBuilt'], ['Machine Workshop built', 'workshopBuilt'], ['first sell', 'firstSell'], ['first machine bought', 'firstMachineBought'], ['first machine placed', 'firstMachinePlaced'],
       ['layer 2 broken', 'layer2Break'], ['Crystal Core breached', 'coreBreach'],
     ];
     for (const [label, k] of rows) lines.push(`| ${label} | ${M[k] ? fmtTime(M[k].game) : '—'} | ${M[k]?.wall != null ? M[k].wall.toFixed(1) + ' s' : '—'} | ${M[k]?.note || ''} |`);
-    lines.push('', `First swing → first break: **${M.firstSwingToBreak != null ? M.firstSwingToBreak + ' s' : '—'}**. Machine share of layer 2's HP: **${M.layer2MachineShare != null ? M.layer2MachineShare + '%' : '—'}**.`, '');
+    lines.push('', `First swing → first break: **${M.firstSwingToBreak != null ? M.firstSwingToBreak + ' s' : '—'}**.`, '');
   }
   if (R.layers.length) {
     lines.push('## Layers', '', '| layer | HP | start | break | duration | player | echo | vein | machine | machine % | swings | weak hits | strikes |', '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|');
@@ -1245,7 +1265,7 @@ async function main() {
   const md = writeReports();
   console.log(`\n${report.result.toUpperCase()} — ${report.assertions.length - failures}/${report.assertions.length} assertions, ${report.findings.length} findings. Report: ${path.relative(process.cwd(), md)}`);
   const M = report.milestones;
-  if (!ARGS.build) console.log(`first break ${fmtTime(M.firstBreak?.game)} · cards flipped ${fmtTime(M.threeCardsFlipped?.game)} · first upgrade ${fmtTime(M.firstUpgrade?.game)} · first machine ${fmtTime(M.firstMachinePlaced?.game)} · layer 2 ${fmtTime(M.layer2Break?.game)} (machine ${M.layer2MachineShare ?? '—'}%) · core ${fmtTime(M.coreBreach?.game)}`);
+  if (!ARGS.build) console.log(`first break ${fmtTime(M.firstBreak?.game)} · cards flipped ${fmtTime(M.firstCardsFlipped?.game)} · first upgrade ${fmtTime(M.firstUpgrade?.game)} · first machine ${fmtTime(M.firstMachinePlaced?.game)} · layer 2 ${fmtTime(M.layer2Break?.game)} · core ${fmtTime(M.coreBreach?.game)}`);
   return crashed ? 2 : failures ? 1 : 0;
 }
 

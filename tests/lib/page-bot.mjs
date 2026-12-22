@@ -70,7 +70,7 @@ export function installBot(opts = {}) {
   const on = (name, fn) => { try { const off = ctx.events.on(name, fn); if (typeof off === 'function') offs.push(off); } catch { /* ignore */ } };
   const LOGGED = ['game:start', 'rock:break', 'rock:layerStart', 'rock:vein', 'chest:open', 'chest:closed', 'card:flip',
     'card:equipped', 'card:unequipped', 'card:upgraded', 'card:sold', 'machine:bought', 'machine:placed', 'machine:upgraded',
-    'tier:complete', 'ui:panelOpen', 'ui:panelClose', 'save:loaded', 'save:reset'];
+    'station:started', 'station:built', 'tier:complete', 'ui:panelOpen', 'ui:panelClose', 'save:loaded', 'save:reset'];
   for (const name of LOGGED) on(name, (p) => log.push({ ev: name, t: now(), wall: Date.now(), p: summarize(name, p) }));
   const logFirst = (name, p) => { if (seenFirst.has(name)) return; seenFirst.add(name); log.push({ ev: name, t: now(), wall: Date.now(), p }); };
 
@@ -93,6 +93,20 @@ export function installBot(opts = {}) {
     if (p.veinShatter || src === 'vein') counters.veins++;
   });
   on('rock:break', () => { if (cur) cur.breakT = now(); });
+
+  // ------------------------------------------------------------------ Larry's Build Board runs on game time here
+  // Builds take real seconds (Date.now timestamps), but this harness fast-forwards game time. So the running build's
+  // timestamps become getters on the game clock: 60 s of build = 60 game-seconds. They serialize like plain numbers, so
+  // saves keep a normal timestamp and, like in the real game, the crew keeps working during a reload.
+  function clockBuild() {
+    const b = state.stationBuild;
+    if (!b) return;
+    const left = Math.max(0, (b.until - Date.now()) / 1000), total = (b.until - b.start) / 1000, due = now() + left;
+    Object.defineProperty(b, 'until', { enumerable: true, configurable: true, get: () => Date.now() + (due - now()) * 1000 });
+    Object.defineProperty(b, 'start', { enumerable: true, configurable: true, get: () => Date.now() + (due - total - now()) * 1000 });
+  }
+  on('station:started', clockBuild);
+  clockBuild();
 
   // ------------------------------------------------------------------ geometry helpers
   const pos = () => ctx.player.position;
@@ -419,6 +433,8 @@ export function installBot(opts = {}) {
       case 'onPad': return state.machines.some((m) => m.pad === spec.pad && (!spec.mtype || m.type === spec.mtype));
       case 'machineLevel': return state.machines.find((m) => m.uid === spec.uid)?.level === spec.level;
       case 'typeLevel': return (state.machineLevels?.[spec.mtype] || 1) >= spec.level;   // beta: machines level per TYPE in the Workshop
+      case 'building': return state.stationBuild?.id === spec.id || !!state.stations?.[spec.id]?.built;
+      case 'padBuilt': return (state.padsBuilt || []).includes(spec.pad);
       case 'noPanel': return !(ctx.ui.isPanelOpen && ctx.ui.isPanelOpen());
       case 'panel': return (ctx.ui.currentPanel && ctx.ui.currentPanel()?.id) === spec.id;
       case 'phase': return state.rock.phase === spec.phase;
@@ -432,6 +448,7 @@ export function installBot(opts = {}) {
     else if (name === 'closePanel') { ctx.ui.closePanel(); r = { ok: true }; }
     else if (name === 'openInventory') { ctx.cards.openInventory(); r = { ok: true }; }
     else if (name === 'openStation') { r = { ok: openStationDirect(args[0], args[1]) }; }
+    else if (name === 'buildStation') r = ctx.stations.build(args[0]);
     else if (name === 'closeChest') { ctx.progression.closeChest(); r = { ok: true }; }
     else if (ctx.actions && typeof ctx.actions[name] === 'function') r = ctx.actions[name](...args);
     else throw new Error(`no action ${name}`);
